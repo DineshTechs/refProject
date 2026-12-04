@@ -1,0 +1,109 @@
+# Deployment guide
+
+The app is a standard Next.js Node.js server plus PostgreSQL. It runs on any VPS, container platform or PaaS that can run `next start` (Node.js 20.9+). Serverless hosting works for the web app, but then you must run the worker separately (see below).
+
+## 1. Requirements
+
+- Node.js 20.9+ (22 LTS recommended)
+- PostgreSQL 14+ (managed: Neon, Supabase, RDS, Cloud SQL, or self-hosted). The `pg_trgm` extension must be allowed; the migrations create it.
+- An HTTPS domain. Admin session cookies are `Secure` in production.
+
+## 2. Environment
+
+Copy `.env.example` and set at least:
+
+| Variable | Notes |
+|---|---|
+| `DATABASE_URL` | Production PostgreSQL. Use SSL (`?sslmode=require`) for managed databases. |
+| `NEXT_PUBLIC_SITE_URL` | `https://your-domain` (no trailing slash). Also set Website URL in admin settings. |
+| `SESSION_SECRET` | 32+ random characters. |
+| `ENCRYPTION_KEY` | 32 random bytes, base64. **Back it up.** Losing or changing it makes saved API keys unreadable. |
+| `RUN_WORKER_IN_PROCESS` | `true` for a single server; `false` when you run `npm run worker` separately. |
+| `TRUST_PROXY_HEADERS` | `true` only behind a proxy/CDN you control that sets `X-Forwarded-For`. |
+
+Amazon, AI, SMTP and Google keys are best entered in the admin (encrypted in the database). Environment variables work as fallbacks.
+
+## 3. Build and start
+
+```bash
+npm ci
+npx prisma migrate deploy        # apply migrations
+npm run db:seed                  # first deploy only (safe to re-run; keeps existing data)
+npm run build
+npm start                        # listens on PORT (default 3000)
+```
+
+The build does not need database access; pages read the database at request time.
+
+## 4. Background worker
+
+The worker processes the import queue, refreshes Amazon data before it expires (offers hourly, item data within 24 hours), checks affiliate links hourly and deletes old click data according to the retention setting.
+
+- **Single server**: leave `RUN_WORKER_IN_PROCESS=true`. The worker starts with the web server.
+- **Several instances or serverless**: set `RUN_WORKER_IN_PROCESS=false` on the web app and run exactly one long-lived worker process:
+
+  ```bash
+  npm run worker
+  ```
+
+  Jobs are claimed with `FOR UPDATE SKIP LOCKED`, so more than one worker is safe, but one is enough.
+
+No external cron is needed. Without a running worker, imports still start immediately after submission, but scheduled Amazon refreshes stop and expired Amazon data is hidden on the site (by design).
+
+## 5. Process manager examples
+
+**systemd** (`/etc/systemd/system/affiliate-web.service`; create a matching `affiliate-worker.service` with `ExecStart=/usr/bin/npm run worker` if you split them):
+
+```ini
+[Unit]
+Description=Affiliate site
+After=network.target
+
+[Service]
+WorkingDirectory=/srv/affiliate
+EnvironmentFile=/srv/affiliate/.env
+ExecStart=/usr/bin/npm start
+Restart=always
+User=www-data
+
+[Install]
+WantedBy=multi-user.target
+```
+
+**PM2**: `pm2 start npm --name web -- start` and, if split, `pm2 start npm --name worker -- run worker`.
+
+Put Nginx, Caddy or your platform's load balancer in front for TLS. Forward `Host` and `X-Forwarded-For`, then set `TRUST_PROXY_HEADERS=true`.
+
+## 6. After the first deploy
+
+1. Create the owner account (`npm run admin:create`) if the seed did not.
+2. Follow [ADMIN-SETUP.md](ADMIN-SETUP.md): Website URL, Amazon Creators API, AI provider, legal pages.
+3. Check `https://your-domain/robots.txt` and `https://your-domain/sitemap.xml`.
+4. Verify the site in Google Search Console and submit the sitemap once.
+
+## 7. Backups and updates
+
+- Back up PostgreSQL daily (managed snapshots or `pg_dump`). Store `ENCRYPTION_KEY` and `SESSION_SECRET` in your secret manager.
+- To update: pull, `npm ci`, `npx prisma migrate deploy`, `npm run build`, restart web and worker.
+- Never run `prisma migrate reset` against production; it deletes all data.
+
+## 8. Security checklist
+
+- HTTPS only; admin cookies are httpOnly, `Secure` and SameSite=Lax.
+- Secrets live only on the server: API keys are AES-256-GCM encrypted in the database and never sent to the browser.
+- Admin APIs check the session and a CSRF token; server actions use Next.js origin checks; logins are rate-limited with temporary lockout.
+- Amazon short links are resolved server-side. Every redirect hop must be https on port 443 to an allow-listed Amazon host (so IP addresses and internal hosts are never contacted), hops are limited with a short timeout, and the response body is never read.
+- `robots.txt` blocks `/admin`, `/api/`, `/go/` and `/search`. Admin pages are also `noindex`.
+- User-generated and AI text is rendered as Markdown without raw HTML.
+- Security headers (CSP, frame, referrer and content-type policies) are set in `next.config.ts`; adjust the CSP if you add third-party scripts beyond GA4.
+- Known advisory: `npm audit` reports a high-severity ReDoS in `effect`, a dependency of the Prisma CLI's config loader. It affects only the CLI (migrations), not request handling. Do not run `npm audit fix --force`; it downgrades Prisma to an incompatible major version. Upgrade Prisma when a fixed release is available.
+
+## 9. Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| `Invalid environment configuration` on start | The message names the missing or invalid variable. |
+| Imports stay queued | Is a worker running? See the server log for `[worker]` lines. |
+| Amazon test fails | Request log on the Amazon settings page; credential version and India marketplace; account eligibility in Associates Central. |
+| Prices never show | Prices hide unless "Show prices" is on and the offer was fetched in the last hour; the worker must be running. |
+| Saved keys show as unreadable | `ENCRYPTION_KEY` changed; re-enter the keys. |

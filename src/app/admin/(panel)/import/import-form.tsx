@@ -76,16 +76,24 @@ export function ImportForm({
 
   const poll = useCallback(
     async (id: string) => {
-      try {
-        const j = await adminFetch<JobView>(`/api/admin/import/${id}`);
-        setJob(j);
-        if (j.status === "QUEUED" || j.status === "RUNNING") {
-          timer.current = setTimeout(() => poll(id), 1500);
-        } else if (j.status === "COMPLETED") toast.success("Import complete");
-        else if (j.status === "PARTIAL") toast.warning("Imported with missing information. Review the product.");
-        else if (j.status === "FAILED") toast.error(j.error ?? "Import failed");
-      } catch (e) {
-        toast.error((e as Error).message);
+      // Poll every 1.5 s until the job finishes. Unmount clears the pending timer, which stops the loop.
+      for (;;) {
+        try {
+          const j = await adminFetch<JobView>(`/api/admin/import/${id}`);
+          setJob(j);
+          if (j.status === "QUEUED" || j.status === "RUNNING") {
+            await new Promise<void>((resolve) => {
+              timer.current = setTimeout(resolve, 1500);
+            });
+            continue;
+          }
+          if (j.status === "COMPLETED") toast.success("Import complete");
+          else if (j.status === "PARTIAL") toast.warning("Imported with missing information. Review the product.");
+          else if (j.status === "FAILED") toast.error(j.error ?? "Import failed");
+        } catch (e) {
+          toast.error((e as Error).message);
+        }
+        return;
       }
     },
     [adminFetch],

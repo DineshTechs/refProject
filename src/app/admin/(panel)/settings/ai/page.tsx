@@ -4,13 +4,13 @@ import { PageHeader } from "@/components/admin/page-header";
 import { SettingsForm } from "@/components/admin/settings-form";
 import { TestButton } from "@/components/admin/test-button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatNumber } from "@/lib/format";
+import { daysAgo, formatNumber } from "@/lib/format";
 import { testAI } from "../test-actions";
 
 export const metadata = { title: "AI Settings" };
 
 export default async function AISettingsPage() {
-  const since = new Date(Date.now() - 30 * 86400_000);
+  const since = daysAgo(30);
   const [ai, key, jobs, tokens] = await Promise.all([
     getSettings("ai"),
     secretStatus("ai", "apiKey"),

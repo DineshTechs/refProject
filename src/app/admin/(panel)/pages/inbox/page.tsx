@@ -81,6 +81,7 @@ export default async function InboxPage() {
           <CardContent className="space-y-3 text-sm">
             <div>Active subscribers: {formatNumber(active)}</div>
             <Button asChild variant="outline" size="sm">
+              {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- file download from a route handler, not a page */}
               <a href="/api/admin/subscribers/export">
                 <Download /> Export CSV
               </a>

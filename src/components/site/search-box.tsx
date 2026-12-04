@@ -37,10 +37,8 @@ export function SearchBox({ className, defaultValue = "", autoFocus }: { classNa
 
   useEffect(() => {
     const term = q.trim();
-    if (term.length < 2) {
-      setItems([]);
-      return;
-    }
+    // Short terms show no suggestions (derived during render), so there is nothing to fetch.
+    if (term.length < 2) return;
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
       try {
@@ -75,7 +73,7 @@ export function SearchBox({ className, defaultValue = "", autoFocus }: { classNa
   const showRecent = q.trim().length < 2 && recent.length > 0;
   const options: { label: string; href?: string; meta?: string; recent?: boolean }[] = showRecent
     ? recent.map((r) => ({ label: r, recent: true }))
-    : items.map((i) => ({ label: i.title, href: i.href, meta: i.meta ?? i.type }));
+    : (q.trim().length < 2 ? [] : items).map((i) => ({ label: i.title, href: i.href, meta: i.meta ?? i.type }));
 
   return (
     <div ref={boxRef} className={cn("relative", className)}>

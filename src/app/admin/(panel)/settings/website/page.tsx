@@ -3,7 +3,9 @@ import { getSettings, secretStatus } from "@/lib/settings";
 import { PageHeader } from "@/components/admin/page-header";
 import { SettingsForm } from "@/components/admin/settings-form";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TestButton } from "@/components/admin/test-button";
 import { HomepageSectionsEditor, MenuEditor } from "./layout-editors";
+import { testEmail } from "../test-actions";
 
 export const metadata = { title: "Website Settings" };
 
@@ -141,7 +143,7 @@ export default async function WebsiteSettingsPage() {
           <SettingsForm
             group="google"
             title="Search Console API (reporting)"
-            description="Create a Google Cloud service account, enable the Search Console API, and add the service account email as a user on your Search Console property."
+            description="Optional, read-only. Create a Google Cloud service account, enable the Search Console API, and add the service account email as a user on your property. Clicks, impressions and top queries then appear in SEO Manager > Search Console."
             initial={google}
             fields={[
               { type: "text", name: "searchConsoleProperty", label: "Property", hint: "e.g. sc-domain:example.in or https://example.in/" },
@@ -151,7 +153,7 @@ export default async function WebsiteSettingsPage() {
           <SettingsForm
             group="smtp"
             title="SMTP (email)"
-            description="Used to notify you of contact-form messages."
+            description="Optional. When set, each contact-form message is also emailed to you (messages are always kept in Admin > Pages > Inbox)."
             initial={smtp}
             fields={[
               { type: "text", name: "host", label: "SMTP host" },
@@ -163,6 +165,7 @@ export default async function WebsiteSettingsPage() {
               { type: "email", name: "notifyEmail", label: "Send notifications to" },
             ]}
           />
+          <TestButton label="Send test email" run={testEmail} />
         </TabsContent>
       </Tabs>
     </>

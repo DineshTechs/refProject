@@ -51,7 +51,8 @@ export function cleanProse(text: string, factsText: string): CleanResult {
 export function cleanList(items: string[], factsText: string, max = 12): CleanResult & { items: string[] } {
   const removed: string[] = [];
   const out = items
-    .map((i) => i.replace(/^[-*•\d.)\s]+/, "").trim())
+    // Strip list markers ("- ", "• ", "1. ", "2) ") but never leading numbers such as "5000 mAh".
+    .map((i) => i.replace(/^\s*(?:[-*•]+|\d{1,2}[.)])\s+/, "").trim())
     .filter((i) => {
       if (!i) return false;
       const bad = findProhibitedClaims(i).length > 0 || PRICE_RE.test(i) || unverifiedSpecs(i, factsText).length > 0;

@@ -199,7 +199,6 @@ export async function runImportJob(job: ImportJob): Promise<{ status: "COMPLETED
   await t.set("api", "running");
   const cfg = await getCreatorsConfig();
   const missing = missingConfig(cfg);
-  let apiOk = false;
   if (missing.length) {
     await t.set("api", "skipped", `Creators API not configured (${missing.join(", ")}). Product saved for manual completion.`);
   } else {
@@ -215,7 +214,6 @@ export async function runImportJob(job: ImportJob): Promise<{ status: "COMPLETED
           await t.set("api", "warning", "Amazon marks this as an adult product. Review before publishing.");
         }
         await applyApiData(product.id, mapped, item);
-        apiOk = true;
         if (!product.primaryCategoryId) {
           const catId = await suggestCategoryId({ browseNodes: mapped.browseNodes, text: `${mapped.title ?? ""} ${mapped.features.join(" ")}` });
           if (catId) {

@@ -5,6 +5,7 @@ import { validateCredentials } from "@/lib/amazon/creators-api";
 import { testAIConnection } from "@/lib/ai/client";
 import { refreshStaleProducts } from "@/lib/amazon/sync";
 import { audit } from "@/lib/audit";
+import { sendOwnerNotification } from "@/lib/email";
 
 export async function testAmazonConnection(testAsin?: string) {
   const admin = await requireAdmin(["OWNER", "ADMIN"]);
@@ -24,4 +25,16 @@ export async function runAmazonRefreshNow() {
 export async function testAI() {
   await requireAdmin(["OWNER", "ADMIN"]);
   return testAIConnection();
+}
+
+export async function testEmail() {
+  await requireAdmin(["OWNER", "ADMIN"]);
+  try {
+    const sent = await sendOwnerNotification("Test email from your affiliate site", "SMTP is working. Contact-form messages will be sent to this address.");
+    return sent
+      ? { ok: true, message: "Test email sent. Check the notifications inbox." }
+      : { ok: false, message: "Set the SMTP host, From address and notification address, then save first." };
+  } catch (e) {
+    return { ok: false, message: `SMTP error: ${(e as Error).message}` };
+  }
 }

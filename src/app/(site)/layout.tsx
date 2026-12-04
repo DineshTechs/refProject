@@ -7,6 +7,9 @@ import { ConsentAndAnalytics, CookieSettingsButton } from "@/components/site/con
 import { CompareTray } from "@/components/site/compare-tray";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
+/** Public pages show live catalogue data (publish, unpublish, Amazon refresh), so render per request. */
+export const dynamic = "force-dynamic";
+
 function FooterColumn({ title, links }: { title: string; links: { id: string; label: string; href: string }[] }) {
   return (
     <div>

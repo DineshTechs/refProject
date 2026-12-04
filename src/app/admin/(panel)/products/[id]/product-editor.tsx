@@ -143,7 +143,7 @@ export function ProductEditor({
     }
   };
 
-  const RegenButton = ({ section }: { section: Section }) =>
+  const regenButton = (section: Section) =>
     aiConfigured ? (
       <Button
         type="button"
@@ -245,21 +245,21 @@ export function ProductEditor({
             <Card>
               <CardHeader className="flex-row items-center justify-between">
                 <CardTitle className="text-base">Title & introduction</CardTitle>
-                <RegenButton section="titles" />
+                {regenButton("titles")}
               </CardHeader>
               <CardContent className="space-y-4">
                 <TextField id="title" label="Product title (H1)" value={form.title} onChange={(e) => set("title", e.target.value)} counterMax={120} />
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <Label htmlFor="short">Short description</Label>
-                    <RegenButton section="shortDescription" />
+                    {regenButton("shortDescription")}
                   </div>
                   <Textarea id="short" rows={3} value={form.shortDescription ?? ""} onChange={(e) => set("shortDescription", e.target.value)} />
                 </div>
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <Label htmlFor="overview">Detailed overview (Markdown, use ## for subheadings)</Label>
-                    <RegenButton section="overview" />
+                    {regenButton("overview")}
                   </div>
                   <Textarea id="overview" rows={14} value={form.overview ?? ""} onChange={(e) => set("overview", e.target.value)} className="font-mono text-sm" />
                 </div>
@@ -271,14 +271,14 @@ export function ProductEditor({
                 <CardTitle className="text-base">Highlights, benefits & use cases</CardTitle>
               </CardHeader>
               <CardContent className="grid gap-4 md:grid-cols-2">
-                <LinesField label="Key highlights" value={form.highlights} onChange={(v) => set("highlights", v)} action={<RegenButton section="highlights" />} />
-                <LinesField label="Benefits" value={form.benefits} onChange={(v) => set("benefits", v)} action={<RegenButton section="benefits" />} />
-                <LinesField label="Best use cases" value={form.useCases} onChange={(v) => set("useCases", v)} action={<RegenButton section="useCases" />} />
+                <LinesField label="Key highlights" value={form.highlights} onChange={(v) => set("highlights", v)} action={regenButton("highlights")} />
+                <LinesField label="Benefits" value={form.benefits} onChange={(v) => set("benefits", v)} action={regenButton("benefits")} />
+                <LinesField label="Best use cases" value={form.useCases} onChange={(v) => set("useCases", v)} action={regenButton("useCases")} />
                 <LinesField
                   label="Related search terms"
                   value={form.relatedSearchTerms}
                   onChange={(v) => set("relatedSearchTerms", v)}
-                  action={<RegenButton section="relatedSearchTerms" />}
+                  action={regenButton("relatedSearchTerms")}
                 />
               </CardContent>
             </Card>
@@ -289,7 +289,7 @@ export function ProductEditor({
                   <CardTitle className="text-base">Pros & cons</CardTitle>
                   <CardDescription>Only include points supported by verified specifications or features.</CardDescription>
                 </div>
-                <RegenButton section="prosCons" />
+                {regenButton("prosCons")}
               </CardHeader>
               <CardContent className="grid gap-4 md:grid-cols-2">
                 <LinesField label="Pros" value={form.pros} onChange={(v) => set("pros", v)} />
@@ -301,7 +301,7 @@ export function ProductEditor({
               <CardHeader className="flex-row items-center justify-between">
                 <CardTitle className="text-base">FAQs</CardTitle>
                 <div className="flex gap-1">
-                  <RegenButton section="faqs" />
+                  {regenButton("faqs")}
                   <Button type="button" size="xs" variant="outline" onClick={() => set("faqs", [...form.faqs, { question: "", answer: "" }])}>
                     <Plus /> Add
                   </Button>
@@ -437,7 +437,7 @@ export function ProductEditor({
                   </CardDescription>
                 </div>
                 <div className="flex gap-1">
-                  <RegenButton section="imageAlt" />
+                  {regenButton("imageAlt")}
                   <Button
                     type="button"
                     size="xs"
@@ -568,7 +568,7 @@ export function ProductEditor({
             <Card>
               <CardHeader className="flex-row items-center justify-between">
                 <CardTitle className="text-base">Search & social metadata</CardTitle>
-                <RegenButton section="seo" />
+                {regenButton("seo")}
               </CardHeader>
               <CardContent className="grid gap-4">
                 <TextField id="slug" label="URL slug" value={form.slug} onChange={(e) => set("slug", e.target.value)} hint={`/product/${form.slug}`} />
@@ -605,7 +605,7 @@ export function ProductEditor({
             <Card>
               <CardHeader className="flex-row items-center justify-between">
                 <CardTitle className="text-base">Categories & tags</CardTitle>
-                <RegenButton section="taxonomy" />
+                {regenButton("taxonomy")}
               </CardHeader>
               <CardContent className="space-y-4">
                 <Field label="Primary category">

@@ -1,11 +1,13 @@
 "use server";
 
+import { after } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { randomToken } from "@/lib/crypto";
 import { rateLimit } from "@/lib/rate-limit";
 import { requestInfo } from "@/lib/request";
 import { visitorHash } from "@/lib/analytics/track";
+import { sendOwnerNotification } from "@/lib/email";
 
 export type FormState = { ok?: boolean; error?: string; message?: string };
 
@@ -45,5 +47,12 @@ export async function sendContactMessage(_prev: FormState, fd: FormData): Promis
   const rl = await rateLimit(`contact:${visitorHash(info) ?? "anon"}`, 3, 3600);
   if (!rl.ok) return { error: "Too many messages. Please try again later." };
   await db.contactMessage.create({ data: parsed.data });
+  const m = parsed.data;
+  // Email the owner when SMTP is configured. The message is already saved, so a mail failure is only logged.
+  after(() =>
+    sendOwnerNotification(`Contact form: ${m.subject || m.name}`, `From: ${m.name} <${m.email}>\n\n${m.message}`, m.email).catch((e) =>
+      console.error("[email] contact notification failed:", (e as Error).message),
+    ),
+  );
   return { ok: true, message: "Thanks, we received your message and will reply by email." };
 }

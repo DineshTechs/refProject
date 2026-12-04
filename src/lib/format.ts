@@ -47,3 +47,8 @@ export function relativeTime(d: Date | string): string {
   const days = Math.round(h / 24);
   return `${days} d ago`;
 }
+
+/** The moment `days` days before now. Kept outside components so render stays pure. */
+export function daysAgo(days: number): Date {
+  return new Date(Date.now() - days * 86400_000);
+}

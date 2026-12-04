@@ -27,7 +27,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/go/[id]">) {
     : null;
 
   // Only redirect to Amazon URLs we stored ourselves (no open redirect).
-  if (!link || !/^https:\/\/(www\.)?amazon\.in\//i.test(link.url)) {
+  if (!link || !isAmazonUrl(link.url)) {
     return new Response("Link not found", { status: 404, headers: { "x-robots-tag": "noindex, nofollow" } });
   }
 

@@ -1,0 +1,72 @@
+# Admin setup
+
+Do these steps once after the first deploy (or locally after `npm run db:seed`). Everything is under `/admin`.
+
+## 1. First admin account
+
+Either set `ADMIN_EMAIL` and `ADMIN_PASSWORD` before `npm run db:seed` (only used when no admin exists yet), or run:
+
+```powershell
+npm run admin:create -- --email you@example.com --name "Your Name" --role OWNER
+```
+
+The password is read from `ADMIN_PASSWORD` or asked for in the terminal (12+ characters, letters and numbers). Running the command again for the same email resets the password.
+
+Roles:
+
+| Role | Can do |
+|---|---|
+| Owner, Admin | Everything, including Amazon, AI and website settings, link checks and deletions |
+| Editor | Import, edit and publish content; cannot change settings or delete pages |
+
+Logins are rate-limited and accounts lock briefly after repeated failures.
+
+## 2. Website settings (Admin > Website Settings)
+
+- **General**: site name, tagline, **Website URL** (your public `https://` domain; used for canonicals and sitemaps), organization name, logo, contact email, default language.
+- **SEO defaults**: title template (`%s | {site}`), default meta description and share image, products per sitemap file, and a site-wide noindex switch for staging.
+- **Publishing**: whether imports default to Draft or Publish, whether incomplete products may be published, and a minimum SEO score for publishing.
+- **Compliance**: the Amazon Associate statement (keep the required wording), affiliate disclosure, independence statement, price disclaimer, cookie banner, and click-data retention.
+- **Homepage** and **Menus**: section order and visibility, header and footer links.
+- **Google & email**: GA4, Search Console verification, Search Console reporting and SMTP (see below).
+
+## 3. Amazon Creators API (Admin > Amazon API Settings)
+
+The platform uses only the official Creators API. It does not scrape Amazon pages and does not use the retired PA-API 5.0.
+
+1. Sign in to **Amazon Associates Central for India** (affiliate-program.amazon.in).
+2. Open the **Creators API** section under Tools and create credentials. Note the **Credential ID**, **Credential Secret** and **version** (India uses the EU region). Amazon may require your Associates account to meet its eligibility rules before the API returns data.
+3. In the admin, enter the Credential ID, version, Secret and your **tracking id** (for example `yourtag-21`). The secret is stored encrypted and is never shown again.
+4. Click **Test connection**. Optionally enter a known ASIN to test a real item lookup.
+5. Choose whether to show prices. Prices are shown only when fetched within the last hour, with the fetch time in IST and Amazon's disclaimer; otherwise the price is hidden.
+
+Without Creators API access you can still import products with **manual facts** on the import screen. Those products are marked incomplete, show no price, and cannot auto-publish.
+
+The request log on the same page shows every API call (status, duration, error) for troubleshooting.
+
+## 4. AI provider (Admin > AI Settings)
+
+1. Choose **OpenAI** or **OpenAI-compatible** (any provider with the OpenAI chat API; enter its base URL).
+2. Enter the API key (stored encrypted) and model name.
+3. Set the writing style, default language (English or Hindi), length and temperature.
+4. Click **Test AI provider**.
+
+The AI only receives verified product facts. Every output is filtered before you see it, and imported content is saved as a draft for review unless the product is complete and auto-publish is on. Usage (jobs and tokens for the last 30 days) is shown on the same page.
+
+## 5. Legal pages (Admin > Pages)
+
+The seed publishes starter About, Affiliate Disclosure, Privacy Policy (including cookies) and Terms & Conditions pages. **Review and edit them for your business** before launch. They are linked from the footer.
+
+## 6. Google
+
+- **Search Console verification**: paste the `content` value of the `google-site-verification` meta tag in Website Settings > Google & email. Then submit `https://your-domain/sitemap.xml` once in Search Console. Google re-reads it on its own schedule; the platform never resubmits URLs and does not use the Indexing API.
+- **Search Console reporting** (optional, read-only): in Google Cloud create a service account, enable the *Google Search Console API*, download a JSON key, and add the service account's email as a user on your Search Console property. Enter the property (`sc-domain:example.in` or `https://example.in/`) and paste the JSON key. Clicks, impressions and top queries then appear in SEO Manager > Search Console.
+- **GA4** (optional): enter the Measurement ID (`G-…`). GA4 loads only after a visitor accepts analytics cookies. The built-in analytics work without it and without cookies.
+
+## 7. Email notifications (optional)
+
+Enter SMTP host, port, username, password, From address and the address to notify, save, then click **Send test email**. Contact-form messages are always stored in Admin > Pages > Inbox; with SMTP set you also get an email.
+
+## 8. Importing your first product
+
+Admin > Import Product: paste an Amazon.in URL, short link (`amzn.to`, `amzn.in`, `a.co`), affiliate link or ASIN, choose Draft or Publish, and import. The job page shows each stage. Review the generated content in the product editor before publishing.

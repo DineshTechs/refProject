@@ -7,7 +7,8 @@ import { ScoreBadge, StatusBadge } from "@/components/admin/status-badge";
 import { TestButton } from "@/components/admin/test-button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatDateTime, formatNumber } from "@/lib/format";
+import { daysAgo, formatDateTime, formatNumber, formatPercent } from "@/lib/format";
+import { searchConsoleConfigured, searchConsoleReport, type GscRow } from "@/lib/google/search-console";
 import { recalculateSeoScores } from "./actions";
 import { RedirectForm, RedirectRowActions } from "./redirect-tools";
 
@@ -228,7 +229,7 @@ async function Redirects() {
 }
 
 async function Searches() {
-  const since = new Date(Date.now() - 30 * 86400_000);
+  const since = daysAgo(30);
   const [top, zero] = await Promise.all([
     db.searchQuery.groupBy({ by: ["query"], where: { createdAt: { gte: since } }, _count: { _all: true }, orderBy: { _count: { query: "desc" } }, take: 30 }),
     db.searchQuery.groupBy({
@@ -284,7 +285,7 @@ async function Google() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Google Search Console</CardTitle>
-          <CardDescription>Verification and property are set in Website Settings → Integrations.</CardDescription>
+          <CardDescription>Verification and property are set in Website Settings → Google &amp; email.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-2 text-sm">
           <div>Verification tag: {site.gscVerification ? "set (added to the home page)" : "not set"}</div>
@@ -317,6 +318,108 @@ async function Google() {
           <p>• Automatic 301 redirects when slugs change; crawlable numbered pagination.</p>
         </CardContent>
       </Card>
+      <SearchPerformance />
     </div>
+  );
+}
+
+function GscTable({ title, rows, link }: { title: string; rows: GscRow[]; link?: boolean }) {
+  return (
+    <div className="min-w-0">
+      <h3 className="mb-2 text-sm font-medium">{title}</h3>
+      {rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No data for this period.</p>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{link ? "Page" : "Query"}</TableHead>
+              <TableHead className="text-right">Clicks</TableHead>
+              <TableHead className="text-right">Impressions</TableHead>
+              <TableHead className="text-right">Position</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((r) => (
+              <TableRow key={r.key}>
+                <TableCell className="max-w-xs truncate">
+                  {link ? (
+                    <a href={r.key} target="_blank" rel="noreferrer" className="hover:underline">
+                      {r.key.replace(/^https?:\/\/[^/]+/, "") || "/"}
+                    </a>
+                  ) : (
+                    r.key
+                  )}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">{formatNumber(r.clicks)}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatNumber(r.impressions)}</TableCell>
+                <TableCell className="text-right tabular-nums">{r.position.toFixed(1)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </div>
+  );
+}
+
+/** Live Search Console data (read-only) when a service account is configured. */
+async function SearchPerformance() {
+  if (!(await searchConsoleConfigured())) {
+    return (
+      <Card className="md:col-span-2">
+        <CardHeader>
+          <CardTitle className="text-base">Search performance</CardTitle>
+          <CardDescription>
+            Add a Search Console property and service account key in{" "}
+            <Link href="/admin/settings/website" className="text-primary underline">
+              Website Settings → Google &amp; email
+            </Link>{" "}
+            to see Google clicks, impressions and top queries here.
+          </CardDescription>
+        </CardHeader>
+      </Card>
+    );
+  }
+  let report: Awaited<ReturnType<typeof searchConsoleReport>> | null = null;
+  let error: string | null = null;
+  try {
+    report = await searchConsoleReport(28);
+  } catch (e) {
+    error = (e as Error).message;
+  }
+  return (
+    <Card className="md:col-span-2">
+      <CardHeader>
+        <CardTitle className="text-base">Search performance (Google, last 28 days)</CardTitle>
+        <CardDescription>
+          {report ? `${report.property} · ${report.startDate} to ${report.endDate}. Google reports with a 2–3 day delay.` : "Could not load Search Console data."}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        {report ? (
+          <>
+            <div className="grid gap-3 sm:grid-cols-4">
+              {[
+                ["Clicks", formatNumber(report.totals.clicks)],
+                ["Impressions", formatNumber(report.totals.impressions)],
+                ["Average CTR", formatPercent(report.totals.ctr)],
+                ["Average position", report.totals.position ? report.totals.position.toFixed(1) : "—"],
+              ].map(([label, value]) => (
+                <div key={label} className="rounded-md border p-3">
+                  <div className="text-xs text-muted-foreground">{label}</div>
+                  <div className="text-xl font-semibold tabular-nums">{value}</div>
+                </div>
+              ))}
+            </div>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <GscTable title="Top queries" rows={report.queries} />
+              <GscTable title="Top pages" rows={report.pages} link />
+            </div>
+          </>
+        ) : null}
+      </CardContent>
+    </Card>
   );
 }

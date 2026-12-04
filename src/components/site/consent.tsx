@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import Script from "next/script";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -79,9 +80,9 @@ export function ConsentAndAnalytics({ gaId, requireConsent, showBanner }: { gaId
         <div role="dialog" aria-live="polite" aria-label="Cookie consent" className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-xl rounded-xl border bg-background p-4 shadow-lg">
           <p className="text-sm">
             We use Google Analytics cookies to understand which pages are useful. They are only set if you accept. See our{" "}
-            <a href="/privacy-policy" className="underline">
+            <Link href="/privacy-policy" className="underline">
               privacy policy
-            </a>
+            </Link>
             .
           </p>
           <div className="mt-3 flex justify-end gap-2">
