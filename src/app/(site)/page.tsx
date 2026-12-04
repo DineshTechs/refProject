@@ -12,7 +12,10 @@ import type { HomepageSection } from "@/generated/prisma/client";
 
 export async function generateMetadata() {
   const { site } = await getSiteConfig();
-  return buildMetadata({ title: `${site.name} – ${site.tagline}`, absoluteTitle: true, path: "/" });
+  const meta = await buildMetadata({ title: `${site.name} – ${site.tagline}`, absoluteTitle: true, path: "/" });
+  // Google Search Console HTML-tag verification (value saved in Website Settings).
+  const token = site.gscVerification.match(/content="([^"]+)"/)?.[1] ?? site.gscVerification.trim();
+  return token ? { ...meta, verification: { google: token } } : meta;
 }
 
 function SectionShell({ s, href, children }: { s: HomepageSection; href?: string; children: React.ReactNode }) {
