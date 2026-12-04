@@ -5,12 +5,12 @@
  * admin exists yet). Safe to run repeatedly: existing records are kept.
  */
 import "dotenv/config";
-import { PrismaPg } from "@prisma/adapter-pg";
 import { hash } from "@node-rs/argon2";
-import { PrismaClient, type HomepageSectionType, type MenuLocation, type PageType } from "../src/generated/prisma/client";
+import type { HomepageSectionType, MenuLocation, PageType } from "@prisma/client";
+import { createClient } from "../src/lib/prisma-client";
 import { CATEGORY_TREE, HOMEPAGE_SECTIONS, LEGAL_PAGES, MENU_ITEMS } from "./seed-content";
 
-const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+const db = createClient();
 
 async function main() {
   // Admin

@@ -4,7 +4,7 @@ import { getSettings } from "@/lib/settings";
 import { getItems, OFFER_RESOURCES, CreatorsApiError } from "@/lib/amazon/creators-api";
 import { mapCreatorsItem, type MappedItem } from "@/lib/amazon/mapper";
 import { normalizeText } from "@/lib/seo/text";
-import type { Prisma } from "@/generated/prisma/client";
+import type { Prisma } from "@prisma/client";
 
 /** Writes verified Creators API data onto a product. Manual data is preserved. */
 export async function applyApiData(productId: string, m: MappedItem, raw: unknown) {
@@ -65,7 +65,14 @@ export async function applyApiData(productId: string, m: MappedItem, raw: unknow
     const manualSpecs = await tx.productSpecification.findMany({ where: { productId, source: { not: "CREATORS_API" } } });
     const manualNames = new Set(manualSpecs.map((s) => s.name.toLowerCase()));
     await tx.productSpecification.deleteMany({ where: { productId, source: "CREATORS_API" } });
-    const apiSpecs = m.specs.filter((s) => !manualNames.has(s.name.toLowerCase()));
+    // MongoDB has no skipDuplicates: drop names already kept and repeated names (unique on productId + name).
+    const seen = new Set<string>();
+    const apiSpecs = m.specs.filter((s) => {
+      const k = s.name.toLowerCase();
+      if (manualNames.has(k) || seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
     if (apiSpecs.length) {
       await tx.productSpecification.createMany({
         data: apiSpecs.map((s, i) => ({
@@ -77,7 +84,6 @@ export async function applyApiData(productId: string, m: MappedItem, raw: unknow
           verified: true,
           position: i,
         })),
-        skipDuplicates: true,
       });
     }
 

@@ -5,7 +5,7 @@ import { PageHeader, EmptyState } from "@/components/admin/page-header";
 import { Pager } from "@/components/admin/pager";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { Prisma } from "@/generated/prisma/client";
+import type { Prisma } from "@prisma/client";
 import { ProductsTable } from "./products-table";
 
 export const metadata = { title: "All Products" };

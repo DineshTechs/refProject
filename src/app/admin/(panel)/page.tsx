@@ -41,12 +41,17 @@ async function getStats() {
       take: 5,
     }),
     db.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 8, include: { admin: { select: { name: true } } } }),
-    db.$queryRaw<{ bucket: string; count: bigint }[]>`
-      SELECT CASE WHEN "seoScore" IS NULL THEN 'unscored'
-                  WHEN "seoScore" >= 80 THEN 'good'
-                  WHEN "seoScore" >= 50 THEN 'fair' ELSE 'poor' END AS bucket,
-             count(*) AS count
-      FROM "Product" GROUP BY 1`,
+    Promise.all([
+      db.product.count({ where: { seoScore: null } }),
+      db.product.count({ where: { seoScore: { gte: 80 } } }),
+      db.product.count({ where: { seoScore: { gte: 50, lt: 80 } } }),
+      db.product.count({ where: { seoScore: { lt: 50 } } }),
+    ]).then(([unscored, good, fair, poor]) => [
+      { bucket: "unscored", count: unscored },
+      { bucket: "good", count: good },
+      { bucket: "fair", count: fair },
+      { bucket: "poor", count: poor },
+    ]),
     db.product.count({ where: { completeness: { not: "COMPLETE" } } }),
   ]);
   const topIds = topProducts.map((t) => t.productId);

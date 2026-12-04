@@ -6,7 +6,7 @@ This file tracks the phased build so work can resume in a new session. Update it
 
 | Phase | Scope | Status |
 |---|---|---|
-| 1 | Architecture: Next.js 16, TS, Tailwind 4, shadcn/ui, Prisma 7 + PostgreSQL, schema, auth | ✅ Done |
+| 1 | Architecture: Next.js 16, TS, Tailwind 4, shadcn/ui, Prisma + MongoDB (originally PostgreSQL), schema, auth | ✅ Done |
 | 2 | Admin dashboard: layout, dashboard, products, categories, settings | ✅ Done |
 | 3 | Amazon: URL validation, ASIN extraction, Creators API, config, manual fallback, import queue | ✅ Done |
 | 4 | AI engine: provider config, product content, SEO metadata, FAQs, guides, validation | ✅ Done |
@@ -17,12 +17,15 @@ This file tracks the phased build so work can resume in a new session. Update it
 
 ## Key decisions
 
-- **Next.js 16.5** App Router. `proxy.ts` (formerly middleware) only checks the session cookie; real auth checks run in the admin layout, server actions and route handlers. Cache Components are disabled (`cacheComponents: false`): pages render per request from PostgreSQL.
-- **Prisma 7.10** with the `prisma-client` generator (output `src/generated/prisma`), `prisma.config.ts`, and `@prisma/adapter-pg`.
-- **Full-text search**: `Product.searchVector` (tsvector) maintained by a trigger (migration `..._search_vector`), GIN index, plus a pg_trgm index on title.
+- **Next.js 16.5** App Router. `proxy.ts` (formerly middleware) only checks the session cookie; real auth checks run in the admin layout, server actions and route handlers. Cache Components are disabled (`cacheComponents: false`): pages render per request from MongoDB.
+- **Database: MongoDB (Atlas)** since 2026-12-04, switched from PostgreSQL at the owner's request. Prisma 7 has no MongoDB connector, so the app uses **Prisma 6.19** (`prisma-client-js`, imported from `@prisma/client`) with `prisma db push` (no migrations). Atlas is a replica set, so `$transaction` works; write conflicts (P2034) are retried where they can happen.
+- **Explicit nulls** (`src/lib/prisma-client.ts`): on MongoDB an optional field that is left out is not stored, and `where: { x: null }` does not match it. A client extension writes `null` for every omitted optional scalar on create/createMany/upsert, including nested creates, so null filters behave like SQL.
+- **Schema shape for MongoDB**: SEO metadata is split per owner (`ProductSeo`, `CategorySeo`, `GuideSeo`, `ComparisonSeo`, `PageSeo`) with a required unique FK, because MongoDB unique indexes treat nulls as equal. Join tables have a surrogate `id` plus `@@unique`; Product↔Tag and related categories use id arrays; self-relations use `NoAction`. Prices are `Float`.
+- **Search**: case-insensitive word match on title, brand and source title plus exact ASIN, ranked in an aggregation pipeline (`src/lib/public/search.ts`). No typo tolerance. Analytics reports use `aggregateRaw` with IST time buckets.
+- **Rate limits** use one atomic `findAndModify` with a pipeline update.
 - **Auth**: DB-backed sessions (random token, SHA-256 hash stored), httpOnly SameSite=Lax cookie, Argon2id passwords, login rate limit + lockout, per-session CSRF token for JSON route handlers (server actions rely on Next's origin check).
 - **Secrets**: API keys can be saved from admin settings; stored AES-256-GCM encrypted (`ENCRYPTION_KEY`), never sent to the browser (masked only). Env vars act as fallbacks.
-- **Job queue**: PostgreSQL-backed (`ImportJob`, `AIContentJob`) with `FOR UPDATE SKIP LOCKED` claiming; runs in-process (`instrumentation.ts`) or as `npm run worker`.
+- **Job queue**: MongoDB-backed (`ImportJob`, `AIContentJob`). Enqueue dedupes inside a transaction that first writes a lock document; a worker claims a job with a conditional `updateMany` (QUEUED → RUNNING) so only one wins. Runs in-process (`instrumentation.ts`) or as `npm run worker` (which loads `scripts/node-server-only.cjs` so `server-only` imports work outside Next).
 - **Amazon Creators API** (verified 2026-12-04 from Associates Central docs): OAuth2 client-credentials token (India = EU endpoint `https://api.amazon.co.uk/auth/o2/token`, scope `creatorsapi::default`), `POST https://creatorsapi.amazon/catalog/v1/getItems`, headers `Authorization: Bearer`, `x-marketplace: www.amazon.in`. Offers cached ≤1 h, item info ≤24 h, images hotlinked (not stored), price shown with IST timestamp + disclaimer.
 - **AI safety**: the model only receives verified facts; output passes `src/lib/ai/validate.ts` (removes sentences with unverified numeric specs, prices, testing/rating/urgency claims; keeps only allow-listed internal links; flags copying of Amazon bullets). Generated content is returned to the editor for review; imports apply it to drafts only.
 - **Publishing rules**: products auto-publish only when `completeness = COMPLETE` and `publishBlockers()` is empty. Guides/comparisons need ≥2 published products (`src/lib/content/editorial.ts`).
@@ -31,13 +34,13 @@ This file tracks the phased build so work can resume in a new session. Update it
 - **Amazon data display**: images, features and specs only while within the item cache window; price only when enabled and fetched within the offer window, with IST timestamp and disclaimer. Product cards never show prices.
 - **Google**: sitemap index + robots; optional read-only Search Console report via service account (no Indexing API, no URL resubmission).
 - **Email**: optional SMTP (nodemailer) only for owner notifications of contact-form messages.
-- **Local dev DB**: no Docker/Postgres on this machine, so `npm run db:start` runs `embedded-postgres` on port 5433 (db `affiliate_dev`, data in `.data/pg`).
+- **Local dev DB**: the owner's MongoDB Atlas cluster, database `affiliate` (connection string only in the gitignored `.env`). `setup-and-run.bat` asks for the connection string on first run.
 
 ## Resume checklist
 
 1. `npm install`
-2. `npm run db:start` (separate terminal) — or point `DATABASE_URL` at any PostgreSQL 14+
-3. `npx prisma migrate deploy && npm run db:seed`
+2. `DATABASE_URL` in `.env` must be a MongoDB connection string (Atlas Network Access must allow this IP)
+3. `npm run db:push && npm run db:seed` (stop the dev server first on Windows, or `prisma generate` fails with EPERM)
 4. `npm run dev` → http://localhost:3000/admin (dev admin credentials are in `.env`)
 5. Checks: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`
 
@@ -51,9 +54,11 @@ Docs: README.md, docs/ADMIN-SETUP.md, docs/DEPLOYMENT.md, docs/API.md, .env.exam
 - 2026-12-04 — Phase 6 complete: metadata helper, JSON-LD, sitemap index + child sitemaps, robots, SEO Manager (score recalculation, redirects with loop check, site-search report, Search Console tab).
 - 2026-12-04 — Phase 7 complete: analytics dashboard (IST buckets, CSV export), structural affiliate-link checker (hourly), Pages admin, inbox, subscriber export, unsubscribe.
 - 2026-12-04 — Phase 8 complete: 41 unit tests (URL/ASIN parsing + SSRF, AI output validation, SEO/slug, tracking/crypto), ESLint and tsc clean, production build passes. Added SMTP notifications and Search Console reporting so their settings are functional. Docs written. Dev test data (B0TESTDEV1, its jobs, /old-earbuds redirect, test page views) deleted.
+- 2026-12-04 — Switched the database to MongoDB Atlas: Prisma 6 + MongoDB schema, explicit-nulls extension, per-owner SEO models, aggregation-based search and analytics, atomic rate limit and job claiming, `setup-and-run.bat` asks for the connection string. Fixed `npm run worker` (crashed under the react-server condition). Verified on Atlas: seed, imports, queue dedupe, search, analytics, all public and admin routes.
 
 ## Open items for the owner
 
 - Enter Amazon Creators API credentials + tracking id and an AI API key in the admin (nothing is imported from Amazon until then; manual-fact imports work without it).
 - Review the seeded legal pages and set the Website URL before launch.
-- `npm audit`: high-severity ReDoS advisory in `effect` via the Prisma CLI (dev/migration tool only). Do not `audit fix --force` (downgrades Prisma); upgrade Prisma when fixed.
+- `npm audit`: high-severity ReDoS advisory in `effect` via the Prisma CLI (CLI only). Do not `audit fix --force`; upgrade Prisma 6.x when fixed.
+- Change the Atlas database user's password (it was shared in chat) and update `.env`.

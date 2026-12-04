@@ -22,11 +22,12 @@ async function runLinkCheck() {
   return { ok: r.BROKEN === 0, message: `Checked ${r.checked} link(s): ${r.ACTIVE} OK, ${r.MISSING_TAG} missing/unknown tag, ${r.BROKEN} broken.` };
 }
 
-function Breakdown({ title, rows, total }: { title: string; rows: { key: string; count: number }[]; total: number }) {
+function Breakdown({ title, rows, total, note }: { title: string; rows: { key: string; count: number }[]; total: number; note?: string }) {
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-base">{title}</CardTitle>
+        {note ? <CardDescription>{note}</CardDescription> : null}
       </CardHeader>
       <CardContent>
         {rows.length === 0 ? (
@@ -227,6 +228,12 @@ export default async function AnalyticsPage({ searchParams }: PageProps<"/admin/
         <Breakdown title="Pages sending clicks" rows={b.sourcePages} total={t.clicks} />
         <Breakdown title="Traffic sources (page views)" rows={b.trafficSources} total={t.views} />
         <Breakdown title="Referring sites" rows={b.referrers.filter((r) => r.key !== "(none)")} total={t.views} />
+        <Breakdown
+          title="Countries (page views)"
+          rows={b.countries}
+          total={t.views}
+          note="From your CDN's country header (Cloudflare, Vercel). Needs TRUST_PROXY_HEADERS=true; otherwise shows (none)."
+        />
       </div>
 
       <Card>

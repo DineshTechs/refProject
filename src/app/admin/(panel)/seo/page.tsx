@@ -58,13 +58,13 @@ async function Overview() {
   const [products, missingMeta, guides, noindexCount] = await Promise.all([
     db.product.findMany({
       where: { status: { in: ["PUBLISHED", "DRAFT"] } },
-      orderBy: [{ seoScore: { sort: "asc", nulls: "first" } }],
+      orderBy: [{ seoScore: "asc" }],
       take: 50,
       select: { id: true, title: true, status: true, seoScore: true, seoIssues: true },
     }),
     db.product.count({ where: { status: "PUBLISHED", OR: [{ seo: null }, { seo: { metaDescription: null } }] } }),
-    db.buyingGuide.findMany({ orderBy: [{ seoScore: { sort: "asc", nulls: "first" } }], take: 20, select: { id: true, title: true, status: true, seoScore: true } }),
-    db.sEOMetadata.count({ where: { noindex: true } }),
+    db.buyingGuide.findMany({ orderBy: [{ seoScore: "asc" }], take: 20, select: { id: true, title: true, status: true, seoScore: true } }),
+    Promise.all([db.productSeo, db.categorySeo, db.guideSeo, db.comparisonSeo, db.pageSeo].map((m) => (m as typeof db.productSeo).count({ where: { noindex: true } }))).then((n) => n.reduce((a, b) => a + b, 0)),
   ]);
   const scored = products.filter((p) => p.seoScore !== null);
   const avg = scored.length ? Math.round(scored.reduce((a, p) => a + (p.seoScore ?? 0), 0) / scored.length) : null;

@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { randomToken, sha256, safeEqual } from "@/lib/crypto";
-import type { AdminRole } from "@/generated/prisma/client";
+import type { AdminRole } from "@prisma/client";
 
 const SESSION_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours
 const ROLLING_REFRESH_MS = 1000 * 60 * 60; // extend at most hourly

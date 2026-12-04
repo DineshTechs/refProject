@@ -17,7 +17,7 @@ export async function checkAffiliateLinks(opts: { productId?: string; limit?: nu
   const ownTags = new Set([amazon.partnerTag, ...amazon.additionalPartnerTags].filter(Boolean).map((t) => t.toLowerCase()));
   const links = await db.affiliateLink.findMany({
     where: opts.productId ? { productId: opts.productId } : {},
-    orderBy: { lastCheckedAt: { sort: "asc", nulls: "first" } },
+    orderBy: { lastCheckedAt: "asc" }, // never-checked (null) links sort first on MongoDB
     take: opts.limit ?? 500,
     select: { id: true, url: true, asin: true, status: true, statusNote: true, product: { select: { asin: true } } },
   });

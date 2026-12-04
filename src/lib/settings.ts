@@ -146,7 +146,7 @@ const envDefaults: Partial<Record<SettingGroup, Record<string, string | undefine
 };
 
 export async function getSettings<G extends SettingGroup>(group: G): Promise<Settings<G>> {
-  const row = await db.websiteSettings.findUnique({ where: { key: group } });
+  const row = await db.websiteSettings.findUnique({ where: { key: group as string } });
   const fromEnv = Object.fromEntries(
     Object.entries(envDefaults[group] ?? {}).filter(([, v]) => v !== undefined && v !== ""),
   );

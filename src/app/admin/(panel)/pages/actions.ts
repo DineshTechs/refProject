@@ -68,7 +68,7 @@ export async function savePage(_prev: PageFormState, fd: FormData): Promise<Page
   };
   const page = d.id ? await db.page.update({ where: { id: d.id }, data }) : await db.page.create({ data });
   const seo = { metaTitle: d.metaTitle || null, metaDescription: d.metaDescription || null, noindex: d.noindex };
-  await db.sEOMetadata.upsert({ where: { pageId: page.id }, create: { pageId: page.id, ...seo }, update: seo });
+  await db.pageSeo.upsert({ where: { pageId: page.id }, create: { pageId: page.id, ...seo }, update: seo });
 
   if (before) {
     const from = pathFor(before.type, before.slug);

@@ -31,28 +31,31 @@ if not exist "node_modules\" (
   if errorlevel 1 goto :fail
 )
 
-rem --- 3. .env -----------------------------------------------------
+rem --- 3. .env with your MongoDB connection -------------------------
 set "FIRST_RUN=0"
-if not exist ".env" set "FIRST_RUN=1"
+if not exist ".env" (
+  set "FIRST_RUN=1"
+  echo.
+  echo Paste your MongoDB Atlas connection string ^(Atlas: Connect ^> Drivers^).
+  echo It looks like mongodb+srv://USER:PASSWORD@cluster0.xxxxx.mongodb.net/
+  set /p "MONGODB_URI=Connection string: "
+)
 node scripts\local-setup.mjs env
 if errorlevel 1 goto :fail
-
-rem --- 4. Database -------------------------------------------------
-node scripts\local-setup.mjs usesdevdb
-if errorlevel 1 (
-  echo Using the database in DATABASE_URL from .env.
-) else (
-  echo Starting the local database in a separate window. Keep that window open.
-  start "Affiliate DB - keep open" cmd /k npm run db:start
-)
-node scripts\local-setup.mjs waitdb
+node scripts\local-setup.mjs check
 if errorlevel 1 goto :fail
 
-echo Applying database migrations...
-call npx prisma migrate deploy
-if errorlevel 1 goto :fail
+rem --- 4. Database collections, indexes and starter content ---------
+echo Preparing the database (collections and indexes)...
 call npx prisma generate >nul
 if errorlevel 1 goto :fail
+call npx prisma db push --skip-generate
+if errorlevel 1 (
+  echo.
+  echo Could not reach MongoDB. In Atlas, open Network Access and allow your IP address,
+  echo and check the user name and password in DATABASE_URL in the .env file.
+  goto :fail
+)
 
 echo Adding default categories, menus and pages (existing data is kept)...
 call npm run db:seed
@@ -61,7 +64,7 @@ if errorlevel 1 goto :fail
 rem --- 5. First admin account (first run only) ----------------------
 if "%FIRST_RUN%"=="1" (
   echo.
-  echo Create your admin login. The password is typed below and is not saved in any file.
+  echo Create your admin login. You will type a password below; it is not saved in any file.
   set /p "ADMIN_MAIL=Admin email: "
   call :createadmin
 )

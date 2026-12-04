@@ -7,7 +7,7 @@ import { inspectAffiliateUrl } from "@/lib/amazon/url";
 import { computeMissingFields, type Faq, type ProductInput } from "@/lib/products/schema";
 import { scoreProductSeo, type SeoReport } from "@/lib/seo/score";
 import { updateInternalLinks, recomputeRelated } from "@/lib/seo/related";
-import type { Prisma, PublishStatus } from "@/generated/prisma/client";
+import type { Prisma, PublishStatus } from "@prisma/client";
 
 export class ProductError extends Error {}
 
@@ -113,7 +113,7 @@ export async function onProductPublished(productId: string) {
   const p = await db.product.findUniqueOrThrow({ where: { id: productId }, include: { seo: true, images: true } });
   // Fill missing metadata from content (never overwrite admin-edited values).
   const fallbackTitle = p.title.length > 60 ? p.title.slice(0, 57).replace(/\s+\S*$/, "") : p.title;
-  await db.sEOMetadata.upsert({
+  await db.productSeo.upsert({
     where: { productId },
     create: {
       productId,
@@ -299,7 +299,7 @@ export async function saveProduct(productId: string, input: ProductInput, adminI
       keywords: seo.keywords,
       noindex: seo.noindex,
     };
-    await tx.sEOMetadata.upsert({ where: { productId }, create: { productId, ...seoData }, update: seoData });
+    await tx.productSeo.upsert({ where: { productId }, create: { productId, ...seoData }, update: seoData });
 
     if (slug !== existing.slug && wasPublished) {
       const from = `/product/${existing.slug}`;

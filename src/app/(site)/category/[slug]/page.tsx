@@ -7,7 +7,7 @@ import { ProductGrid } from "@/components/site/product-card";
 import { Pagination } from "@/components/site/pagination";
 import { Markdown } from "@/components/site/markdown";
 import { CompareToggle } from "@/components/site/compare-tray";
-import type { Prisma } from "@/generated/prisma/client";
+import type { Prisma } from "@prisma/client";
 
 const PER_PAGE = 24;
 const SORTS = { newest: { publishedAt: "desc" }, az: { title: "asc" }, updated: { updatedAt: "desc" } } as const;

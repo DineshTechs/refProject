@@ -8,7 +8,7 @@ import { SearchBox } from "@/components/site/search-box";
 import { NewsletterForm } from "@/components/site/forms";
 import { JsonLd } from "@/components/site/json-ld";
 import { CompareToggle } from "@/components/site/compare-tray";
-import type { HomepageSection } from "@/generated/prisma/client";
+import type { HomepageSection } from "@prisma/client";
 
 export async function generateMetadata() {
   const { site } = await getSiteConfig();

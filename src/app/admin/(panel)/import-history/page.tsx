@@ -5,7 +5,7 @@ import { Pager } from "@/components/admin/pager";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDateTime } from "@/lib/format";
-import type { JobStatus } from "@/generated/prisma/client";
+import type { JobStatus } from "@prisma/client";
 
 export const metadata = { title: "Import History" };
 const STATUSES: JobStatus[] = ["QUEUED", "RUNNING", "COMPLETED", "PARTIAL", "FAILED", "CANCELLED"];

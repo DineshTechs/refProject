@@ -5,7 +5,7 @@ import { generateJson, getAIContext, AIError } from "@/lib/ai/client";
 import { cleanList, cleanProse, copyWarning, filterLinks } from "@/lib/ai/validate";
 import { truncate } from "@/lib/seo/text";
 import type { Faq } from "@/lib/products/schema";
-import type { Prisma } from "@/generated/prisma/client";
+import type { Prisma } from "@prisma/client";
 
 export const PRODUCT_SECTIONS = [
   "titles",
@@ -364,7 +364,7 @@ export async function applyGeneratedContent(productId: string, g: Partial<Genera
         focusKeyword: g.focusKeyword ?? null,
         keywords: g.relatedSearchTerms?.slice(0, 8) ?? [],
       };
-      await tx.sEOMetadata.upsert({ where: { productId }, create: { productId, ...seo }, update: seo });
+      await tx.productSeo.upsert({ where: { productId }, create: { productId, ...seo }, update: seo });
     }
   });
 }

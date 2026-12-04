@@ -5,9 +5,9 @@
  */
 import "dotenv/config";
 import readline from "node:readline/promises";
-import { PrismaPg } from "@prisma/adapter-pg";
 import { hash } from "@node-rs/argon2";
-import { PrismaClient, type AdminRole } from "../src/generated/prisma/client";
+import type { AdminRole } from "@prisma/client";
+import { createClient } from "../src/lib/prisma-client";
 
 function arg(name: string) {
   const i = process.argv.indexOf(`--${name}`);
@@ -28,7 +28,7 @@ async function main() {
   if (password.length < 12 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
     throw new Error("Password must be 12+ characters with letters and numbers.");
   }
-  const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+  const db = createClient();
   const passwordHash = await hash(password, { memoryCost: 19456, timeCost: 2, parallelism: 1 });
   await db.admin.upsert({
     where: { email },

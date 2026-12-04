@@ -1,11 +1,11 @@
 # Deployment guide
 
-The app is a standard Next.js Node.js server plus PostgreSQL. It runs on any VPS, container platform or PaaS that can run `next start` (Node.js 20.9+). Serverless hosting works for the web app, but then you must run the worker separately (see below).
+The app is a standard Next.js Node.js server plus MongoDB. It runs on any VPS, container platform or PaaS that can run `next start` (Node.js 20.9+). Serverless hosting works for the web app, but then you must run the worker separately (see below).
 
 ## 1. Requirements
 
 - Node.js 20.9+ (22 LTS recommended)
-- PostgreSQL 14+ (managed: Neon, Supabase, RDS, Cloud SQL, or self-hosted). The `pg_trgm` extension must be allowed; the migrations create it.
+- MongoDB 6+ as a replica set (the app uses transactions). MongoDB Atlas works out of the box, including the free tier. Under Atlas **Network Access**, allow your server's IP address.
 - An HTTPS domain. Admin session cookies are `Secure` in production.
 
 ## 2. Environment
@@ -14,7 +14,7 @@ Copy `.env.example` and set at least:
 
 | Variable | Notes |
 |---|---|
-| `DATABASE_URL` | Production PostgreSQL. Use SSL (`?sslmode=require`) for managed databases. |
+| `DATABASE_URL` | MongoDB connection string that includes the database name, e.g. `mongodb+srv://USER:PASSWORD@cluster0.xxxxx.mongodb.net/affiliate?retryWrites=true&w=majority`. Atlas uses TLS by default. |
 | `NEXT_PUBLIC_SITE_URL` | `https://your-domain` (no trailing slash). Also set Website URL in admin settings. |
 | `SESSION_SECRET` | 32+ random characters. |
 | `ENCRYPTION_KEY` | 32 random bytes, base64. **Back it up.** Losing or changing it makes saved API keys unreadable. |
@@ -27,7 +27,7 @@ Amazon, AI, SMTP and Google keys are best entered in the admin (encrypted in the
 
 ```bash
 npm ci
-npx prisma migrate deploy        # apply migrations
+npx prisma db push --skip-generate   # create or update collections and indexes
 npm run db:seed                  # first deploy only (safe to re-run; keeps existing data)
 npm run build
 npm start                        # listens on PORT (default 3000)
@@ -46,7 +46,7 @@ The worker processes the import queue, refreshes Amazon data before it expires (
   npm run worker
   ```
 
-  Jobs are claimed with `FOR UPDATE SKIP LOCKED`, so more than one worker is safe, but one is enough.
+  Jobs are claimed with an atomic conditional update (only one worker can move a job from QUEUED to RUNNING), so more than one worker is safe, but one is enough.
 
 No external cron is needed. Without a running worker, imports still start immediately after submission, but scheduled Amazon refreshes stop and expired Amazon data is hidden on the site (by design).
 
@@ -83,9 +83,9 @@ Put Nginx, Caddy or your platform's load balancer in front for TLS. Forward `Hos
 
 ## 7. Backups and updates
 
-- Back up PostgreSQL daily (managed snapshots or `pg_dump`). Store `ENCRYPTION_KEY` and `SESSION_SECRET` in your secret manager.
-- To update: pull, `npm ci`, `npx prisma migrate deploy`, `npm run build`, restart web and worker.
-- Never run `prisma migrate reset` against production; it deletes all data.
+- Back up MongoDB daily (Atlas cloud backups on paid tiers, or `mongodump` on a schedule; the free tier has no automatic backups). Store `ENCRYPTION_KEY` and `SESSION_SECRET` in your secret manager.
+- To update: pull, `npm ci`, `npx prisma db push --skip-generate`, `npm run build`, restart web and worker.
+- Never run `prisma db push --force-reset` against production; it deletes all data. If `db push` warns about data loss, stop and review the schema change first.
 
 ## 8. Security checklist
 
@@ -96,7 +96,7 @@ Put Nginx, Caddy or your platform's load balancer in front for TLS. Forward `Hos
 - `robots.txt` blocks `/admin`, `/api/`, `/go/` and `/search`. Admin pages are also `noindex`.
 - User-generated and AI text is rendered as Markdown without raw HTML.
 - Security headers (CSP, frame, referrer and content-type policies) are set in `next.config.ts`; adjust the CSP if you add third-party scripts beyond GA4.
-- Known advisory: `npm audit` reports a high-severity ReDoS in `effect`, a dependency of the Prisma CLI's config loader. It affects only the CLI (migrations), not request handling. Do not run `npm audit fix --force`; it downgrades Prisma to an incompatible major version. Upgrade Prisma when a fixed release is available.
+- Known advisory: `npm audit` reports a high-severity ReDoS in `effect`, a dependency of the Prisma CLI's config loader. It affects only the CLI (`prisma db push`, `prisma generate`), not request handling. Do not run `npm audit fix --force`; it changes Prisma to an incompatible version. Upgrade Prisma when a fixed release is available.
 
 ## 9. Troubleshooting
 

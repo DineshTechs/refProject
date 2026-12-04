@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
 import { amazonDataFresh, offerFresh } from "@/lib/amazon/sync";
 import { siteUrl } from "@/lib/env";
-import type { Prisma } from "@/generated/prisma/client";
+import type { Prisma } from "@prisma/client";
 
 /** Site-wide settings used by every public page (cached per request). */
 export const getSiteConfig = cache(async () => {

@@ -55,12 +55,16 @@ export async function bulkProductAction(input: z.infer<typeof bulkSchema>): Prom
       case "category": {
         const cat = await db.category.findUnique({ where: { id: a.categoryId } });
         if (!cat) return { ok: false, error: "Category not found." };
+        // MongoDB has no skipDuplicates: only create links that do not exist yet.
+        const existing = await db.productCategory.findMany({
+          where: { categoryId: a.categoryId, productId: { in: a.ids } },
+          select: { productId: true },
+        });
+        const have = new Set(existing.map((e) => e.productId));
+        const missing = a.ids.filter((productId) => !have.has(productId));
         await db.$transaction([
           db.product.updateMany({ where: { id: { in: a.ids } }, data: { primaryCategoryId: a.categoryId } }),
-          db.productCategory.createMany({
-            data: a.ids.map((productId) => ({ productId, categoryId: a.categoryId })),
-            skipDuplicates: true,
-          }),
+          db.productCategory.createMany({ data: missing.map((productId) => ({ productId, categoryId: a.categoryId })) }),
         ]);
         await audit({ adminId: admin.id, action: "product.bulk_category", entityType: "Product", details: { ids: a.ids, categoryId: a.categoryId } });
         revalidatePath("/admin/products");

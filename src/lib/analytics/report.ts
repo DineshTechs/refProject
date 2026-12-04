@@ -1,12 +1,12 @@
 import "server-only";
-import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { asDocs, mDate, rawNum } from "@/lib/mongo";
 
 /**
  * First-party analytics from AffiliateClick and PageView records. These are
  * outbound clicks and visits measured on this site only; sales and
  * commissions are not known here (they are reported in Associates Central).
- * Time buckets use India Standard Time.
+ * Time buckets use India Standard Time. Aggregations run in MongoDB.
  */
 
 export type Granularity = "day" | "week" | "month";
@@ -26,23 +26,38 @@ export function parseRange(sp: { from?: string | string[]; to?: string | string[
 }
 
 const TZ = "Asia/Kolkata";
+const inRange = (r: Range) => ({ createdAt: { $gte: mDate(r.from), $lte: mDate(r.to) } });
+
+/** IST calendar bucket (YYYY-MM-DD of the day, ISO week start Monday, or month start). */
+const bucketExpr = (g: Granularity) => ({
+  $dateToString: {
+    format: "%Y-%m-%d",
+    timezone: TZ,
+    date: { $dateTrunc: { date: "$createdAt", unit: g, timezone: TZ, ...(g === "week" ? { startOfWeek: "monday" } : {}) } },
+  },
+});
 
 export async function clickSeries(r: Range, g: Granularity) {
-  const rows = await db.$queryRaw<{ bucket: string; clicks: bigint; uniques: bigint }[]>`
-    SELECT to_char(date_trunc(${g}, "createdAt" AT TIME ZONE 'UTC' AT TIME ZONE ${TZ}), 'YYYY-MM-DD') AS bucket,
-           count(*)::bigint AS clicks, count(DISTINCT "visitorHash")::bigint AS uniques
-    FROM "AffiliateClick" WHERE "createdAt" BETWEEN ${r.from} AND ${r.to}
-    GROUP BY 1 ORDER BY 1`;
-  const views = await db.$queryRaw<{ bucket: string; views: bigint }[]>`
-    SELECT to_char(date_trunc(${g}, "createdAt" AT TIME ZONE 'UTC' AT TIME ZONE ${TZ}), 'YYYY-MM-DD') AS bucket, count(*)::bigint AS views
-    FROM "PageView" WHERE "createdAt" BETWEEN ${r.from} AND ${r.to}
-    GROUP BY 1 ORDER BY 1`;
+  const [clickRows, viewRows] = await Promise.all([
+    db.affiliateClick.aggregateRaw({
+      pipeline: [
+        { $match: inRange(r) },
+        { $group: { _id: bucketExpr(g), clicks: { $sum: 1 }, visitors: { $addToSet: "$visitorHash" } } },
+        { $project: { clicks: 1, uniques: { $size: { $filter: { input: "$visitors", cond: { $ne: ["$$this", null] } } } } } },
+      ],
+    }),
+    db.pageView.aggregateRaw({
+      pipeline: [{ $match: inRange(r) }, { $group: { _id: bucketExpr(g), views: { $sum: 1 } } }],
+    }),
+  ]);
   const map = new Map<string, { bucket: string; clicks: number; uniques: number; views: number }>();
-  const key = (d: string) => d;
-  for (const v of views) map.set(key(v.bucket), { bucket: key(v.bucket), clicks: 0, uniques: 0, views: Number(v.views) });
-  for (const c of rows) {
-    const k = key(c.bucket);
-    map.set(k, { bucket: k, views: map.get(k)?.views ?? 0, clicks: Number(c.clicks), uniques: Number(c.uniques) });
+  for (const v of asDocs(viewRows)) {
+    const k = String(v._id);
+    map.set(k, { bucket: k, clicks: 0, uniques: 0, views: rawNum(v.views) });
+  }
+  for (const c of asDocs(clickRows)) {
+    const k = String(c._id);
+    map.set(k, { bucket: k, views: map.get(k)?.views ?? 0, clicks: rawNum(c.clicks), uniques: rawNum(c.uniques) });
   }
   if (g === "day" && r.to.getTime() - r.from.getTime() <= 366 * 86400_000) {
     // Fill days without activity so the time axis is continuous (IST calendar days).
@@ -59,56 +74,91 @@ export async function totals(r: Range) {
   const where = { createdAt: { gte: r.from, lte: r.to } };
   const [clicks, uniq, views, productViews] = await Promise.all([
     db.affiliateClick.count({ where }),
-    db.$queryRaw<{ n: bigint }[]>`SELECT count(DISTINCT "visitorHash")::bigint AS n FROM "AffiliateClick" WHERE "createdAt" BETWEEN ${r.from} AND ${r.to}`,
+    db.affiliateClick.aggregateRaw({
+      pipeline: [
+        { $match: { ...inRange(r), visitorHash: { $ne: null } } },
+        { $group: { _id: "$visitorHash" } },
+        { $count: "n" },
+      ],
+    }),
     db.pageView.count({ where }),
     db.pageView.count({ where: { ...where, pageType: "product" } }),
   ]);
-  return { clicks, uniqueClickers: Number(uniq[0]?.n ?? 0), views, productViews, ctr: productViews ? clicks / productViews : null };
+  const uniqueClickers = rawNum(asDocs(uniq)[0]?.n ?? 0);
+  return { clicks, uniqueClickers, views, productViews, ctr: productViews ? clicks / productViews : null };
 }
 
 export async function topProducts(r: Range, limit = 20) {
-  const rows = await db.$queryRaw<{ productId: string; clicks: bigint; views: bigint }[]>`
-    WITH c AS (SELECT "productId", count(*) AS clicks FROM "AffiliateClick" WHERE "createdAt" BETWEEN ${r.from} AND ${r.to} GROUP BY 1),
-         v AS (SELECT "entityId" AS "productId", count(*) AS views FROM "PageView" WHERE "pageType" = 'product' AND "createdAt" BETWEEN ${r.from} AND ${r.to} AND "entityId" IS NOT NULL GROUP BY 1)
-    SELECT coalesce(c."productId", v."productId") AS "productId", coalesce(c.clicks, 0)::bigint AS clicks, coalesce(v.views, 0)::bigint AS views
-    FROM c FULL OUTER JOIN v ON c."productId" = v."productId"
-    ORDER BY clicks DESC, views DESC LIMIT ${limit}`;
+  const where = { createdAt: { gte: r.from, lte: r.to } };
+  const [clickGroups, viewGroups] = await Promise.all([
+    db.affiliateClick.groupBy({ by: ["productId"], where, _count: { _all: true } }),
+    db.pageView.groupBy({ by: ["entityId"], where: { ...where, pageType: "product", entityId: { not: null } }, _count: { _all: true } }),
+  ]);
+  const stats = new Map<string, { clicks: number; views: number }>();
+  for (const c of clickGroups) stats.set(c.productId, { clicks: c._count._all, views: 0 });
+  for (const v of viewGroups) {
+    if (!v.entityId) continue;
+    const s = stats.get(v.entityId) ?? { clicks: 0, views: 0 };
+    s.views = v._count._all;
+    stats.set(v.entityId, s);
+  }
+  const ranked = [...stats.entries()].sort((a, b) => b[1].clicks - a[1].clicks || b[1].views - a[1].views);
   const products = await db.product.findMany({
-    where: { id: { in: rows.map((r) => r.productId) } },
+    where: { id: { in: ranked.slice(0, limit * 2).map(([id]) => id) } },
     select: { id: true, title: true, asin: true, slug: true, primaryCategory: { select: { name: true } } },
   });
-  return rows
-    .map((row) => {
-      const p = products.find((x) => x.id === row.productId);
-      const clicks = Number(row.clicks);
-      const views = Number(row.views);
-      return p ? { ...p, clicks, views, ctr: views ? clicks / views : null } : null;
+  return ranked
+    .map(([id, s]) => {
+      const p = products.find((x) => x.id === id);
+      return p ? { ...p, clicks: s.clicks, views: s.views, ctr: s.views ? s.clicks / s.views : null } : null;
     })
-    .filter((x): x is NonNullable<typeof x> => !!x);
+    .filter((x): x is NonNullable<typeof x> => !!x)
+    .slice(0, limit);
 }
 
-async function groupCount(table: "AffiliateClick" | "PageView", column: string, r: Range, limit = 10) {
-  const col = Prisma.raw(`"${column.replace(/"/g, "")}"`);
-  const tbl = Prisma.raw(`"${table}"`);
-  const rows = await db.$queryRaw<{ k: string | null; n: bigint }[]>`
-    SELECT ${col} AS k, count(*)::bigint AS n FROM ${tbl} WHERE "createdAt" BETWEEN ${r.from} AND ${r.to}
-    GROUP BY 1 ORDER BY 2 DESC LIMIT ${limit}`;
-  return rows.map((x) => ({ key: x.k ?? "(none)", count: Number(x.n) }));
+type Groupable = {
+  AffiliateClick: "placement" | "deviceType" | "sourcePath" | "country";
+  PageView: "source" | "referrerHost" | "deviceType" | "country";
+};
+
+async function groupCount<T extends keyof Groupable>(table: T, column: Groupable[T], r: Range, limit = 10) {
+  const pipeline = [
+    { $match: inRange(r) },
+    { $group: { _id: `$${column}`, n: { $sum: 1 } } },
+    { $sort: { n: -1 } },
+    { $limit: limit },
+  ];
+  const rows = table === "AffiliateClick" ? await db.affiliateClick.aggregateRaw({ pipeline }) : await db.pageView.aggregateRaw({ pipeline });
+  return asDocs(rows).map((x) => ({ key: x._id == null || x._id === "" ? "(none)" : String(x._id), count: rawNum(x.n) }));
+}
+
+async function clicksByCategory(r: Range, limit = 10) {
+  const groups = await db.affiliateClick.groupBy({ by: ["productId"], where: { createdAt: { gte: r.from, lte: r.to } }, _count: { _all: true } });
+  if (!groups.length) return [];
+  const products = await db.product.findMany({
+    where: { id: { in: groups.map((g) => g.productId) } },
+    select: { id: true, primaryCategory: { select: { name: true } } },
+  });
+  const byCat = new Map<string, number>();
+  for (const g of groups) {
+    const name = products.find((p) => p.id === g.productId)?.primaryCategory?.name ?? "(uncategorised)";
+    byCat.set(name, (byCat.get(name) ?? 0) + g._count._all);
+  }
+  return [...byCat.entries()]
+    .map(([key, count]) => ({ key, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, limit);
 }
 
 export async function breakdowns(r: Range) {
-  const [placements, devices, sourcePages, trafficSources, referrers, categories] = await Promise.all([
+  const [placements, devices, sourcePages, trafficSources, referrers, categories, countries] = await Promise.all([
     groupCount("AffiliateClick", "placement", r),
     groupCount("AffiliateClick", "deviceType", r),
     groupCount("AffiliateClick", "sourcePath", r),
     groupCount("PageView", "source", r),
     groupCount("PageView", "referrerHost", r),
-    db.$queryRaw<{ name: string | null; n: bigint }[]>`
-      SELECT cat."name" AS name, count(*)::bigint AS n FROM "AffiliateClick" c
-      JOIN "Product" p ON p."id" = c."productId" LEFT JOIN "Category" cat ON cat."id" = p."primaryCategoryId"
-      WHERE c."createdAt" BETWEEN ${r.from} AND ${r.to} GROUP BY 1 ORDER BY 2 DESC LIMIT 10`.then((rows) =>
-      rows.map((x) => ({ key: x.name ?? "(uncategorised)", count: Number(x.n) })),
-    ),
+    clicksByCategory(r),
+    groupCount("PageView", "country", r),
   ]);
-  return { placements, devices, sourcePages, trafficSources, referrers, categories };
+  return { placements, devices, sourcePages, trafficSources, referrers, categories, countries };
 }

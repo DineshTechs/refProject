@@ -6,7 +6,7 @@ import { getMarketplace } from "@/lib/amazon/marketplaces";
 import { getSettings } from "@/lib/settings";
 import { initialStages } from "@/lib/import/stages";
 import { RetryableError, runImportJob, type ManualDetails } from "@/lib/import/pipeline";
-import type { ImportJob, Prisma, PublishMode } from "@/generated/prisma/client";
+import type { ImportJob, Prisma, PublishMode } from "@prisma/client";
 
 const WORKER_ID = `${os.hostname()}:${process.pid}`;
 const STALE_LOCK_MS = 10 * 60_000;
@@ -15,8 +15,10 @@ export class EnqueueError extends Error {}
 
 /**
  * Creates an import job. Validation runs immediately so the admin gets
- * instant feedback (detected ASIN). A PostgreSQL advisory lock + check
- * prevents two active jobs for the same product.
+ * instant feedback (detected ASIN). A transaction that first writes a
+ * per-product lock document prevents two active jobs for the same product:
+ * concurrent attempts hit a MongoDB write conflict and are retried, then see
+ * the job the other request created.
  */
 export async function enqueueImport(params: {
   input: string;
@@ -30,8 +32,13 @@ export async function enqueueImport(params: {
   const marketplace = parsed.kind === "product-url" ? parsed.marketplace.code : getMarketplace(amazon.marketplace).code;
   const dedupeKey = asin ? `${marketplace}:${asin}` : `url:${params.input.trim()}`;
 
-  return db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${dedupeKey}))`;
+  const lockKey = `lock:import:${dedupeKey}`;
+  const attempt = () => db.$transaction(async (tx) => {
+    await tx.rateLimitBucket.upsert({
+      where: { key: lockKey },
+      create: { key: lockKey, count: 1, resetAt: new Date(Date.now() + 3600_000) },
+      update: { count: { increment: 1 }, resetAt: new Date(Date.now() + 3600_000) },
+    });
     const active = await tx.importJob.findFirst({
       where: { dedupeKey, status: { in: ["QUEUED", "RUNNING"] } },
       orderBy: { createdAt: "desc" },
@@ -52,24 +59,47 @@ export async function enqueueImport(params: {
     });
     return { job, existingProductId: existing?.id };
   });
+  for (let i = 0; ; i++) {
+    try {
+      return await attempt();
+    } catch (e) {
+      // P2034: write conflict with a concurrent enqueue of the same product. Retry.
+      if ((e as { code?: string }).code !== "P2034" || i >= 4) throw e;
+      await new Promise((r) => setTimeout(r, 50 * (i + 1)));
+    }
+  }
 }
 
-/** Atomically claims the next runnable job (or a specific one). */
+/**
+ * Atomically claims the next runnable job (or a specific one). The status
+ * check inside updateMany makes the claim exclusive: only one worker can move
+ * a job from QUEUED to RUNNING.
+ */
 export async function claimImportJob(id?: string): Promise<ImportJob | null> {
-  const rows = id
-    ? await db.$queryRaw<ImportJob[]>`
-        UPDATE "ImportJob" SET status = 'RUNNING', "lockedAt" = now(), "lockedBy" = ${WORKER_ID},
-          attempts = attempts + 1, "startedAt" = COALESCE("startedAt", now()), "updatedAt" = now()
-        WHERE id = (SELECT id FROM "ImportJob" WHERE id = ${id} AND status = 'QUEUED' FOR UPDATE SKIP LOCKED)
-        RETURNING *`
-    : await db.$queryRaw<ImportJob[]>`
-        UPDATE "ImportJob" SET status = 'RUNNING', "lockedAt" = now(), "lockedBy" = ${WORKER_ID},
-          attempts = attempts + 1, "startedAt" = COALESCE("startedAt", now()), "updatedAt" = now()
-        WHERE id = (
-          SELECT id FROM "ImportJob" WHERE status = 'QUEUED' AND "runAfter" <= now()
-          ORDER BY "createdAt" ASC FOR UPDATE SKIP LOCKED LIMIT 1)
-        RETURNING *`;
-  return rows[0] ?? null;
+  for (let tries = 0; tries < 5; tries++) {
+    const candidate = id
+      ? { id }
+      : await db.importJob.findFirst({
+          where: { status: "QUEUED", runAfter: { lte: new Date() } },
+          orderBy: { createdAt: "asc" },
+          select: { id: true },
+        });
+    if (!candidate) return null;
+    const now = new Date();
+    const { count } = await db.importJob.updateMany({
+      where: { id: candidate.id, status: "QUEUED" },
+      data: { status: "RUNNING", lockedAt: now, lockedBy: WORKER_ID, attempts: { increment: 1 } },
+    });
+    if (count === 1) {
+      const job = await db.importJob.findUnique({ where: { id: candidate.id } });
+      if (job && !job.startedAt) {
+        return db.importJob.update({ where: { id: job.id }, data: { startedAt: now } });
+      }
+      return job;
+    }
+    if (id) return null; // someone else claimed it, or it is not queued
+  }
+  return null;
 }
 
 export async function processImportJob(job: ImportJob) {

@@ -13,7 +13,7 @@ import { productSlugBase, uniqueSlug } from "@/lib/slug";
 import { productSlugExists, refreshCompleteness, runProductSeo, setProductStatus, publishBlockers } from "@/lib/products/service";
 import { updateInternalLinks } from "@/lib/seo/related";
 import { initialStages, type StageKey, type StageState, type StageStatus } from "@/lib/import/stages";
-import type { ImportJob, Prisma } from "@/generated/prisma/client";
+import type { ImportJob, Prisma } from "@prisma/client";
 
 export type ManualDetails = {
   title?: string;
@@ -302,7 +302,7 @@ export async function runImportJob(job: ImportJob): Promise<{ status: "COMPLETED
   if (!p2.seo?.metaTitle || !p2.seo?.metaDescription) {
     const title = p2.title.length > 60 ? p2.title.slice(0, 57).replace(/\s+\S*$/, "") : p2.title;
     const desc = p2.shortDescription?.slice(0, 158) ?? null;
-    await db.sEOMetadata.upsert({
+    await db.productSeo.upsert({
       where: { productId: product.id },
       create: { productId: product.id, metaTitle: title, metaDescription: desc, ogTitle: title, ogDescription: desc },
       update: { metaTitle: p2.seo?.metaTitle || title, metaDescription: p2.seo?.metaDescription || desc },

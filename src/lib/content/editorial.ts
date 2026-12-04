@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { slugify, uniqueSlug } from "@/lib/slug";
 import { faqSchema } from "@/lib/products/schema";
 import { revalidatePublic } from "@/lib/products/service";
-import type { Prisma } from "@/generated/prisma/client";
+import type { Prisma } from "@prisma/client";
 
 export class EditorialError extends Error {}
 
@@ -96,7 +96,7 @@ export async function saveGuide(id: string | null, raw: unknown) {
         data: { guideId: g.id, productId: it.productId, position: position++, label: it.label || null, summary: it.summary || null },
       });
     }
-    await tx.sEOMetadata.upsert({
+    await tx.guideSeo.upsert({
       where: { guideId: g.id },
       create: { guideId: g.id, metaTitle: d.seo.metaTitle || null, metaDescription: d.seo.metaDescription || null, noindex: d.seo.noindex },
       update: { metaTitle: d.seo.metaTitle || null, metaDescription: d.seo.metaDescription || null, noindex: d.seo.noindex },
@@ -189,7 +189,7 @@ export async function saveComparison(id: string | null, raw: unknown, opts: { is
     await tx.comparisonProduct.deleteMany({ where: { comparisonId: c.id } });
     await tx.comparisonProduct.createMany({ data: ids.map((productId, position) => ({ comparisonId: c.id, productId, position })) });
     const seo = { metaTitle: d.seo.metaTitle || null, metaDescription: d.seo.metaDescription || null, noindex: d.seo.noindex };
-    await tx.sEOMetadata.upsert({ where: { comparisonId: c.id }, create: { comparisonId: c.id, ...seo }, update: seo });
+    await tx.comparisonSeo.upsert({ where: { comparisonId: c.id }, create: { comparisonId: c.id, ...seo }, update: seo });
     return c;
   });
   await slugRedirect("/compare", before?.slug, slug, "Auto: comparison slug changed");

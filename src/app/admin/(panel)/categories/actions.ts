@@ -119,7 +119,7 @@ export async function saveCategory(_prev: CategoryFormState, fd: FormData): Prom
   }
 
   const seo = { metaTitle: d.metaTitle || null, metaDescription: d.metaDescription || null, noindex: d.noindex };
-  await db.sEOMetadata.upsert({ where: { categoryId: id }, create: { categoryId: id, ...seo }, update: seo });
+  await db.categorySeo.upsert({ where: { categoryId: id }, create: { categoryId: id, ...seo }, update: seo });
 
   if (before && before.slug !== slug) {
     const from = `/category/${before.slug}`;
