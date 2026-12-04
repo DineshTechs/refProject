@@ -1,0 +1,57 @@
+import "server-only";
+import { drainQueue, recoverStaleJobs } from "@/lib/jobs/queue";
+import { refreshStaleProducts } from "@/lib/amazon/sync";
+import { cleanupRateLimits } from "@/lib/rate-limit";
+import { purgeExpiredSessions } from "@/lib/auth/session";
+import { purgeOldAnalytics } from "@/lib/analytics/retention";
+
+let started = false;
+
+/**
+ * Background loop: import queue every few seconds, Amazon data refresh every
+ * 10 minutes, housekeeping hourly. Safe to run in several processes because
+ * jobs are claimed with FOR UPDATE SKIP LOCKED.
+ */
+export function startWorker(opts: { label: string }) {
+  if (started) return;
+  started = true;
+  console.log(`[worker] started (${opts.label})`);
+
+  let busy = false;
+  const tick = async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      await drainQueue(5);
+    } catch (e) {
+      console.error("[worker] queue error", e);
+    } finally {
+      busy = false;
+    }
+  };
+  setInterval(tick, 4000).unref?.();
+
+  const refresh = async () => {
+    try {
+      const r = await refreshStaleProducts(50);
+      if (r.checked) console.log(`[worker] amazon refresh: ${r.refreshed}/${r.checked}${r.errors.length ? `, ${r.errors.length} errors` : ""}`);
+    } catch (e) {
+      console.error("[worker] refresh error", e);
+    }
+  };
+  setInterval(refresh, 10 * 60_000).unref?.();
+
+  const housekeeping = async () => {
+    try {
+      await recoverStaleJobs();
+      await cleanupRateLimits();
+      await purgeExpiredSessions();
+      await purgeOldAnalytics();
+    } catch (e) {
+      console.error("[worker] housekeeping error", e);
+    }
+  };
+  setInterval(housekeeping, 60 * 60_000).unref?.();
+  setTimeout(() => void housekeeping(), 15_000).unref?.();
+  setTimeout(() => void refresh(), 60_000).unref?.();
+}

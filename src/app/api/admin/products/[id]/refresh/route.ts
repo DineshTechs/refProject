@@ -1,0 +1,33 @@
+import { adminRoute, apiError, json } from "@/lib/api";
+import { db } from "@/lib/db";
+import { CreatorsApiError, getItems } from "@/lib/amazon/creators-api";
+import { mapCreatorsItem } from "@/lib/amazon/mapper";
+import { applyApiData } from "@/lib/amazon/sync";
+import { refreshCompleteness, runProductSeo } from "@/lib/products/service";
+import { audit } from "@/lib/audit";
+
+type Ctx = { params: Promise<{ id: string }> };
+
+/** POST /api/admin/products/:id/refresh — re-fetch verified data from the Creators API. */
+export const POST = adminRoute<Ctx>(async (_req, { params }, admin) => {
+  const { id } = await params;
+  const p = await db.product.findUnique({ where: { id }, select: { id: true, asin: true, language: true } });
+  if (!p) return apiError("Product not found", 404);
+  try {
+    const res = await getItems([p.asin], { language: p.language === "hi" ? "hi" : "en" });
+    const item = res.items.find((i) => i.asin === p.asin);
+    if (!item) {
+      const msg = res.errors[0]?.message ?? "Amazon returned no data for this ASIN.";
+      await db.affiliateLink.updateMany({ where: { productId: id }, data: { status: "BROKEN", statusNote: msg, lastCheckedAt: new Date() } });
+      return apiError(msg, 404);
+    }
+    await applyApiData(id, mapCreatorsItem(item), item);
+    await refreshCompleteness(id);
+    await runProductSeo(id);
+    await audit({ adminId: admin.id, action: "product.refresh_api", entityType: "Product", entityId: id });
+    return json({ message: "Product data refreshed from Amazon." });
+  } catch (e) {
+    if (e instanceof CreatorsApiError) return apiError(e.message, e.kind === "NOT_CONFIGURED" ? 412 : 502);
+    throw e;
+  }
+});

@@ -598,6 +598,7 @@ model ImportJob {
   currentStage String?
   stages       Json
   publishMode  PublishMode @default(DRAFT)
+  manualData   Json?
   productId    String?
   product      Product?    @relation(fields: [productId], references: [id], onDelete: SetNull)
   error        String?
