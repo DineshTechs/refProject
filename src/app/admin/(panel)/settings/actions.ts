@@ -4,8 +4,13 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
 import { z } from "zod";
+import { rateLimit } from "@/lib/rate-limit";
+import { listProviderModels, type ModelOption } from "@/lib/ai/models";
 import {
+  AI_PROVIDER_TYPES,
+  type AIProviderType,
   aiProviderSchema,
+  getProviderKey,
   getSettings,
   providerChain,
   setProviderKey,
@@ -95,4 +100,31 @@ export async function saveAIProvidersAction(
   });
   revalidatePath("/admin/settings/ai");
   return { ok: true };
+}
+
+/**
+ * Lists a provider's models. Uses the key typed in the form when given (it is
+ * not stored), otherwise the saved key for that provider id.
+ */
+export async function listModelsAction(input: {
+  id: string;
+  type: AIProviderType;
+  baseUrl?: string;
+  apiKey?: string;
+}): Promise<{ ok: true; models: ModelOption[] } | { ok: false; error: string }> {
+  const admin = await requireAdmin(["OWNER", "ADMIN"]);
+  const limit = await rateLimit(`models:${admin.id}`, 30, 300);
+  if (!limit.ok) return { ok: false, error: "Too many requests. Try again in a few minutes." };
+  if (!AI_PROVIDER_TYPES.includes(input.type)) return { ok: false, error: "Unknown provider." };
+  if (input.type === "openai-compatible" && !/^https:\/\//.test(input.baseUrl ?? "")) return { ok: false, error: "Enter the https:// base URL first." };
+  const apiKey = input.apiKey?.trim() || (/^[a-z0-9-]{1,40}$/.test(input.id) ? await getProviderKey({ id: input.id, type: input.type }) : "");
+  if (!apiKey) return { ok: false, error: "Enter the API key first." };
+  try {
+    const models = await listProviderModels({ type: input.type, baseUrl: input.baseUrl, apiKey });
+    if (!models.length) return { ok: false, error: "The provider returned no chat models for this key." };
+    return { ok: true, models };
+  } catch (e) {
+    const status = (e as { status?: number }).status;
+    return { ok: false, error: status === 401 || status === 403 ? "The API key was rejected." : `Could not load models: ${(e as Error).message}` };
+  }
 }

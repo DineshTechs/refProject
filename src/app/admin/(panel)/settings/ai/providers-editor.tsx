@@ -3,14 +3,14 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, Loader2, Plus, Save, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, List, Loader2, Plus, Save, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Field } from "@/components/admin/form-fields";
-import { saveAIProvidersAction } from "../actions";
+import { listModelsAction, saveAIProvidersAction } from "../actions";
 import type { AIProvider, AIProviderType } from "@/lib/settings";
 
 type KeyStatus = { configured: boolean; source: "database" | "environment" | null; masked: string };
@@ -34,7 +34,24 @@ export function ProvidersEditor({ initial }: { initial: Row[] }) {
   const [rows, setRows] = useState<Row[]>(initial);
   const [keys, setKeys] = useState<Record<string, string | undefined>>({});
   const [pending, start] = useTransition();
+  const [models, setModels] = useState<Record<string, { id: string; label?: string }[]>>({});
+  const [loadingModels, setLoadingModels] = useState<string | null>(null);
   const router = useRouter();
+
+  const loadModels = async (r: Row) => {
+    setLoadingModels(r.id);
+    try {
+      const res = await listModelsAction({ id: r.id, type: r.type, baseUrl: r.baseUrl, apiKey: keys[r.id] });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      setModels((m) => ({ ...m, [r.id]: res.models }));
+      toast.success(`${res.models.length} models found. Pick one from the Model field.`);
+    } finally {
+      setLoadingModels(null);
+    }
+  };
 
   const update = (i: number, patch: Partial<Row>) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const move = (i: number, d: -1 | 1) =>
@@ -111,6 +128,7 @@ export function ProvidersEditor({ initial }: { initial: Row[] }) {
                     onChange={(e) => {
                       const t = TYPES.find((x) => x.value === e.target.value)!;
                       update(i, { type: t.value, model: t.model || r.model });
+                      setModels((m) => ({ ...m, [r.id]: [] }));
                     }}
                   >
                     {TYPES.map((t) => (
@@ -120,8 +138,31 @@ export function ProvidersEditor({ initial }: { initial: Row[] }) {
                     ))}
                   </select>
                 </Field>
-                <Field label="Model">
-                  <Input value={r.model} onChange={(e) => update(i, { model: e.target.value })} placeholder="Model name" />
+                <Field
+                  label="Model"
+                  hint={
+                    models[r.id]?.length
+                      ? `${models[r.id].length} models available for your key. Pick one from the list.`
+                      : "Type a model name, or load the list your API key can use."
+                  }
+                >
+                  <div className="flex gap-2">
+                    {models[r.id]?.length ? (
+                      <select className="h-9 w-full rounded-lg border bg-background px-2 text-sm" value={r.model} onChange={(e) => update(i, { model: e.target.value })}>
+                        {models[r.id].some((m) => m.id === r.model) ? null : <option value={r.model}>{r.model || "Choose a model"}</option>}
+                        {models[r.id].map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.label && m.label !== m.id ? `${m.label} (${m.id})` : m.id}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <Input value={r.model} onChange={(e) => update(i, { model: e.target.value })} placeholder="Model name" />
+                    )}
+                    <Button type="button" variant="outline" disabled={loadingModels === r.id} onClick={() => void loadModels(r)}>
+                      {loadingModels === r.id ? <Loader2 className="animate-spin" /> : <List />} Load models
+                    </Button>
+                  </div>
                 </Field>
                 {r.type === "openai-compatible" ? (
                   <Field label="Base URL">
