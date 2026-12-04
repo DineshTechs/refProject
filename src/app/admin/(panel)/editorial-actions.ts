@@ -88,11 +88,13 @@ export async function generateGuideAction(input: {
   categoryId: string | null;
   focus?: string;
   language?: string;
+  kind?: "BUYING" | "GIFT";
+  giftType?: "RECIPIENT" | "OCCASION" | "INTEREST" | null;
 }): Promise<Result<Awaited<ReturnType<typeof generateGuideContent>>["values"] & { warnings: string[] }>> {
   const admin = await requireAdmin();
   const limit = await rateLimit(`ai:${admin.id}`, 30, 300);
   if (!limit.ok) return { ok: false, error: "AI generation limit reached. Try again in a few minutes." };
-  if (input.title.trim().length < 5) return { ok: false, error: "Enter a guide title first." };
+  if (input.title.trim().length < 5) return { ok: false, error: "Enter a title first." };
   const ai = await getSettings("ai");
   const job = await db.aIContentJob.create({
     data: { kind: "guide_full", status: "RUNNING", guideId: input.guideId, provider: ai.provider, model: ai.model, language: input.language ?? ai.language },

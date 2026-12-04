@@ -56,11 +56,14 @@ export async function generateGuideContent(opts: {
   categoryId?: string | null;
   focus?: string;
   language?: string;
+  kind?: "BUYING" | "GIFT";
+  giftType?: "RECIPIENT" | "OCCASION" | "INTEREST" | null;
 }): Promise<{ values: GuideGenerated; warnings: string[]; usage: { prompt: number; completion: number }; model: string }> {
   const ctx = await getAIContext();
+  const gift = opts.kind === "GIFT";
   const products = await productFacts(opts.productIds);
   if (products.length < 2) {
-    throw new AIError("A buying guide needs at least 2 products with verified information (Amazon API data or verified specifications).");
+    throw new AIError(`A ${gift ? "gift page" : "buying guide"} needs at least 2 products with verified information (Amazon API data or verified specifications).`);
   }
   const category = opts.categoryId ? await db.category.findUnique({ where: { id: opts.categoryId }, select: { name: true, slug: true } }) : null;
   const allFacts = products.map((p) => p.facts).join("\n");
@@ -70,25 +73,40 @@ export async function generateGuideContent(opts: {
   ];
 
   const system = [
-    "You are a senior editor writing buying guides for shoppers in India.",
+    gift
+      ? "You are a senior editor writing gift idea pages for shoppers in India. Help readers pick a thoughtful gift; stay warm but factual."
+      : "You are a senior editor writing buying guides for shoppers in India.",
     `Writing style: ${ctx.settings.writingStyle}`,
     `Write in ${LANG(opts.language ?? ctx.settings.language)}.`,
     RULES,
   ].join("\n");
 
+  const giftAngle =
+    opts.giftType === "OCCASION" ? "an occasion" : opts.giftType === "INTEREST" ? "people with a particular interest" : "a type of recipient";
   const user = [
-    `GUIDE TITLE: ${opts.title}`,
+    `${gift ? "GIFT PAGE" : "GUIDE"} TITLE: ${opts.title}`,
+    gift ? `This page suggests gifts for ${giftAngle}, as named in the title.` : "",
     category ? `CATEGORY: ${category.name}` : "",
     opts.focus ? `EDITOR'S FOCUS: ${opts.focus}` : "",
     "\nPRODUCTS (verified facts only):",
     ...products.map((p, i) => `\n### Product ${i + 1} (productId: ${p.id})\nPage title: ${p.title}\n${p.facts}`),
     `\nINTERNAL PAGES you may link to with Markdown links (exact URLs only):\n${links.map((l) => `- ${l.title}: ${l.url}`).join("\n")}`,
     "\nProduce:",
-    "- intro: 2-3 short paragraphs (80-140 words) on who this guide is for and how it is organised. No claims of testing.",
-    "- howToChoose: Markdown with 3-6 '## ' subheadings explaining the factors that matter for this kind of product, using only general buying advice and the verified facts. 300-600 words.",
-    "- body: Markdown with one '## ' section per product (use the page title as heading) explaining what the verified facts mean and who it suits. 80-150 words each.",
-    "- items: one entry per product, same productId values as given. label = short 'good fit for' label (max 40 chars, no superlatives). summary = 1-2 sentences.",
-    "- faqs: 4-6 shopper questions answered from general guidance or the verified facts.",
+    ...(gift
+      ? [
+          "- intro: 2-3 short paragraphs (80-140 words) on who or what occasion these gift ideas are for and how the page is organised. No claims of testing.",
+          "- howToChoose: Markdown 'gift tips' with 3-6 '## ' subheadings on choosing a gift for this person or occasion (their interests, practicality, personalisation, gift wrapping, checking delivery dates and return policy on Amazon). General advice only. 300-600 words.",
+          "- body: Markdown with one '## ' section per product (use the page title as heading) explaining why it can make a good gift for this reader, based only on the verified facts. 80-150 words each.",
+          "- items: one entry per product, same productId values as given. label = short 'for the …' label (max 40 chars, e.g. 'For the home cook'; no superlatives). summary = 1-2 sentences.",
+          "- faqs: 4-6 gift-shopper questions answered from general guidance or the verified facts. Do not promise delivery dates.",
+        ]
+      : [
+          "- intro: 2-3 short paragraphs (80-140 words) on who this guide is for and how it is organised. No claims of testing.",
+          "- howToChoose: Markdown with 3-6 '## ' subheadings explaining the factors that matter for this kind of product, using only general buying advice and the verified facts. 300-600 words.",
+          "- body: Markdown with one '## ' section per product (use the page title as heading) explaining what the verified facts mean and who it suits. 80-150 words each.",
+          "- items: one entry per product, same productId values as given. label = short 'good fit for' label (max 40 chars, no superlatives). summary = 1-2 sentences.",
+          "- faqs: 4-6 shopper questions answered from general guidance or the verified facts.",
+        ]),
     "- metaTitle: 45-60 characters. metaDescription: 130-155 characters.",
   ]
     .filter(Boolean)
@@ -150,7 +168,7 @@ export async function generateGuideContent(opts: {
   return {
     values: {
       intro: prose("Intro", data.intro),
-      howToChoose: prose("How to choose", data.howToChoose),
+      howToChoose: prose(gift ? "Gift tips" : "How to choose", data.howToChoose),
       body: prose("Product sections", data.body),
       items,
       faqs: faqs.slice(0, 8),

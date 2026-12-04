@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
       if (slug) {
         if (pageType === "product") entityId = (await db.product.findUnique({ where: { slug }, select: { id: true } }))?.id ?? null;
         else if (pageType === "category") entityId = (await db.category.findUnique({ where: { slug }, select: { id: true } }))?.id ?? null;
-        else if (pageType === "guide") entityId = (await db.buyingGuide.findUnique({ where: { slug }, select: { id: true } }))?.id ?? null;
+        else if (pageType === "guide" || pageType === "gift") entityId = (await db.buyingGuide.findUnique({ where: { slug }, select: { id: true } }))?.id ?? null;
         else if (pageType === "comparison") {
           const c = await db.comparison.findUnique({ where: { slug }, select: { id: true } });
           if (c) {

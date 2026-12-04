@@ -409,10 +409,25 @@ model PageView {
 // Content
 // ---------------------------------------------------------------------------
 
+/// BUYING = buying guide (/guides/<slug>); GIFT = gift idea page (/gifts/<slug>).
+enum GuideKind {
+  BUYING
+  GIFT
+}
+
+/// How a gift page is grouped on /gifts.
+enum GiftType {
+  RECIPIENT
+  OCCASION
+  INTEREST
+}
+
 model BuyingGuide {
   id          String               @id @default(cuid()) @map("_id")
   title       String
   slug        String               @unique
+  kind        GuideKind            @default(BUYING)
+  giftType    GiftType?
   status      PublishStatus        @default(DRAFT)
   language    String               @default("en")
   intro       String?
@@ -432,6 +447,7 @@ model BuyingGuide {
   updatedAt   DateTime             @updatedAt
 
   @@index([status, publishedAt])
+  @@index([kind, status, publishedAt])
 }
 
 model BuyingGuideProduct {

@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import type { Faq } from "@/lib/products/schema";
 import { MISSING_FIELD_LABELS } from "@/lib/products/schema";
 import type { SeoReport } from "@/lib/seo/score";
-import { secretStatus } from "@/lib/settings";
+import { aiConfigured } from "@/lib/ai/client";
 import { ProductEditor, type EditorProduct } from "./product-editor";
 
 export const metadata = { title: "Edit product" };
@@ -26,12 +26,12 @@ export default async function EditProductPage({ params }: PageProps<"/admin/prod
   });
   if (!p) notFound();
 
-  const [categories, aiKey] = await Promise.all([
+  const [categories, aiReady] = await Promise.all([
     db.category.findMany({
       orderBy: [{ position: "asc" }],
       select: { id: true, name: true, parentId: true },
     }),
-    secretStatus("ai", "apiKey"),
+    aiConfigured(),
   ]);
 
   const product: EditorProduct = {
@@ -115,5 +115,5 @@ export default async function EditProductPage({ params }: PageProps<"/admin/prod
     linkStatus: Object.fromEntries(p.affiliateLinks.map((l) => [l.id, { status: l.status, note: l.statusNote, tag: l.trackingTag }])),
   };
 
-  return <ProductEditor product={product} categories={categories} aiConfigured={aiKey.configured} />;
+  return <ProductEditor product={product} categories={categories} aiConfigured={aiReady} />;
 }

@@ -8,6 +8,7 @@ import { BuyButton, InlineDisclosure, PriceBlock } from "./affiliate";
 import { ProductGrid } from "./product-card";
 import { JsonLd } from "./json-ld";
 import { CompareToggle } from "./compare-tray";
+import { guidePath } from "@/lib/content/guide-path";
 import { formatDate } from "@/lib/format";
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
@@ -254,11 +255,11 @@ export function ProductView({ v, baseUrl, preview = false }: { v: View; baseUrl:
         <aside className="space-y-6">
           {v.guides.length ? (
             <div className="rounded-xl border p-4">
-              <div className="mb-2 font-medium">Related buying guides</div>
+              <div className="mb-2 font-medium">Related guides and gift ideas</div>
               <ul className="space-y-2 text-sm">
                 {v.guides.map((g) => (
                   <li key={g.slug}>
-                    <Link href={`/guides/${g.slug}`} className="text-primary hover:underline">
+                    <Link href={guidePath(g)} className="text-primary hover:underline">
                       {g.title}
                     </Link>
                   </li>

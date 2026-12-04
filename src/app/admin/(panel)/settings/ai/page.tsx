@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
-import { getSettings, secretStatus } from "@/lib/settings";
+import { getSettings, providerChain, providerKeyStatus } from "@/lib/settings";
+import { ProvidersEditor } from "./providers-editor";
 import { PageHeader } from "@/components/admin/page-header";
 import { SettingsForm } from "@/components/admin/settings-form";
 import { TestButton } from "@/components/admin/test-button";
@@ -11,34 +12,24 @@ export const metadata = { title: "AI Settings" };
 
 export default async function AISettingsPage() {
   const since = daysAgo(30);
-  const [ai, key, jobs, tokens] = await Promise.all([
+  const [ai, jobs, tokens] = await Promise.all([
     getSettings("ai"),
-    secretStatus("ai", "apiKey"),
     db.aIContentJob.groupBy({ by: ["status"], where: { createdAt: { gte: since } }, _count: { _all: true } }),
     db.aIContentJob.aggregate({ where: { createdAt: { gte: since } }, _sum: { promptTokens: true, completionTokens: true } }),
   ]);
+  const providers = await Promise.all(providerChain(ai).map(async (p) => ({ ...p, keyStatus: await providerKeyStatus(p) })));
   return (
     <>
       <PageHeader title="AI Settings" description="Provider and writing settings for product pages, SEO metadata, FAQs and buying guides." />
       <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
+        <div className="space-y-4">
+        <ProvidersEditor initial={providers} />
         <SettingsForm
           group="ai"
-          title="Provider & generation"
+          title="Generation"
           initial={ai}
           fields={[
-            {
-              type: "select",
-              name: "provider",
-              label: "AI provider",
-              options: [
-                { value: "openai", label: "OpenAI" },
-                { value: "openai-compatible", label: "OpenAI-compatible API (custom base URL)" },
-              ],
-            },
-            { type: "url", name: "baseUrl", label: "Base URL (OpenAI-compatible only)", placeholder: "https://api.example.com/v1" },
-            { type: "secret", name: "apiKey", label: "API key", status: key },
-            { type: "text", name: "model", label: "Model", hint: "Any chat model your provider offers that supports JSON output." },
-            { type: "number", name: "temperature", label: "Temperature", min: 0, max: 2, step: 0.1, hint: "Ignored by models that only support the default." },
+            { type: "number", name: "temperature", label: "Temperature", min: 0, max: 2, step: 0.1, hint: "Used by OpenAI-style models that accept it; ignored otherwise." },
             { type: "number", name: "maxOutputTokens", label: "Maximum output tokens", min: 500, max: 32000, step: 100 },
             {
               type: "select",
@@ -63,13 +54,15 @@ export default async function AISettingsPage() {
             { type: "switch", name: "autoGenerateOnImport", label: "Generate content automatically on import" },
           ]}
         />
+        </div>
         <div className="space-y-4">
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Connection test</CardTitle>
+              <CardDescription>Save providers first. Each enabled provider is tested on its own.</CardDescription>
             </CardHeader>
             <CardContent>
-              <TestButton label="Test AI provider" run={testAI} />
+              <TestButton label="Test all providers" run={testAI} />
             </CardContent>
           </Card>
           <Card>

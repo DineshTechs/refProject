@@ -109,7 +109,7 @@ async function renderSection(s: HomepageSection) {
       return grid(await listProducts({ where: { isRecommended: true }, take: limit, orderBy: { updatedAt: "desc" } }));
     case "LATEST_GUIDES": {
       const guides = await db.buyingGuide.findMany({
-        where: { status: "PUBLISHED" },
+        where: { status: "PUBLISHED", kind: "BUYING" },
         orderBy: { publishedAt: "desc" },
         take: limit,
         select: { id: true, title: true, slug: true, intro: true, heroImage: true, category: { select: { name: true } } },

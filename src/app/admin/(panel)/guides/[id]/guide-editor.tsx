@@ -22,6 +22,8 @@ import { deleteGuideAction, generateGuideAction, saveGuideAction, setGuideStatus
 export type GuideEditorValue = {
   title: string;
   slug: string;
+  kind: "BUYING" | "GIFT";
+  giftType: "RECIPIENT" | "OCCASION" | "INTEREST" | null;
   language: "en" | "hi";
   categoryId: string | null;
   heroImage: string;
@@ -61,6 +63,9 @@ export function GuideEditor({
   const [generating, startGen] = useTransition();
   const [warnings, setWarnings] = useState<string[]>([]);
   const set = <K extends keyof GuideEditorValue>(k: K, v: GuideEditorValue[K]) => setForm((f) => ({ ...f, [k]: v }));
+  const gift = form.kind === "GIFT";
+  const noun = gift ? "gift page" : "guide";
+  const publicPath = `${gift ? "/gifts" : "/guides"}/${form.slug}`;
 
   const payload = () => ({
     ...form,
@@ -73,7 +78,7 @@ export function GuideEditor({
       const r = await saveGuideAction(id, payload(), publish);
       if (r && !r.ok) toast.error(r.error);
       else {
-        toast.success(publish === "PUBLISHED" ? "Guide published" : "Guide saved");
+        toast.success(publish === "PUBLISHED" ? `${gift ? "Gift page" : "Guide"} published` : `${gift ? "Gift page" : "Guide"} saved`);
         router.refresh();
       }
     });
@@ -87,6 +92,8 @@ export function GuideEditor({
         categoryId: form.categoryId,
         focus,
         language: form.language,
+        kind: form.kind,
+        giftType: form.giftType,
       });
       if (!r.ok) {
         toast.error(r.error);
@@ -120,14 +127,14 @@ export function GuideEditor({
   return (
     <>
       <PageHeader
-        title={id ? form.title || "Untitled guide" : "New buying guide"}
-        description={id ? `/guides/${form.slug}` : "Guides only list products already imported into your catalogue."}
+        title={id ? form.title || `Untitled ${noun}` : gift ? "New gift idea page" : "New buying guide"}
+        description={id ? publicPath : `${gift ? "Gift pages" : "Guides"} only list products already imported into your catalogue.`}
         actions={
           <>
             {id ? <StatusBadge value={status} /> : null}
             {id && status === "PUBLISHED" ? (
               <Button asChild variant="ghost">
-                <Link href={`/guides/${form.slug}`} target="_blank">
+                <Link href={publicPath} target="_blank">
                   <ExternalLink /> View
                 </Link>
               </Button>
@@ -173,11 +180,35 @@ export function GuideEditor({
         <div className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Guide</CardTitle>
+              <CardTitle className="text-base">{gift ? "Gift idea page" : "Guide"}</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-4 md:grid-cols-2">
+              <Field label="Page type" hint={gift ? "Shown at /gifts/<slug> and on the Gift ideas page." : "Shown at /guides/<slug>."}>
+                <select
+                  className={selectCls}
+                  value={form.kind}
+                  onChange={(e) => {
+                    const kind = e.target.value as "BUYING" | "GIFT";
+                    setForm((f) => ({ ...f, kind, giftType: kind === "GIFT" ? (f.giftType ?? "RECIPIENT") : null }));
+                  }}
+                >
+                  <option value="BUYING">Buying guide</option>
+                  <option value="GIFT">Gift idea page</option>
+                </select>
+              </Field>
+              {gift ? (
+                <Field label="Gift group">
+                  <select className={selectCls} value={form.giftType ?? "RECIPIENT"} onChange={(e) => set("giftType", e.target.value as "RECIPIENT" | "OCCASION" | "INTEREST")}>
+                    <option value="RECIPIENT">By recipient (for her, for dad…)</option>
+                    <option value="OCCASION">By occasion (birthday, Diwali…)</option>
+                    <option value="INTEREST">By interest (tech lovers, fitness…)</option>
+                  </select>
+                </Field>
+              ) : (
+                <div className="hidden md:block" />
+              )}
               <Field label="Title" className="md:col-span-2" counter={{ value: form.title.length, max: 150 }}>
-                <Input value={form.title} onChange={(e) => set("title", e.target.value)} placeholder="e.g. Choosing wireless earbuds for calls and commuting" />
+                <Input value={form.title} onChange={(e) => set("title", e.target.value)} placeholder={gift ? "e.g. Gift ideas for her" : "e.g. Choosing wireless earbuds for calls and commuting"} />
               </Field>
               <Field label="Slug" hint="Leave blank to generate from the title. Changing it adds a 301 redirect.">
                 <Input value={form.slug} onChange={(e) => set("slug", e.target.value)} />
@@ -208,7 +239,7 @@ export function GuideEditor({
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Products ({form.items.length})</CardTitle>
-              <CardDescription>Only published products are shown on the public guide.</CardDescription>
+              <CardDescription>Only published products are shown on the public {noun}.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               {form.items.map((it, i) => (
@@ -237,7 +268,7 @@ export function GuideEditor({
                   </div>
                   <div className="grid gap-2 md:grid-cols-[220px_1fr]">
                     <Input
-                      placeholder="Label, e.g. Good fit for long calls"
+                      placeholder={gift ? "Label, e.g. For the home cook" : "Label, e.g. Good fit for long calls"}
                       maxLength={60}
                       value={it.label}
                       onChange={(e) => set("items", form.items.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))}
@@ -267,7 +298,7 @@ export function GuideEditor({
               <Field label="Introduction">
                 <Textarea rows={5} value={form.intro} onChange={(e) => set("intro", e.target.value)} />
               </Field>
-              <Field label="How to choose">
+              <Field label={gift ? "Gift tips" : "How to choose"} hint={gift ? "How to pick a gift for this person or occasion. Use ## subheadings." : undefined}>
                 <Textarea rows={12} value={form.howToChoose} onChange={(e) => set("howToChoose", e.target.value)} />
               </Field>
               <Field label="Product sections">
@@ -299,16 +330,16 @@ export function GuideEditor({
           <Card>
             <CardHeader>
               <CardTitle className="text-base">AI draft</CardTitle>
-              <CardDescription>Writes the intro, how-to-choose, product sections, FAQs and SEO fields from the selected products&apos; verified data.</CardDescription>
+              <CardDescription>Writes the intro, {gift ? "gift tips" : "how-to-choose"}, product sections, FAQs and SEO fields from the selected products&apos; verified data.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
               {!aiReady ? (
                 <p className="text-sm text-muted-foreground">
-                  Add an API key in <Link href="/admin/settings/ai" className="underline">AI Settings</Link> to enable this.
+                  Add an AI provider in <Link href="/admin/settings/ai" className="underline">AI Settings</Link> to enable this.
                 </p>
               ) : null}
               <Field label="Focus (optional)" hint="Describe the reader's needs. Prices and budgets are left out because they change.">
-                <Input value={focus} onChange={(e) => setFocus(e.target.value)} placeholder="e.g. for working from home" />
+                <Input value={focus} onChange={(e) => setFocus(e.target.value)} placeholder={gift ? "e.g. for a mother who loves gardening" : "e.g. for working from home"} />
               </Field>
               <Button className="w-full" disabled={!aiReady || generating || form.items.length < 2} onClick={generate}>
                 {generating ? <Loader2 className="animate-spin" /> : <Sparkles />} Generate draft
@@ -345,10 +376,10 @@ export function GuideEditor({
               variant="ghost"
               className="w-full text-red-600"
               onClick={() => {
-                if (confirm("Delete this guide permanently?")) void deleteGuideAction(id);
+                if (confirm(`Delete this ${noun} permanently?`)) void deleteGuideAction(id);
               }}
             >
-              <Trash2 /> Delete guide
+              <Trash2 /> Delete {noun}
             </Button>
           ) : null}
         </div>

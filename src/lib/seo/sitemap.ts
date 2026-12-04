@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { guidePath } from "@/lib/content/guide-path";
 import { getSiteConfig } from "@/lib/public/data";
 
 /**
@@ -55,11 +56,15 @@ export async function sitemapEntries(file: string): Promise<SitemapEntry[] | nul
 
   if (file === "pages.xml") {
     const pages = await db.page.findMany({ where, select: { slug: true, type: true, updatedAt: true } });
-    const latestGuide = await db.buyingGuide.findFirst({ where, orderBy: { updatedAt: "desc" }, select: { updatedAt: true } });
+    const [latestGuide, latestGift] = await Promise.all([
+      db.buyingGuide.findFirst({ where: { ...where, kind: "BUYING" }, orderBy: { updatedAt: "desc" }, select: { updatedAt: true } }),
+      db.buyingGuide.findFirst({ where: { ...where, kind: "GIFT" }, orderBy: { updatedAt: "desc" }, select: { updatedAt: true } }),
+    ]);
     return [
       { loc: `${baseUrl}/` },
       { loc: `${baseUrl}/categories` },
-      { loc: `${baseUrl}/guides`, lastmod: latestGuide?.updatedAt },
+      ...(latestGuide ? [{ loc: `${baseUrl}/guides`, lastmod: latestGuide.updatedAt }] : []),
+      ...(latestGift ? [{ loc: `${baseUrl}/gifts`, lastmod: latestGift.updatedAt }] : []),
       { loc: `${baseUrl}/compare` },
       { loc: `${baseUrl}/contact` },
       ...(pages.some((p) => p.type === "BLOG") ? [{ loc: `${baseUrl}/blog` }] : []),
@@ -71,8 +76,8 @@ export async function sitemapEntries(file: string): Promise<SitemapEntry[] | nul
     return cats.map((c) => ({ loc: `${baseUrl}/category/${c.slug}`, lastmod: c.updatedAt }));
   }
   if (file === "guides.xml") {
-    const rows = await db.buyingGuide.findMany({ where, select: { slug: true, updatedAt: true } });
-    return rows.map((r) => ({ loc: `${baseUrl}/guides/${r.slug}`, lastmod: r.updatedAt }));
+    const rows = await db.buyingGuide.findMany({ where, select: { slug: true, kind: true, updatedAt: true } });
+    return rows.map((r) => ({ loc: `${baseUrl}${guidePath(r)}`, lastmod: r.updatedAt }));
   }
   if (file === "comparisons.xml") {
     const rows = await db.comparison.findMany({ where, select: { slug: true, updatedAt: true } });

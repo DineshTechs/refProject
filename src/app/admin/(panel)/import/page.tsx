@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { getSettings, secretStatus } from "@/lib/settings";
+import { getSettings } from "@/lib/settings";
+import { aiConfigured } from "@/lib/ai/client";
 import { getCreatorsConfig, missingConfig } from "@/lib/amazon/creators-api";
 import { PageHeader } from "@/components/admin/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -10,9 +11,9 @@ export const metadata = { title: "Import Product" };
 
 export default async function ImportPage({ searchParams }: PageProps<"/admin/import">) {
   const sp = await searchParams;
-  const [cfg, aiKey, publishing, categories, recent] = await Promise.all([
+  const [cfg, aiReady, publishing, categories, recent] = await Promise.all([
     getCreatorsConfig(),
-    secretStatus("ai", "apiKey"),
+    aiConfigured(),
     getSettings("publishing"),
     db.category.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
     db.importJob.findMany({
@@ -43,7 +44,7 @@ export default async function ImportPage({ searchParams }: PageProps<"/admin/imp
             <AlertDescription>Verified product data will be fetched for {cfg.marketplace.name}.</AlertDescription>
           </Alert>
         )}
-        {!aiKey.configured ? (
+        {!aiReady ? (
           <Alert className="border-amber-300 bg-amber-50 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
             <AlertTitle>AI content generation not configured</AlertTitle>
             <AlertDescription>

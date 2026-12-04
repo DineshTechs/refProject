@@ -5,6 +5,7 @@ import { generateJson, getAIContext, AIError } from "@/lib/ai/client";
 import { cleanList, cleanProse, copyWarning, filterLinks } from "@/lib/ai/validate";
 import { truncate } from "@/lib/seo/text";
 import type { Faq } from "@/lib/products/schema";
+import { guidePath } from "@/lib/content/guide-path";
 import type { Prisma } from "@prisma/client";
 
 export const PRODUCT_SECTIONS = [
@@ -142,12 +143,12 @@ async function internalLinkTargets(productId: string, categoryId: string | null)
       take: 12,
       orderBy: { publishedAt: "desc" },
     }),
-    db.buyingGuide.findMany({ where: { status: "PUBLISHED" }, select: { title: true, slug: true }, take: 8, orderBy: { publishedAt: "desc" } }),
+    db.buyingGuide.findMany({ where: { status: "PUBLISHED" }, select: { title: true, slug: true, kind: true }, take: 8, orderBy: { publishedAt: "desc" } }),
     db.category.findMany({ where: { isActive: true }, select: { name: true, slug: true } }),
   ]);
   return [
     ...products.map((p) => ({ title: p.title, url: `/product/${p.slug}` })),
-    ...guides.map((g) => ({ title: g.title, url: `/guides/${g.slug}` })),
+    ...guides.map((g) => ({ title: g.title, url: guidePath(g) })),
     ...cats.map((c) => ({ title: c.name, url: `/category/${c.slug}` })),
   ];
 }

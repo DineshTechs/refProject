@@ -46,7 +46,23 @@ export const amazonSettingsSchema = z.object({
   maxRequestsPerSecond: z.number().min(0.1).max(10).default(1),
 });
 
+export const AI_PROVIDER_TYPES = ["openai", "anthropic", "gemini", "openai-compatible"] as const;
+export type AIProviderType = (typeof AI_PROVIDER_TYPES)[number];
+
+/** One AI provider in the fallback chain. Its API key is stored separately (encrypted). */
+export const aiProviderSchema = z.object({
+  id: z.string().regex(/^[a-z0-9-]{1,40}$/),
+  type: z.enum(AI_PROVIDER_TYPES),
+  label: z.string().trim().max(60).default(""),
+  model: z.string().trim().min(1).max(100),
+  baseUrl: optionalUrl,
+  enabled: z.boolean().default(true),
+});
+export type AIProvider = z.infer<typeof aiProviderSchema>;
+
 export const aiSettingsSchema = z.object({
+  /** Providers in priority order. Empty means the single legacy provider below. */
+  providers: z.array(aiProviderSchema).max(6).default([]),
   provider: z.enum(["openai", "openai-compatible"]).default("openai"),
   baseUrl: optionalUrl,
   model: z.string().min(1).max(100).default("gpt-5-mini"),
@@ -219,4 +235,77 @@ export async function secretStatus<G extends SecretGroup>(group: G, name: Secret
     return { configured: true, source: "environment" as const, masked: maskSecret(process.env[envName]) };
   }
   return { configured: false, source: null, masked: "" };
+}
+
+// ---------------------------------------------------------------------------
+// AI provider keys. The provider with id "primary" uses the original ai.apiKey
+// secret (so existing setups keep working); others use "secret:ai.provider.<id>".
+// ---------------------------------------------------------------------------
+
+const providerEnvKey: Record<AIProviderType, string | undefined> = {
+  openai: "OPENAI_API_KEY",
+  anthropic: "ANTHROPIC_API_KEY",
+  gemini: "GEMINI_API_KEY",
+  "openai-compatible": undefined,
+};
+
+const providerSecretKey = (id: string) => `secret:ai.provider.${id}`;
+
+export async function getProviderKey(p: { id: string; type: AIProviderType }): Promise<string> {
+  if (p.id === "primary") {
+    const k = await getSecret("ai", "apiKey");
+    if (k || p.type === "openai") return k;
+  } else {
+    const row = await db.websiteSettings.findUnique({ where: { key: providerSecretKey(p.id) } });
+    if (row && typeof row.value === "string" && row.value) {
+      try {
+        return decryptSecret(row.value);
+      } catch (err) {
+        console.error(`[settings] could not decrypt key for AI provider ${p.id}`, err);
+        return "";
+      }
+    }
+  }
+  const env = providerEnvKey[p.type];
+  return (env && process.env[env]) || "";
+}
+
+/** Sets an AI provider key. An empty string removes it. */
+export async function setProviderKey(id: string, value: string) {
+  if (id === "primary") return setSecret("ai", "apiKey", value);
+  const key = providerSecretKey(id);
+  if (!value) {
+    await db.websiteSettings.deleteMany({ where: { key } });
+    return;
+  }
+  const encrypted = encryptSecret(value);
+  await db.websiteSettings.upsert({ where: { key }, create: { key, value: encrypted, isSecret: true }, update: { value: encrypted, isSecret: true } });
+}
+
+/** Masked key state for the admin UI (never returns the key itself). */
+export async function providerKeyStatus(p: { id: string; type: AIProviderType }) {
+  if (p.id === "primary") {
+    const s = await secretStatus("ai", "apiKey");
+    if (s.configured) return s;
+  } else {
+    const row = await db.websiteSettings.findUnique({ where: { key: providerSecretKey(p.id) } });
+    if (row) {
+      let masked = "••••••••";
+      try {
+        masked = maskSecret(decryptSecret(row.value as string));
+      } catch {
+        /* keep generic mask */
+      }
+      return { configured: true, source: "database" as const, masked };
+    }
+  }
+  const env = providerEnvKey[p.type];
+  if (env && process.env[env]) return { configured: true, source: "environment" as const, masked: maskSecret(process.env[env]) };
+  return { configured: false, source: null, masked: "" };
+}
+
+/** The provider chain in priority order; the legacy single provider when none are set up. */
+export function providerChain(ai: Settings<"ai">): AIProvider[] {
+  if (ai.providers.length) return ai.providers;
+  return [{ id: "primary", type: ai.provider, label: "", model: ai.model, baseUrl: ai.baseUrl, enabled: true }];
 }

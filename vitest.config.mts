@@ -13,7 +13,7 @@ export default defineConfig({
     include: ["tests/**/*.test.ts"],
     environment: "node",
     env: {
-      DATABASE_URL: "postgresql://unused@localhost/unused",
+      DATABASE_URL: "mongodb://unused.invalid/unused",
       SESSION_SECRET: "test-session-secret-that-is-long-enough-1234567890",
       ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"),
     },

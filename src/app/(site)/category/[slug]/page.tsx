@@ -7,6 +7,7 @@ import { ProductGrid } from "@/components/site/product-card";
 import { Pagination } from "@/components/site/pagination";
 import { Markdown } from "@/components/site/markdown";
 import { CompareToggle } from "@/components/site/compare-tray";
+import { guidePath } from "@/lib/content/guide-path";
 import type { Prisma } from "@prisma/client";
 
 const PER_PAGE = 24;
@@ -69,7 +70,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps<"
       orderBy: { _count: { brand: "desc" } },
       take: 20,
     }),
-    db.buyingGuide.findMany({ where: { status: "PUBLISHED", categoryId: { in: ids } }, select: { title: true, slug: true }, take: 6, orderBy: { publishedAt: "desc" } }),
+    db.buyingGuide.findMany({ where: { status: "PUBLISHED", categoryId: { in: ids } }, select: { title: true, slug: true, kind: true }, take: 6, orderBy: { publishedAt: "desc" } }),
     listProducts({ where, orderBy: SORTS[sort], take: PER_PAGE, skip: (page - 1) * PER_PAGE }),
     page === 1 && !brand && featuredIds.length > 0 ? listProducts({ where: { id: { in: featuredIds } }, take: 4 }) : Promise.resolve([]),
   ]);
@@ -160,7 +161,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps<"
               <ul className="space-y-1.5 text-sm">
                 {guides.map((g) => (
                   <li key={g.slug}>
-                    <Link href={`/guides/${g.slug}`} className="text-primary hover:underline">
+                    <Link href={guidePath(g)} className="text-primary hover:underline">
                       {g.title}
                     </Link>
                   </li>

@@ -2,6 +2,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { asDocs, escapeRegex, rawId, rawNum } from "@/lib/mongo";
+import { guidePath } from "@/lib/content/guide-path";
 import { categoryDescendants, productCardSelect, toCards } from "@/lib/public/data";
 
 /**
@@ -132,12 +133,12 @@ export async function suggest(q: string) {
       { $project: { title: 1, slug: 1, brand: 1 } },
     ]),
     db.category.findMany({ where: { isActive: true, name: { contains: term, mode: "insensitive" } }, select: { name: true, slug: true }, take: 3 }),
-    db.buyingGuide.findMany({ where: { status: "PUBLISHED", title: { contains: term, mode: "insensitive" } }, select: { title: true, slug: true }, take: 3 }),
+    db.buyingGuide.findMany({ where: { status: "PUBLISHED", title: { contains: term, mode: "insensitive" } }, select: { title: true, slug: true, kind: true }, take: 3 }),
   ]);
   const products = asDocs(productRows).map((p) => ({ title: String(p.title), slug: String(p.slug), brand: p.brand ? String(p.brand) : null }));
   return [
     ...cats.map((c) => ({ type: "category" as const, title: c.name, href: `/category/${c.slug}` })),
     ...products.map((p) => ({ type: "product" as const, title: p.title, href: `/product/${p.slug}`, meta: p.brand ?? undefined })),
-    ...guides.map((g) => ({ type: "guide" as const, title: g.title, href: `/guides/${g.slug}` })),
+    ...guides.map((g) => ({ type: "guide" as const, title: g.title, href: guidePath(g) })),
   ];
 }

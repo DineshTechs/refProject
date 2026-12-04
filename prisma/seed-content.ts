@@ -189,3 +189,51 @@ To the extent permitted by law, {{siteName}} is not liable for losses arising fr
 {{contactEmail}}`,
   },
 ] as const;
+
+/**
+ * Starter gift idea pages, created as empty drafts. They stay hidden until the
+ * owner adds 2+ published products, writes or generates the text and publishes.
+ */
+export const GIFT_PAGES: { title: string; slug: string; giftType: "RECIPIENT" | "OCCASION" | "INTEREST" }[] = [
+  // By recipient
+  { title: "Gift ideas for her", slug: "gifts-for-her", giftType: "RECIPIENT" },
+  { title: "Gift ideas for him", slug: "gifts-for-him", giftType: "RECIPIENT" },
+  { title: "Gift ideas for mom", slug: "gifts-for-mom", giftType: "RECIPIENT" },
+  { title: "Gift ideas for dad", slug: "gifts-for-dad", giftType: "RECIPIENT" },
+  { title: "Gift ideas for wife", slug: "gifts-for-wife", giftType: "RECIPIENT" },
+  { title: "Gift ideas for husband", slug: "gifts-for-husband", giftType: "RECIPIENT" },
+  { title: "Gift ideas for girlfriend", slug: "gifts-for-girlfriend", giftType: "RECIPIENT" },
+  { title: "Gift ideas for boyfriend", slug: "gifts-for-boyfriend", giftType: "RECIPIENT" },
+  { title: "Gift ideas for sister", slug: "gifts-for-sister", giftType: "RECIPIENT" },
+  { title: "Gift ideas for brother", slug: "gifts-for-brother", giftType: "RECIPIENT" },
+  { title: "Gift ideas for kids", slug: "gifts-for-kids", giftType: "RECIPIENT" },
+  { title: "Gift ideas for teenagers", slug: "gifts-for-teenagers", giftType: "RECIPIENT" },
+  { title: "Gift ideas for grandparents", slug: "gifts-for-grandparents", giftType: "RECIPIENT" },
+  { title: "Gift ideas for friends", slug: "gifts-for-friends", giftType: "RECIPIENT" },
+  { title: "Gift ideas for coworkers", slug: "gifts-for-coworkers", giftType: "RECIPIENT" },
+  { title: "Gift ideas for couples", slug: "gifts-for-couples", giftType: "RECIPIENT" },
+  // By occasion
+  { title: "Birthday gift ideas", slug: "birthday-gifts", giftType: "OCCASION" },
+  { title: "Anniversary gift ideas", slug: "anniversary-gifts", giftType: "OCCASION" },
+  { title: "Wedding gift ideas", slug: "wedding-gifts", giftType: "OCCASION" },
+  { title: "Housewarming gift ideas", slug: "housewarming-gifts", giftType: "OCCASION" },
+  { title: "Diwali gift ideas", slug: "diwali-gifts", giftType: "OCCASION" },
+  { title: "Raksha Bandhan gift ideas for sister", slug: "raksha-bandhan-gifts", giftType: "OCCASION" },
+  { title: "Valentine's Day gift ideas", slug: "valentines-day-gifts", giftType: "OCCASION" },
+  { title: "Mother's Day gift ideas", slug: "mothers-day-gifts", giftType: "OCCASION" },
+  { title: "Father's Day gift ideas", slug: "fathers-day-gifts", giftType: "OCCASION" },
+  { title: "Christmas gift ideas", slug: "christmas-gifts", giftType: "OCCASION" },
+  { title: "Graduation gift ideas", slug: "graduation-gifts", giftType: "OCCASION" },
+  { title: "Baby shower gift ideas", slug: "baby-shower-gifts", giftType: "OCCASION" },
+  { title: "Retirement gift ideas", slug: "retirement-gifts", giftType: "OCCASION" },
+  { title: "Corporate gift ideas", slug: "corporate-gifts", giftType: "OCCASION" },
+  // By interest
+  { title: "Gift ideas for tech lovers", slug: "gifts-for-tech-lovers", giftType: "INTEREST" },
+  { title: "Gift ideas for fitness lovers", slug: "gifts-for-fitness-lovers", giftType: "INTEREST" },
+  { title: "Gift ideas for home cooks", slug: "gifts-for-home-cooks", giftType: "INTEREST" },
+  { title: "Gift ideas for gamers", slug: "gifts-for-gamers", giftType: "INTEREST" },
+  { title: "Gift ideas for book lovers", slug: "gifts-for-book-lovers", giftType: "INTEREST" },
+  { title: "Gift ideas for travellers", slug: "gifts-for-travellers", giftType: "INTEREST" },
+  { title: "Gift ideas for music lovers", slug: "gifts-for-music-lovers", giftType: "INTEREST" },
+  { title: "Gift ideas for gardeners", slug: "gifts-for-gardeners", giftType: "INTEREST" },
+];

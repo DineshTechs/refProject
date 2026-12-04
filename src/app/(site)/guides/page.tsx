@@ -21,9 +21,9 @@ export default async function GuidesIndex({ searchParams }: PageProps<"/guides">
   const page = Math.max(1, Number((await searchParams).page) || 1);
   const [{ baseUrl }, total, guides] = await Promise.all([
     getSiteConfig(),
-    db.buyingGuide.count({ where: { status: "PUBLISHED" } }),
+    db.buyingGuide.count({ where: { status: "PUBLISHED", kind: "BUYING" } }),
     db.buyingGuide.findMany({
-      where: { status: "PUBLISHED" },
+      where: { status: "PUBLISHED", kind: "BUYING" },
       orderBy: { publishedAt: "desc" },
       skip: (page - 1) * PER_PAGE,
       take: PER_PAGE,

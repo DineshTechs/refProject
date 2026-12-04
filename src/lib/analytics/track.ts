@@ -37,9 +37,9 @@ export function isBot(ua: string | null) {
 
 /** Maps a public path to a page type + slug for reporting. */
 export function classifyPath(path: string): { pageType: string; slug: string | null } {
-  const m = path.match(/^\/(product|category|guides|compare|blog)\/([^/?#]+)/);
+  const m = path.match(/^\/(product|category|guides|gifts|compare|blog)\/([^/?#]+)/);
   if (m) {
-    const t = { product: "product", category: "category", guides: "guide", compare: "comparison", blog: "blog" }[m[1]]!;
+    const t = { product: "product", category: "category", guides: "guide", gifts: "gift", compare: "comparison", blog: "blog" }[m[1]]!;
     return { pageType: t, slug: decodeURIComponent(m[2]) };
   }
   if (path === "/") return { pageType: "home", slug: null };

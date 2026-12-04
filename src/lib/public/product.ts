@@ -50,7 +50,7 @@ export async function getProductView(by: { slug: string } | { id: string }) {
       .then((r) => toCards(r.map((x) => x.to))),
     db.buyingGuide.findMany({
       where: { status: "PUBLISHED", items: { some: { productId: p.id } } },
-      select: { title: true, slug: true, intro: true },
+      select: { title: true, slug: true, intro: true, kind: true },
       take: 4,
       orderBy: { publishedAt: "desc" },
     }),

@@ -8,8 +8,9 @@ import { GuideEditor, type GuideEditorValue } from "./guide-editor";
 
 export const metadata = { title: "Edit guide" };
 
-export default async function GuideEditPage({ params }: PageProps<"/admin/guides/[id]">) {
-  const { id } = await params;
+export default async function GuideEditPage({ params, searchParams }: PageProps<"/admin/guides/[id]">) {
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
+  const newKind = sp.kind === "gift" ? "GIFT" : "BUYING";
   const isNew = id === "new";
   const [guide, categories, aiReady, ai] = await Promise.all([
     isNew
@@ -34,6 +35,8 @@ export default async function GuideEditPage({ params }: PageProps<"/admin/guides
     ? {
         title: guide.title,
         slug: guide.slug,
+        kind: guide.kind,
+        giftType: guide.giftType,
         language: guide.language === "hi" ? "hi" : "en",
         categoryId: guide.categoryId,
         heroImage: guide.heroImage ?? "",
@@ -52,6 +55,8 @@ export default async function GuideEditPage({ params }: PageProps<"/admin/guides
     : {
         title: "",
         slug: "",
+        kind: newKind,
+        giftType: newKind === "GIFT" ? "RECIPIENT" : null,
         language: ai.language,
         categoryId: null,
         heroImage: "",

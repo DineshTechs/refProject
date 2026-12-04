@@ -8,7 +8,7 @@ import "dotenv/config";
 import { hash } from "@node-rs/argon2";
 import type { HomepageSectionType, MenuLocation, PageType } from "@prisma/client";
 import { createClient } from "../src/lib/prisma-client";
-import { CATEGORY_TREE, HOMEPAGE_SECTIONS, LEGAL_PAGES, MENU_ITEMS } from "./seed-content";
+import { CATEGORY_TREE, GIFT_PAGES, HOMEPAGE_SECTIONS, LEGAL_PAGES, MENU_ITEMS } from "./seed-content";
 
 const db = createClient();
 
@@ -72,6 +72,25 @@ async function main() {
     for (const m of MENU_ITEMS) {
       await db.menuItem.create({ data: { ...m, location: m.location as MenuLocation } });
     }
+  }
+
+  // Guides created before gift pages existed have no "kind": mark them as buying guides.
+  await db.$runCommandRaw({
+    update: "BuyingGuide",
+    updates: [{ q: { kind: { $exists: false } }, u: { $set: { kind: "BUYING", giftType: null } }, multi: true }],
+  });
+
+  // Gift ideas: header link and starter drafts (existing pages are kept as they are)
+  if (!(await db.menuItem.findFirst({ where: { href: "/gifts" } }))) {
+    const last = await db.menuItem.findFirst({ where: { location: "HEADER" }, orderBy: { position: "desc" }, select: { position: true } });
+    await db.menuItem.create({ data: { location: "HEADER", label: "Gift Ideas", href: "/gifts", position: (last?.position ?? -1) + 1 } });
+  }
+  for (const g of GIFT_PAGES) {
+    await db.buyingGuide.upsert({
+      where: { slug: g.slug },
+      update: {},
+      create: { title: g.title, slug: g.slug, kind: "GIFT", giftType: g.giftType, status: "DRAFT" },
+    });
   }
 
   // Legal pages

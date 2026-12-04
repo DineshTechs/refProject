@@ -6,6 +6,7 @@ import { slugify, uniqueSlug } from "@/lib/slug";
 import { faqSchema } from "@/lib/products/schema";
 import { revalidatePublic } from "@/lib/products/service";
 import type { Prisma } from "@prisma/client";
+import { guidePath } from "@/lib/content/guide-path";
 
 export class EditorialError extends Error {}
 
@@ -20,6 +21,8 @@ const httpsOrEmpty = z.union([z.literal(""), z.string().trim().url().refine((u) 
 export const guideInput = z.object({
   title: z.string().trim().min(5).max(150),
   slug: z.string().trim().max(100).default(""),
+  kind: z.enum(["BUYING", "GIFT"]).default("BUYING"),
+  giftType: z.enum(["RECIPIENT", "OCCASION", "INTEREST"]).nullable().default(null),
   language: z.enum(["en", "hi"]).default("en"),
   categoryId: z.string().nullable().default(null),
   heroImage: httpsOrEmpty.default(""),
@@ -59,8 +62,9 @@ async function slugRedirect(prefix: string, before: string | undefined, after: s
 
 export async function saveGuide(id: string | null, raw: unknown) {
   const d = guideInput.parse(raw);
-  const before = id ? await db.buyingGuide.findUnique({ where: { id }, select: { slug: true } }) : null;
+  const before = id ? await db.buyingGuide.findUnique({ where: { id }, select: { slug: true, kind: true } }) : null;
   if (id && !before) throw new EditorialError("Guide not found");
+  if (d.kind === "GIFT" && !d.giftType) throw new EditorialError("Choose whether this gift page is by recipient, occasion or interest.");
   const base = slugify(d.slug || d.title);
   if (!base) throw new EditorialError("Slug is required (Latin letters or numbers).");
   const slug = d.slug
@@ -76,6 +80,8 @@ export async function saveGuide(id: string | null, raw: unknown) {
   const data = {
     title: d.title,
     slug,
+    kind: d.kind,
+    giftType: d.kind === "GIFT" ? d.giftType : null,
     language: d.language,
     categoryId: d.categoryId || null,
     heroImage: d.heroImage || null,
@@ -103,9 +109,17 @@ export async function saveGuide(id: string | null, raw: unknown) {
     });
     return g;
   });
-  await slugRedirect("/guides", before?.slug, slug, "Auto: guide slug changed");
+  if (before && (before.slug !== slug || before.kind !== d.kind)) {
+    const from = guidePath(before);
+    const to = guidePath({ kind: d.kind, slug });
+    await db.redirect.upsert({
+      where: { fromPath: from },
+      create: { fromPath: from, toPath: to, note: "Auto: guide URL changed" },
+      update: { toPath: to, isActive: true },
+    });
+  }
   await scoreGuide(guide.id);
-  revalidateEditorial(`/guides/${slug}`);
+  revalidateEditorial(guidePath({ kind: d.kind, slug }));
   return guide;
 }
 
@@ -118,7 +132,8 @@ export async function guideBlockers(id: string): Promise<string[]> {
   const published = g.items.filter((i) => i.product.status === "PUBLISHED").length;
   if (published < 2) out.push("At least 2 published products are needed.");
   if (!g.intro || g.intro.trim().length < 80) out.push("Introduction is missing or too short.");
-  if (!g.howToChoose || g.howToChoose.trim().length < 200) out.push("'How to choose' section is missing or too short.");
+  if (!g.howToChoose || g.howToChoose.trim().length < 200)
+    out.push(g.kind === "GIFT" ? "'Gift tips' section is missing or too short." : "'How to choose' section is missing or too short.");
   return out;
 }
 
@@ -147,7 +162,7 @@ export async function scoreGuide(id: string) {
   const faqs = Array.isArray(g.faqs) ? g.faqs.length : 0;
   if (faqs >= 3) score += 10;
   else issues.push({ severity: "warning", code: "faqs", message: "Add at least 3 FAQs." });
-  if (g.categoryId) score += 10;
+  if (g.categoryId || g.kind === "GIFT") score += 10;
   else issues.push({ severity: "warning", code: "category", message: "Assign a category for breadcrumbs and internal links." });
   await db.buyingGuide.update({ where: { id }, data: { seoScore: score, seoIssues: issues } });
   return { score, issues };
@@ -163,7 +178,7 @@ export async function setGuideStatus(id: string, status: "DRAFT" | "PUBLISHED" |
     where: { id },
     data: { status, publishedAt: status === "PUBLISHED" ? (g.publishedAt ?? new Date()) : g.publishedAt },
   });
-  revalidateEditorial(`/guides/${updated.slug}`);
+  revalidateEditorial(guidePath(updated));
   return updated;
 }
 
