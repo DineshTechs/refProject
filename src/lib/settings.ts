@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { decryptSecret, encryptSecret, maskSecret } from "@/lib/crypto";
@@ -145,8 +146,12 @@ const envDefaults: Partial<Record<SettingGroup, Record<string, string | undefine
   site: { url: process.env.NEXT_PUBLIC_SITE_URL },
 };
 
+// One database read per settings group per request: the layout, page and metadata
+// of a request all read the same groups. Outside a React render this is not cached.
+const readSettingsRow = cache((key: string) => db.websiteSettings.findUnique({ where: { key } }));
+
 export async function getSettings<G extends SettingGroup>(group: G): Promise<Settings<G>> {
-  const row = await db.websiteSettings.findUnique({ where: { key: group as string } });
+  const row = await readSettingsRow(group as string);
   const fromEnv = Object.fromEntries(
     Object.entries(envDefaults[group] ?? {}).filter(([, v]) => v !== undefined && v !== ""),
   );

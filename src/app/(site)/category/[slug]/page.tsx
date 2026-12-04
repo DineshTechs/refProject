@@ -46,13 +46,18 @@ export default async function CategoryPage({ params, searchParams }: PageProps<"
   const brand = typeof sp.brand === "string" ? sp.brand.slice(0, 80) : undefined;
 
   const ids = await categoryDescendants(c.id);
+  // Look up linked products through the indexed join collection first. A relation
+  // filter (categories: { some }) makes MongoDB join every product, which gets slow.
+  const links = await db.productCategory.findMany({ where: { categoryId: { in: ids } }, select: { productId: true, categoryId: true, isFeatured: true } });
+  const linkedIds = [...new Set(links.map((l) => l.productId))];
+  const featuredIds = links.filter((l) => l.categoryId === c.id && l.isFeatured).map((l) => l.productId);
   const where: Prisma.ProductWhereInput = {
     status: "PUBLISHED",
-    OR: [{ primaryCategoryId: { in: ids } }, { categories: { some: { categoryId: { in: ids } } } }],
+    OR: [{ primaryCategoryId: { in: ids } }, { id: { in: linkedIds } }],
     ...(brand ? { brand: { equals: brand, mode: "insensitive" } } : {}),
   };
 
-  const [{ baseUrl }, trail, all, total, brands, guides] = await Promise.all([
+  const [{ baseUrl }, trail, all, total, brands, guides, products, featured] = await Promise.all([
     getSiteConfig(),
     categoryTrail(c.id),
     getCategoryTree(),
@@ -65,15 +70,12 @@ export default async function CategoryPage({ params, searchParams }: PageProps<"
       take: 20,
     }),
     db.buyingGuide.findMany({ where: { status: "PUBLISHED", categoryId: { in: ids } }, select: { title: true, slug: true }, take: 6, orderBy: { publishedAt: "desc" } }),
+    listProducts({ where, orderBy: SORTS[sort], take: PER_PAGE, skip: (page - 1) * PER_PAGE }),
+    page === 1 && !brand && featuredIds.length > 0 ? listProducts({ where: { id: { in: featuredIds } }, take: 4 }) : Promise.resolve([]),
   ]);
   const pageCount = Math.max(1, Math.ceil(total / PER_PAGE));
   if (page > pageCount && total > 0) return redirectOrNotFound(`/category/${slug}?page=${page}`);
-  const products = await listProducts({ where, orderBy: SORTS[sort], take: PER_PAGE, skip: (page - 1) * PER_PAGE });
   const children = all.filter((x) => x.parentId === c.id);
-  const featured =
-    page === 1 && !brand
-      ? await listProducts({ where: { categories: { some: { categoryId: c.id, isFeatured: true } } }, take: 4 })
-      : [];
 
   const qs = (extra: Record<string, string | undefined>) => {
     const q = new URLSearchParams();
