@@ -109,7 +109,7 @@ const FIELD_GUIDE: Record<keyof GeneratedFull, string> = {
   tags: "4-8 short lowercase tags.",
 };
 
-async function buildFacts(productId: string) {
+export async function buildFacts(productId: string) {
   const p = await db.product.findUniqueOrThrow({
     where: { id: productId },
     include: {

@@ -1,0 +1,358 @@
+"use client";
+
+import Link from "next/link";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { ArrowDown, ArrowUp, ExternalLink, Loader2, Sparkles, Trash2 } from "lucide-react";
+import { PageHeader } from "@/components/admin/page-header";
+import { ProductPicker } from "@/components/admin/product-picker";
+import { FaqEditor, type FaqItem } from "@/components/admin/faq-editor";
+import { Field } from "@/components/admin/form-fields";
+import { ScoreBadge, StatusBadge } from "@/components/admin/status-badge";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import type { PickerProduct } from "../../editorial-actions";
+import { deleteGuideAction, generateGuideAction, saveGuideAction, setGuideStatusAction } from "../../editorial-actions";
+
+export type GuideEditorValue = {
+  title: string;
+  slug: string;
+  language: "en" | "hi";
+  categoryId: string | null;
+  heroImage: string;
+  intro: string;
+  howToChoose: string;
+  body: string;
+  faqs: FaqItem[];
+  items: { productId: string; label: string; summary: string; product: PickerProduct }[];
+  seo: { metaTitle: string; metaDescription: string; noindex: boolean };
+};
+
+const selectCls = "h-9 w-full rounded-lg border bg-background px-2 text-sm";
+
+export function GuideEditor({
+  id,
+  status,
+  initial,
+  categories,
+  aiReady,
+  seoScore,
+  seoIssues,
+  blockers,
+}: {
+  id: string | null;
+  status: string;
+  initial: GuideEditorValue;
+  categories: { id: string; name: string; parentId: string | null }[];
+  aiReady: boolean;
+  seoScore: number | null;
+  seoIssues: { message: string }[];
+  blockers: string[];
+}) {
+  const router = useRouter();
+  const [form, setForm] = useState(initial);
+  const [focus, setFocus] = useState("");
+  const [saving, startSave] = useTransition();
+  const [generating, startGen] = useTransition();
+  const [warnings, setWarnings] = useState<string[]>([]);
+  const set = <K extends keyof GuideEditorValue>(k: K, v: GuideEditorValue[K]) => setForm((f) => ({ ...f, [k]: v }));
+
+  const payload = () => ({
+    ...form,
+    items: form.items.map(({ productId, label, summary }) => ({ productId, label, summary })),
+    faqs: form.faqs.filter((f) => f.question.trim() && f.answer.trim()),
+  });
+
+  const save = (publish?: "PUBLISHED" | "DRAFT") =>
+    startSave(async () => {
+      const r = await saveGuideAction(id, payload(), publish);
+      if (r && !r.ok) toast.error(r.error);
+      else {
+        toast.success(publish === "PUBLISHED" ? "Guide published" : "Guide saved");
+        router.refresh();
+      }
+    });
+
+  const generate = () =>
+    startGen(async () => {
+      const r = await generateGuideAction({
+        guideId: id,
+        title: form.title,
+        productIds: form.items.map((i) => i.productId),
+        categoryId: form.categoryId,
+        focus,
+        language: form.language,
+      });
+      if (!r.ok) {
+        toast.error(r.error);
+        return;
+      }
+      const g = r.data!;
+      setForm((f) => ({
+        ...f,
+        intro: g.intro,
+        howToChoose: g.howToChoose,
+        body: g.body,
+        faqs: g.faqs,
+        items: f.items.map((it) => {
+          const m = g.items.find((x) => x.productId === it.productId);
+          return m ? { ...it, label: m.label, summary: m.summary } : it;
+        }),
+        seo: { ...f.seo, metaTitle: g.metaTitle, metaDescription: g.metaDescription },
+      }));
+      setWarnings(g.warnings);
+      toast.success("Draft generated. Review it, then save.");
+    });
+
+  const move = (i: number, d: -1 | 1) => {
+    const items = [...form.items];
+    const j = i + d;
+    if (j < 0 || j >= items.length) return;
+    [items[i], items[j]] = [items[j], items[i]];
+    set("items", items);
+  };
+
+  return (
+    <>
+      <PageHeader
+        title={id ? form.title || "Untitled guide" : "New buying guide"}
+        description={id ? `/guides/${form.slug}` : "Guides only list products already imported into your catalogue."}
+        actions={
+          <>
+            {id ? <StatusBadge value={status} /> : null}
+            {id && status === "PUBLISHED" ? (
+              <Button asChild variant="ghost">
+                <Link href={`/guides/${form.slug}`} target="_blank">
+                  <ExternalLink /> View
+                </Link>
+              </Button>
+            ) : null}
+            <Button variant="outline" disabled={saving} onClick={() => save()}>
+              {saving ? <Loader2 className="animate-spin" /> : null} Save
+            </Button>
+            {status !== "PUBLISHED" ? (
+              <Button disabled={saving || form.items.length < 2} onClick={() => save("PUBLISHED")}>
+                Save & publish
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                disabled={saving}
+                onClick={() =>
+                  startSave(async () => {
+                    const r = await setGuideStatusAction(id!, "DRAFT");
+                    if (!r.ok) toast.error(r.error);
+                    else router.refresh();
+                  })
+                }
+              >
+                Unpublish
+              </Button>
+            )}
+          </>
+        }
+      />
+      {id && blockers.length && status !== "PUBLISHED" ? (
+        <Alert className="mb-4">
+          <AlertTitle>Before publishing</AlertTitle>
+          <AlertDescription>
+            <ul className="list-disc pl-5">
+              {blockers.map((b) => (
+                <li key={b}>{b}</li>
+              ))}
+            </ul>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
+        <div className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Guide</CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-4 md:grid-cols-2">
+              <Field label="Title" className="md:col-span-2" counter={{ value: form.title.length, max: 150 }}>
+                <Input value={form.title} onChange={(e) => set("title", e.target.value)} placeholder="e.g. Choosing wireless earbuds for calls and commuting" />
+              </Field>
+              <Field label="Slug" hint="Leave blank to generate from the title. Changing it adds a 301 redirect.">
+                <Input value={form.slug} onChange={(e) => set("slug", e.target.value)} />
+              </Field>
+              <Field label="Category">
+                <select className={selectCls} value={form.categoryId ?? ""} onChange={(e) => set("categoryId", e.target.value || null)}>
+                  <option value="">None</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.parentId ? "— " : ""}
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Language">
+                <select className={selectCls} value={form.language} onChange={(e) => set("language", e.target.value as "en" | "hi")}>
+                  <option value="en">English</option>
+                  <option value="hi">Hindi</option>
+                </select>
+              </Field>
+              <Field label="Hero image URL (optional)" hint="https:// only. Use an image you have rights to.">
+                <Input value={form.heroImage} onChange={(e) => set("heroImage", e.target.value)} />
+              </Field>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Products ({form.items.length})</CardTitle>
+              <CardDescription>Only published products are shown on the public guide.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {form.items.map((it, i) => (
+                <div key={it.productId} className="space-y-2 rounded-md border p-3">
+                  <div className="flex items-center gap-2">
+                    <span className="w-6 text-sm text-muted-foreground tabular-nums">{i + 1}.</span>
+                    <Link href={`/admin/products/${it.productId}`} className="min-w-0 flex-1 truncate text-sm font-medium hover:underline">
+                      {it.product.title}
+                    </Link>
+                    <StatusBadge value={it.product.status} />
+                    <Button type="button" variant="ghost" size="icon" aria-label="Move up" onClick={() => move(i, -1)}>
+                      <ArrowUp />
+                    </Button>
+                    <Button type="button" variant="ghost" size="icon" aria-label="Move down" onClick={() => move(i, 1)}>
+                      <ArrowDown />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Remove product"
+                      onClick={() => set("items", form.items.filter((x) => x.productId !== it.productId))}
+                    >
+                      <Trash2 />
+                    </Button>
+                  </div>
+                  <div className="grid gap-2 md:grid-cols-[220px_1fr]">
+                    <Input
+                      placeholder="Label, e.g. Good fit for long calls"
+                      maxLength={60}
+                      value={it.label}
+                      onChange={(e) => set("items", form.items.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))}
+                    />
+                    <Input
+                      placeholder="One-line summary"
+                      value={it.summary}
+                      onChange={(e) => set("items", form.items.map((x, j) => (j === i ? { ...x, summary: e.target.value } : x)))}
+                    />
+                  </div>
+                </div>
+              ))}
+              <ProductPicker
+                exclude={form.items.map((i) => i.productId)}
+                disabled={form.items.length >= 30}
+                onPick={(p) => set("items", [...form.items, { productId: p.id, label: "", summary: "", product: p }])}
+              />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Content</CardTitle>
+              <CardDescription>Markdown. Use ## for subheadings. Never describe hands-on testing you did not do.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <Field label="Introduction">
+                <Textarea rows={5} value={form.intro} onChange={(e) => set("intro", e.target.value)} />
+              </Field>
+              <Field label="How to choose">
+                <Textarea rows={12} value={form.howToChoose} onChange={(e) => set("howToChoose", e.target.value)} />
+              </Field>
+              <Field label="Product sections">
+                <Textarea rows={12} value={form.body} onChange={(e) => set("body", e.target.value)} />
+              </Field>
+              <FaqEditor value={form.faqs} onChange={(v) => set("faqs", v)} />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">SEO</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <Field label="SEO title" counter={{ value: form.seo.metaTitle.length, min: 30, max: 65 }}>
+                <Input value={form.seo.metaTitle} onChange={(e) => set("seo", { ...form.seo, metaTitle: e.target.value })} />
+              </Field>
+              <Field label="Meta description" counter={{ value: form.seo.metaDescription.length, min: 110, max: 160 }}>
+                <Textarea rows={3} value={form.seo.metaDescription} onChange={(e) => set("seo", { ...form.seo, metaDescription: e.target.value })} />
+              </Field>
+              <label className="flex items-center gap-2 text-sm">
+                <Switch checked={form.seo.noindex} onCheckedChange={(v) => set("seo", { ...form.seo, noindex: v })} /> Hide from search engines (noindex)
+              </label>
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">AI draft</CardTitle>
+              <CardDescription>Writes the intro, how-to-choose, product sections, FAQs and SEO fields from the selected products&apos; verified data.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {!aiReady ? (
+                <p className="text-sm text-muted-foreground">
+                  Add an API key in <Link href="/admin/settings/ai" className="underline">AI Settings</Link> to enable this.
+                </p>
+              ) : null}
+              <Field label="Focus (optional)" hint="Describe the reader's needs. Prices and budgets are left out because they change.">
+                <Input value={focus} onChange={(e) => setFocus(e.target.value)} placeholder="e.g. for working from home" />
+              </Field>
+              <Button className="w-full" disabled={!aiReady || generating || form.items.length < 2} onClick={generate}>
+                {generating ? <Loader2 className="animate-spin" /> : <Sparkles />} Generate draft
+              </Button>
+              {form.items.length < 2 ? <p className="text-xs text-muted-foreground">Add at least 2 products first.</p> : null}
+              {warnings.length ? (
+                <ul className="list-disc pl-5 text-xs text-amber-700">
+                  {warnings.map((w) => (
+                    <li key={w}>{w}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </CardContent>
+          </Card>
+          {id ? (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  SEO score <ScoreBadge score={seoScore} />
+                </CardTitle>
+                <CardDescription>Updated on save. Scores guide quality; they do not guarantee rankings.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ul className="list-disc space-y-1 pl-5 text-sm">
+                  {seoIssues.map((s) => (
+                    <li key={s.message}>{s.message}</li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          ) : null}
+          {id ? (
+            <Button
+              variant="ghost"
+              className="w-full text-red-600"
+              onClick={() => {
+                if (confirm("Delete this guide permanently?")) void deleteGuideAction(id);
+              }}
+            >
+              <Trash2 /> Delete guide
+            </Button>
+          ) : null}
+        </div>
+      </div>
+    </>
+  );
+}
