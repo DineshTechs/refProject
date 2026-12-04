@@ -4,6 +4,7 @@ import { refreshStaleProducts } from "@/lib/amazon/sync";
 import { cleanupRateLimits } from "@/lib/rate-limit";
 import { purgeExpiredSessions } from "@/lib/auth/session";
 import { purgeOldAnalytics } from "@/lib/analytics/retention";
+import { checkAffiliateLinks } from "@/lib/amazon/link-check";
 
 let started = false;
 
@@ -47,6 +48,7 @@ export function startWorker(opts: { label: string }) {
       await cleanupRateLimits();
       await purgeExpiredSessions();
       await purgeOldAnalytics();
+      await checkAffiliateLinks({ limit: 500 });
     } catch (e) {
       console.error("[worker] housekeeping error", e);
     }

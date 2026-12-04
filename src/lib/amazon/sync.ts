@@ -177,6 +177,11 @@ export async function refreshStaleProducts(limit = 50) {
             await db.productImage.updateMany({ where: { productId: p.id, source: "AMAZON_API" }, data: { fetchedAt: new Date() } });
           }
         }
+        // Amazon returned the item again, so clear an earlier "not accessible" mark.
+        await db.affiliateLink.updateMany({
+          where: { productId: p.id, status: "BROKEN", statusNote: { contains: "accessible", mode: "insensitive" } },
+          data: { status: "UNCHECKED", statusNote: null },
+        });
         refreshed++;
       }
       for (const err of res.errors) {

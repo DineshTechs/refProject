@@ -20,10 +20,12 @@ export default async function ProductsPage({ searchParams }: PageProps<"/admin/p
   const completeness = sp.completeness === "PARTIAL" || sp.completeness === "COMPLETE" ? sp.completeness : undefined;
   const category = typeof sp.category === "string" ? sp.category : undefined;
   const page = Math.max(1, Number(sp.page) || 1);
+  const linkProblem = sp.link === "problem";
 
   const where: Prisma.ProductWhereInput = {
     ...(status ? { status: status as (typeof STATUSES)[number] } : {}),
     ...(completeness ? { completeness } : {}),
+    ...(linkProblem ? { affiliateLinks: { some: { status: { in: ["BROKEN", "MISSING_TAG"] } } } } : {}),
     ...(category ? { OR: [{ primaryCategoryId: category }, { categories: { some: { categoryId: category } } }] } : {}),
     ...(q
       ? {
@@ -69,7 +71,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/admin/p
     db.category.findMany({ orderBy: [{ parentId: "asc" }, { position: "asc" }], select: { id: true, name: true } }),
   ]);
 
-  const params = { q, status, completeness, category };
+  const params = { q, status, completeness, category, link: linkProblem ? "problem" : undefined };
 
   return (
     <>
