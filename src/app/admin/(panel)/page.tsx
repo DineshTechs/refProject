@@ -1,0 +1,205 @@
+import Link from "next/link";
+import { AlertTriangle, ArrowRight, DownloadCloud } from "lucide-react";
+import { db } from "@/lib/db";
+import { PageHeader, EmptyState } from "@/components/admin/page-header";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { formatNumber, relativeTime } from "@/lib/format";
+
+export const metadata = { title: "Dashboard" };
+
+async function getStats() {
+  const since30 = new Date(Date.now() - 30 * 86400_000);
+  const [
+    total,
+    published,
+    drafts,
+    importFailures,
+    categories,
+    guides,
+    clicksAll,
+    clicks30,
+    topProducts,
+    recentActivity,
+    seoBuckets,
+    incomplete,
+  ] = await Promise.all([
+    db.product.count(),
+    db.product.count({ where: { status: "PUBLISHED" } }),
+    db.product.count({ where: { status: { in: ["DRAFT", "REVIEW"] } } }),
+    db.importJob.count({ where: { status: "FAILED" } }),
+    db.category.count(),
+    db.buyingGuide.count(),
+    db.affiliateClick.count(),
+    db.affiliateClick.count({ where: { createdAt: { gte: since30 } } }),
+    db.affiliateClick.groupBy({
+      by: ["productId"],
+      where: { createdAt: { gte: since30 } },
+      _count: { _all: true },
+      orderBy: { _count: { productId: "desc" } },
+      take: 5,
+    }),
+    db.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 8, include: { admin: { select: { name: true } } } }),
+    db.$queryRaw<{ bucket: string; count: bigint }[]>`
+      SELECT CASE WHEN "seoScore" IS NULL THEN 'unscored'
+                  WHEN "seoScore" >= 80 THEN 'good'
+                  WHEN "seoScore" >= 50 THEN 'fair' ELSE 'poor' END AS bucket,
+             count(*) AS count
+      FROM "Product" GROUP BY 1`,
+    db.product.count({ where: { completeness: { not: "COMPLETE" } } }),
+  ]);
+  const topIds = topProducts.map((t) => t.productId);
+  const topNames = await db.product.findMany({ where: { id: { in: topIds } }, select: { id: true, title: true } });
+  return {
+    total,
+    published,
+    drafts,
+    importFailures,
+    categories,
+    guides,
+    clicksAll,
+    clicks30,
+    incomplete,
+    top: topProducts.map((t) => ({
+      id: t.productId,
+      title: topNames.find((n) => n.id === t.productId)?.title ?? "Deleted product",
+      clicks: t._count._all,
+    })),
+    recentActivity,
+    seo: Object.fromEntries(seoBuckets.map((b) => [b.bucket, Number(b.count)])) as Record<string, number>,
+  };
+}
+
+function Stat({ label, value, href, hint }: { label: string; value: number; href?: string; hint?: string }) {
+  const body = (
+    <Card className="h-full transition-colors hover:border-primary/40">
+      <CardHeader className="pb-2">
+        <CardDescription>{label}</CardDescription>
+        <CardTitle className="text-3xl tabular-nums">{formatNumber(value)}</CardTitle>
+      </CardHeader>
+      {hint ? <CardContent className="text-xs text-muted-foreground">{hint}</CardContent> : null}
+    </Card>
+  );
+  return href ? <Link href={href}>{body}</Link> : body;
+}
+
+export default async function DashboardPage() {
+  const s = await getStats();
+  return (
+    <>
+      <PageHeader
+        title="Dashboard"
+        description="Overview of your catalogue, content and affiliate clicks."
+        actions={
+          <Button asChild>
+            <Link href="/admin/import">
+              <DownloadCloud /> Import product
+            </Link>
+          </Button>
+        }
+      />
+
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+        <Stat label="Total products" value={s.total} href="/admin/products" />
+        <Stat label="Published" value={s.published} href="/admin/products?status=PUBLISHED" />
+        <Stat label="Drafts & in review" value={s.drafts} href="/admin/products?status=DRAFT" />
+        <Stat label="Import failures" value={s.importFailures} href="/admin/import-history?status=FAILED" />
+        <Stat label="Categories" value={s.categories} href="/admin/categories" />
+        <Stat label="Buying guides" value={s.guides} href="/admin/guides" />
+        <Stat label="Affiliate clicks (all time)" value={s.clicksAll} href="/admin/analytics" hint="Clicks, not purchases" />
+        <Stat label="Affiliate clicks (30 days)" value={s.clicks30} href="/admin/analytics" hint="Clicks, not purchases" />
+      </div>
+
+      {s.incomplete > 0 ? (
+        <Card className="mt-4 border-amber-300 bg-amber-50 dark:bg-amber-950/20">
+          <CardContent className="flex items-center gap-3 py-4 text-sm">
+            <AlertTriangle className="size-5 text-amber-600" />
+            <span className="flex-1">
+              {s.incomplete} product{s.incomplete === 1 ? " has" : "s have"} incomplete data (missing API data or required
+              fields).
+            </span>
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/admin/products?completeness=PARTIAL">Review</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <div className="mt-6 grid gap-4 lg:grid-cols-3">
+        <Card className="lg:col-span-1">
+          <CardHeader>
+            <CardTitle className="text-base">Top products (30 days)</CardTitle>
+            <CardDescription>By outbound affiliate clicks</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {s.top.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No affiliate clicks recorded yet.</p>
+            ) : (
+              <ol className="space-y-2 text-sm">
+                {s.top.map((t, i) => (
+                  <li key={t.id} className="flex items-center gap-2">
+                    <span className="w-4 text-muted-foreground">{i + 1}.</span>
+                    <Link href={`/admin/products/${t.id}`} className="flex-1 truncate hover:underline">
+                      {t.title}
+                    </Link>
+                    <Badge variant="secondary">{t.clicks}</Badge>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">SEO health</CardTitle>
+            <CardDescription>Product SEO scores</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2 text-sm">
+            {[
+              ["good", "Good (80–100)", "bg-emerald-500"],
+              ["fair", "Fair (50–79)", "bg-amber-500"],
+              ["poor", "Needs work (<50)", "bg-red-500"],
+              ["unscored", "Not scored yet", "bg-muted-foreground"],
+            ].map(([k, label, color]) => (
+              <div key={k} className="flex items-center gap-2">
+                <span className={`size-2.5 rounded-full ${color}`} />
+                <span className="flex-1">{label}</span>
+                <span className="tabular-nums">{s.seo[k] ?? 0}</span>
+              </div>
+            ))}
+            <Button variant="link" className="px-0" asChild>
+              <Link href="/admin/seo">
+                Open SEO Manager <ArrowRight />
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Recent activity</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {s.recentActivity.length === 0 ? (
+              <EmptyState title="No activity yet" />
+            ) : (
+              <ul className="space-y-2 text-sm">
+                {s.recentActivity.map((a) => (
+                  <li key={a.id} className="flex justify-between gap-2">
+                    <span className="truncate">
+                      <span className="font-medium">{a.admin?.name ?? "System"}</span>{" "}
+                      <span className="text-muted-foreground">{a.action.replace(/[._]/g, " ")}</span>
+                    </span>
+                    <span className="shrink-0 text-xs text-muted-foreground">{relativeTime(a.createdAt)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </>
+  );
+}

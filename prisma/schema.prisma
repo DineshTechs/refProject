@@ -1,0 +1,674 @@
+// Prisma schema for the Amazon affiliate publishing platform.
+// Docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum AdminRole {
+  OWNER
+  ADMIN
+  EDITOR
+}
+
+enum PublishStatus {
+  DRAFT
+  REVIEW
+  PUBLISHED
+  ARCHIVED
+}
+
+/// How complete the imported product data is. A product is only COMPLETE when
+/// the Amazon Creators API returned the core fields; manual records stay PARTIAL
+/// until an admin has filled every required field.
+enum ImportCompleteness {
+  PENDING
+  PARTIAL
+  COMPLETE
+}
+
+enum DataSource {
+  CREATORS_API
+  MANUAL
+  AI_EDITORIAL
+}
+
+enum ImageSource {
+  AMAZON_API
+  MANUAL_URL
+  UPLOAD
+}
+
+enum LinkStatus {
+  ACTIVE
+  MISSING_TAG
+  BROKEN
+  UNCHECKED
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  PARTIAL
+  FAILED
+  CANCELLED
+}
+
+enum PublishMode {
+  DRAFT
+  PUBLISH
+}
+
+enum PageType {
+  STANDARD
+  LEGAL
+  BLOG
+}
+
+enum MenuLocation {
+  HEADER
+  FOOTER
+}
+
+enum HomepageSectionType {
+  HERO
+  FEATURED_CATEGORIES
+  TRENDING_PRODUCTS
+  RECENT_PRODUCTS
+  RECOMMENDED_PRODUCTS
+  LATEST_GUIDES
+  POPULAR_COMPARISONS
+  NEWSLETTER
+}
+
+enum SubscriberStatus {
+  ACTIVE
+  UNSUBSCRIBED
+}
+
+// ---------------------------------------------------------------------------
+// Auth & audit
+// ---------------------------------------------------------------------------
+
+model Admin {
+  id             String     @id @default(cuid())
+  email          String     @unique
+  name           String
+  passwordHash   String
+  role           AdminRole  @default(ADMIN)
+  isActive       Boolean    @default(true)
+  lastLoginAt    DateTime?
+  failedLogins   Int        @default(0)
+  lockedUntil    DateTime?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  sessions       Session[]
+  auditLogs      AuditLog[]
+  importJobs     ImportJob[]
+}
+
+model Session {
+  id         String   @id @default(cuid())
+  tokenHash  String   @unique
+  adminId    String
+  admin      Admin    @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  csrfToken  String
+  expiresAt  DateTime
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  @@index([adminId])
+  @@index([expiresAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  adminId    String?
+  admin      Admin?   @relation(fields: [adminId], references: [id], onDelete: SetNull)
+  action     String
+  entityType String?
+  entityId   String?
+  details    Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([entityType, entityId])
+}
+
+model RateLimitBucket {
+  key     String   @id
+  count   Int
+  resetAt DateTime
+
+  @@index([resetAt])
+}
+
+// ---------------------------------------------------------------------------
+// Catalog
+// ---------------------------------------------------------------------------
+
+model Product {
+  id                 String             @id @default(cuid())
+  asin               String
+  marketplace        String             @default("IN")
+  slug               String             @unique
+  status             PublishStatus      @default(DRAFT)
+  completeness       ImportCompleteness @default(PENDING)
+  dataSource         DataSource         @default(MANUAL)
+  language           String             @default("en")
+
+  // Verified product facts (from the Creators API or entered by an admin)
+  sourceTitle        String?
+  brand              String?
+  manufacturer       String?
+  model              String?
+  sourceFeatures     String[]           @default([])
+  detailPageUrl      String?
+  parentAsin         String?
+  browseNodes        Json?
+  missingFields      String[]           @default([])
+
+  // Offer data (Amazon). Shown only while fresh, with timestamp + disclaimer.
+  priceAmount        Decimal?           @db.Decimal(12, 2)
+  priceCurrency      String?
+  priceDisplay       String?
+  savingsDisplay     String?
+  availabilityType   String?
+  availabilityText   String?
+  offerFetchedAt     DateTime?
+
+  // Raw API payload cache (refreshed; never displayed after retention window)
+  apiPayload         Json?
+  apiFetchedAt       DateTime?
+  apiRefreshAfter    DateTime?
+
+  // Editorial content (AI-assisted, editable)
+  title              String
+  shortDescription   String?
+  overview           String?
+  highlights         String[]           @default([])
+  benefits           String[]           @default([])
+  useCases           String[]           @default([])
+  pros               String[]           @default([])
+  cons               String[]           @default([])
+  faqs               Json?
+  relatedSearchTerms String[]           @default([])
+  editorialNote      String?
+
+  isFeatured         Boolean            @default(false)
+  isTrending         Boolean            @default(false)
+  isRecommended      Boolean            @default(false)
+
+  seoScore           Int?
+  seoIssues          Json?
+  contentHash        String?
+  contentGeneratedAt DateTime?
+  publishedAt        DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  primaryCategoryId  String?
+  primaryCategory    Category?          @relation("PrimaryCategory", fields: [primaryCategoryId], references: [id], onDelete: SetNull)
+  categories         ProductCategory[]
+  tags               Tag[]
+  images             ProductImage[]
+  specifications     ProductSpecification[]
+  affiliateLinks     AffiliateLink[]
+  clicks             AffiliateClick[]
+  guideItems         BuyingGuideProduct[]
+  comparisonItems    ComparisonProduct[]
+  importJobs         ImportJob[]
+  aiJobs             AIContentJob[]
+  seo                SEOMetadata?
+  relatedFrom        ProductRelation[]  @relation("RelatedFrom")
+  relatedTo          ProductRelation[]  @relation("RelatedTo")
+
+  searchVector       Unsupported("tsvector")?
+
+  @@unique([asin, marketplace])
+  @@index([status, publishedAt])
+  @@index([primaryCategoryId, status])
+  @@index([brand])
+  @@index([isFeatured, status])
+  @@index([isTrending, status])
+  @@index([isRecommended, status])
+  @@index([searchVector], type: Gin)
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "Product_title_trgm_idx")
+}
+
+/// Internal links between products, computed when products are published.
+model ProductRelation {
+  fromId    String
+  toId      String
+  score     Float
+  reason    String?
+  from      Product  @relation("RelatedFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  to        Product  @relation("RelatedTo", fields: [toId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([fromId, toId])
+  @@index([toId])
+}
+
+model ProductImage {
+  id        String      @id @default(cuid())
+  productId String
+  product   Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  url       String
+  width     Int?
+  height    Int?
+  alt       String?
+  source    ImageSource
+  position  Int         @default(0)
+  isPrimary Boolean     @default(false)
+  fetchedAt DateTime?
+  createdAt DateTime    @default(now())
+
+  @@index([productId, position])
+}
+
+model ProductSpecification {
+  id        String     @id @default(cuid())
+  productId String
+  product   Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  group     String?
+  name      String
+  value     String
+  source    DataSource
+  verified  Boolean    @default(false)
+  position  Int        @default(0)
+
+  @@unique([productId, name])
+  @@index([productId, position])
+}
+
+model Category {
+  id               String            @id @default(cuid())
+  name             String
+  slug             String            @unique
+  description      String?
+  imageUrl         String?
+  imageAlt         String?
+  position         Int               @default(0)
+  isFeatured       Boolean           @default(false)
+  isActive         Boolean           @default(true)
+  browseNodeIds    String[]          @default([])
+  keywords         String[]          @default([])
+  parentId         String?
+  parent           Category?         @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children         Category[]        @relation("CategoryTree")
+  relatedTo        Category[]        @relation("RelatedCategories")
+  relatedFrom      Category[]        @relation("RelatedCategories")
+  primaryProducts  Product[]         @relation("PrimaryCategory")
+  products         ProductCategory[]
+  guides           BuyingGuide[]
+  seo              SEOMetadata?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@index([parentId, position])
+}
+
+model ProductCategory {
+  productId  String
+  categoryId String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  isFeatured Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@id([productId, categoryId])
+  @@index([categoryId])
+}
+
+model Tag {
+  id        String    @id @default(cuid())
+  name      String
+  slug      String    @unique
+  products  Product[]
+  createdAt DateTime  @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// Affiliate links & tracking
+// ---------------------------------------------------------------------------
+
+model AffiliateLink {
+  id            String           @id @default(cuid())
+  productId     String
+  product       Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
+  asin          String
+  marketplace   String
+  url           String
+  trackingTag   String?
+  isPrimary     Boolean          @default(true)
+  status        LinkStatus       @default(UNCHECKED)
+  statusNote    String?
+  lastCheckedAt DateTime?
+  clicks        AffiliateClick[]
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  @@index([productId])
+  @@index([status])
+}
+
+model AffiliateClick {
+  id          String         @id @default(cuid())
+  productId   String
+  product     Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  linkId      String?
+  link        AffiliateLink? @relation(fields: [linkId], references: [id], onDelete: SetNull)
+  sourcePath  String?
+  placement   String?
+  referrer    String?
+  deviceType  String?
+  country     String?
+  visitorHash String?
+  createdAt   DateTime       @default(now())
+
+  @@index([productId, createdAt])
+  @@index([createdAt])
+}
+
+/// First-party page view events (no cookies, visitor hash rotates daily).
+model PageView {
+  id           String   @id @default(cuid())
+  path         String
+  pageType     String
+  entityId     String?
+  referrerHost String?
+  source       String?
+  deviceType   String?
+  country      String?
+  visitorHash  String?
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([pageType, entityId])
+  @@index([path])
+}
+
+// ---------------------------------------------------------------------------
+// Content
+// ---------------------------------------------------------------------------
+
+model BuyingGuide {
+  id          String               @id @default(cuid())
+  title       String
+  slug        String               @unique
+  status      PublishStatus        @default(DRAFT)
+  language    String               @default("en")
+  intro       String?
+  body        String?
+  howToChoose String?
+  faqs        Json?
+  heroImage   String?
+  categoryId  String?
+  category    Category?            @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  items       BuyingGuideProduct[]
+  seo         SEOMetadata?
+  seoScore    Int?
+  seoIssues   Json?
+  aiJobs      AIContentJob[]
+  publishedAt DateTime?
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  @@index([status, publishedAt])
+}
+
+model BuyingGuideProduct {
+  guideId   String
+  productId String
+  guide     BuyingGuide @relation(fields: [guideId], references: [id], onDelete: Cascade)
+  product   Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  position  Int         @default(0)
+  label     String?
+  summary   String?
+
+  @@id([guideId, productId])
+  @@index([productId])
+}
+
+model Comparison {
+  id          String              @id @default(cuid())
+  title       String
+  slug        String              @unique
+  status      PublishStatus       @default(DRAFT)
+  summary     String?
+  verdict     String?
+  isAuto      Boolean             @default(false)
+  viewCount   Int                 @default(0)
+  items       ComparisonProduct[]
+  seo         SEOMetadata?
+  publishedAt DateTime?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  @@index([status, publishedAt])
+}
+
+model ComparisonProduct {
+  comparisonId String
+  productId    String
+  comparison   Comparison @relation(fields: [comparisonId], references: [id], onDelete: Cascade)
+  product      Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  position     Int        @default(0)
+
+  @@id([comparisonId, productId])
+  @@index([productId])
+}
+
+model Page {
+  id          String        @id @default(cuid())
+  title       String
+  slug        String        @unique
+  type        PageType      @default(STANDARD)
+  status      PublishStatus @default(DRAFT)
+  excerpt     String?
+  content     String
+  coverImage  String?
+  seo         SEOMetadata?
+  publishedAt DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([type, status])
+}
+
+/// SEO overrides for any content entity. Exactly one owner relation is set.
+model SEOMetadata {
+  id                 String       @id @default(cuid())
+  metaTitle          String?
+  metaDescription    String?
+  canonicalUrl       String?
+  ogTitle            String?
+  ogDescription      String?
+  ogImage            String?
+  twitterTitle       String?
+  twitterDescription String?
+  focusKeyword       String?
+  keywords           String[]     @default([])
+  noindex            Boolean      @default(false)
+  productId          String?      @unique
+  product            Product?     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  categoryId         String?      @unique
+  category           Category?    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  guideId            String?      @unique
+  guide              BuyingGuide? @relation(fields: [guideId], references: [id], onDelete: Cascade)
+  comparisonId       String?      @unique
+  comparison         Comparison?  @relation(fields: [comparisonId], references: [id], onDelete: Cascade)
+  pageId             String?      @unique
+  page               Page?        @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  updatedAt          DateTime     @updatedAt
+}
+
+model HomepageSection {
+  id        String              @id @default(cuid())
+  type      HomepageSectionType
+  title     String?
+  subtitle  String?
+  enabled   Boolean             @default(true)
+  position  Int                 @default(0)
+  limit     Int                 @default(8)
+  config    Json?
+  updatedAt DateTime            @updatedAt
+
+  @@index([enabled, position])
+}
+
+model MenuItem {
+  id        String       @id @default(cuid())
+  location  MenuLocation
+  label     String
+  href      String
+  position  Int          @default(0)
+  parentId  String?
+  parent    MenuItem?    @relation("MenuTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children  MenuItem[]   @relation("MenuTree")
+
+  @@index([location, position])
+}
+
+model Redirect {
+  id         String   @id @default(cuid())
+  fromPath   String   @unique
+  toPath     String
+  statusCode Int      @default(301)
+  isActive   Boolean  @default(true)
+  hits       Int      @default(0)
+  note       String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model NewsletterSubscriber {
+  id               String           @id @default(cuid())
+  email            String           @unique
+  status           SubscriberStatus @default(ACTIVE)
+  unsubscribeToken String           @unique
+  consentAt        DateTime         @default(now())
+  createdAt        DateTime         @default(now())
+}
+
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  subject   String?
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model SearchQuery {
+  id          String   @id @default(cuid())
+  query       String
+  resultCount Int
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([query])
+}
+
+// ---------------------------------------------------------------------------
+// Jobs, logs, settings
+// ---------------------------------------------------------------------------
+
+model ImportJob {
+  id           String      @id @default(cuid())
+  input        String
+  asin         String?
+  marketplace  String?
+  dedupeKey    String?
+  status       JobStatus   @default(QUEUED)
+  currentStage String?
+  stages       Json
+  publishMode  PublishMode @default(DRAFT)
+  productId    String?
+  product      Product?    @relation(fields: [productId], references: [id], onDelete: SetNull)
+  error        String?
+  warnings     String[]    @default([])
+  attempts     Int         @default(0)
+  maxAttempts  Int         @default(3)
+  runAfter     DateTime    @default(now())
+  lockedAt     DateTime?
+  lockedBy     String?
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  createdById  String?
+  createdBy    Admin?      @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([status, runAfter])
+  @@index([dedupeKey, status])
+  @@index([createdAt])
+}
+
+model AIContentJob {
+  id               String       @id @default(cuid())
+  kind             String
+  sections         String[]     @default([])
+  status           JobStatus    @default(QUEUED)
+  productId        String?
+  product          Product?     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  guideId          String?
+  guide            BuyingGuide? @relation(fields: [guideId], references: [id], onDelete: Cascade)
+  provider         String?
+  model            String?
+  language         String?
+  promptTokens     Int?
+  completionTokens Int?
+  output           Json?
+  validation       Json?
+  error            String?
+  attempts         Int          @default(0)
+  maxAttempts      Int          @default(3)
+  runAfter         DateTime     @default(now())
+  lockedAt         DateTime?
+  lockedBy         String?
+  createdAt        DateTime     @default(now())
+  finishedAt       DateTime?
+
+  @@index([status, runAfter])
+  @@index([productId])
+}
+
+model APIRequestLog {
+  id           String   @id @default(cuid())
+  provider     String
+  operation    String
+  marketplace  String?
+  statusCode   Int?
+  success      Boolean
+  durationMs   Int
+  errorType    String?
+  errorMessage String?
+  meta         Json?
+  createdAt    DateTime @default(now())
+
+  @@index([provider, createdAt])
+  @@index([createdAt])
+}
+
+/// Key/value settings. Secret values are encrypted at rest (AES-256-GCM).
+model WebsiteSettings {
+  key       String   @id
+  value     Json
+  isSecret  Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+}

@@ -1,0 +1,217 @@
+import "server-only";
+import { z } from "zod";
+import { db } from "@/lib/db";
+import { decryptSecret, encryptSecret, maskSecret } from "@/lib/crypto";
+
+// ---------------------------------------------------------------------------
+// Setting groups. Non-secret values live in one JSON row per group; secret
+// values live in separate encrypted rows ("secret:<group>.<field>").
+// ---------------------------------------------------------------------------
+
+const optionalUrl = z.union([z.literal(""), z.string().url()]).default("");
+
+export const siteSettingsSchema = z.object({
+  name: z.string().min(1).max(80).default("Smart Buy Guide"),
+  tagline: z.string().max(160).default("Honest product research and buying guides for India"),
+  url: optionalUrl,
+  logoUrl: optionalUrl,
+  faviconUrl: optionalUrl,
+  organizationName: z.string().max(120).default(""),
+  contactEmail: z.union([z.literal(""), z.string().email()]).default(""),
+  defaultLanguage: z.enum(["en", "hi"]).default("en"),
+  gaMeasurementId: z.union([z.literal(""), z.string().regex(/^G-[A-Z0-9]+$/)]).default(""),
+  gscVerification: z.string().max(200).default(""),
+  social: z
+    .object({
+      twitter: optionalUrl,
+      facebook: optionalUrl,
+      instagram: optionalUrl,
+      youtube: optionalUrl,
+      linkedin: optionalUrl,
+    })
+    .default({ twitter: "", facebook: "", instagram: "", youtube: "", linkedin: "" }),
+});
+
+export const amazonSettingsSchema = z.object({
+  enabled: z.boolean().default(true),
+  marketplace: z.enum(["IN"]).default("IN"),
+  partnerTag: z.string().max(64).default(""),
+  additionalPartnerTags: z.array(z.string().max(64)).default([]),
+  credentialId: z.string().max(200).default(""),
+  credentialVersion: z.enum(["3.1", "3.2", "3.3"]).default("3.2"),
+  showPrices: z.boolean().default(true),
+  offerCacheMinutes: z.number().int().min(5).max(60).default(60),
+  itemCacheHours: z.number().int().min(1).max(24).default(24),
+  maxRequestsPerSecond: z.number().min(0.1).max(10).default(1),
+});
+
+export const aiSettingsSchema = z.object({
+  provider: z.enum(["openai", "openai-compatible"]).default("openai"),
+  baseUrl: optionalUrl,
+  model: z.string().min(1).max(100).default("gpt-5-mini"),
+  temperature: z.number().min(0).max(2).default(0.6),
+  maxOutputTokens: z.number().int().min(500).max(32000).default(6000),
+  writingStyle: z
+    .string()
+    .max(500)
+    .default("Clear, helpful and neutral, like an experienced Indian tech and home-products editor."),
+  language: z.enum(["en", "hi"]).default("en"),
+  contentLength: z.enum(["short", "standard", "long"]).default("standard"),
+  autoGenerateOnImport: z.boolean().default(true),
+});
+
+export const seoSettingsSchema = z.object({
+  titleTemplate: z.string().max(80).default("%s | {site}"),
+  defaultMetaDescription: z.string().max(200).default(""),
+  defaultOgImage: optionalUrl,
+  twitterHandle: z.string().max(40).default(""),
+  noindexSite: z.boolean().default(false),
+  productsPerSitemap: z.number().int().min(100).max(50000).default(5000),
+});
+
+export const publishingSettingsSchema = z.object({
+  defaultImportMode: z.enum(["DRAFT", "PUBLISH"]).default("DRAFT"),
+  allowPublishIncomplete: z.boolean().default(false),
+  minSeoScoreToPublish: z.number().int().min(0).max(100).default(0),
+});
+
+export const complianceSettingsSchema = z.object({
+  associateStatement: z.string().max(300).default("As an Amazon Associate I earn from qualifying purchases."),
+  disclosureText: z
+    .string()
+    .max(600)
+    .default(
+      "This page contains affiliate links. If you buy through them, we may earn a commission at no extra cost to you.",
+    ),
+  independenceStatement: z
+    .string()
+    .max(400)
+    .default("We are an independent website and are not owned, operated, sponsored or endorsed by Amazon."),
+  priceDisclaimer: z
+    .string()
+    .max(300)
+    .default("Product prices and availability are accurate as of the date/time indicated and are subject to change."),
+  showCookieBanner: z.boolean().default(true),
+  analyticsRequiresConsent: z.boolean().default(true),
+  clickRetentionDays: z.number().int().min(30).max(1095).default(395),
+});
+
+export const smtpSettingsSchema = z.object({
+  host: z.string().max(200).default(""),
+  port: z.number().int().min(1).max(65535).default(587),
+  secure: z.boolean().default(false),
+  user: z.string().max(200).default(""),
+  from: z.string().max(200).default(""),
+  notifyEmail: z.union([z.literal(""), z.string().email()]).default(""),
+});
+
+export const googleSettingsSchema = z.object({
+  searchConsoleProperty: z.string().max(200).default(""),
+});
+
+export const settingSchemas = {
+  site: siteSettingsSchema,
+  amazon: amazonSettingsSchema,
+  ai: aiSettingsSchema,
+  seo: seoSettingsSchema,
+  publishing: publishingSettingsSchema,
+  compliance: complianceSettingsSchema,
+  smtp: smtpSettingsSchema,
+  google: googleSettingsSchema,
+} as const;
+
+export type SettingGroup = keyof typeof settingSchemas;
+export type Settings<G extends SettingGroup> = z.infer<(typeof settingSchemas)[G]>;
+
+/** Secret fields per group, and the environment variable used as fallback. */
+export const secretFields = {
+  amazon: { credentialSecret: "AMAZON_CREATORS_CREDENTIAL_SECRET" },
+  ai: { apiKey: "OPENAI_API_KEY" },
+  smtp: { password: "SMTP_PASSWORD" },
+  google: { serviceAccountJson: "GOOGLE_SERVICE_ACCOUNT_JSON" },
+} as const;
+
+type SecretGroup = keyof typeof secretFields;
+type SecretName<G extends SecretGroup> = keyof (typeof secretFields)[G] & string;
+
+/** Environment fallbacks for non-secret fields. */
+const envDefaults: Partial<Record<SettingGroup, Record<string, string | undefined>>> = {
+  amazon: {
+    partnerTag: process.env.AMAZON_PARTNER_TAG,
+    credentialId: process.env.AMAZON_CREATORS_CREDENTIAL_ID,
+    credentialVersion: process.env.AMAZON_CREATORS_CREDENTIAL_VERSION,
+  },
+  ai: { model: process.env.OPENAI_MODEL, baseUrl: process.env.OPENAI_BASE_URL },
+  site: { url: process.env.NEXT_PUBLIC_SITE_URL },
+};
+
+export async function getSettings<G extends SettingGroup>(group: G): Promise<Settings<G>> {
+  const row = await db.websiteSettings.findUnique({ where: { key: group } });
+  const fromEnv = Object.fromEntries(
+    Object.entries(envDefaults[group] ?? {}).filter(([, v]) => v !== undefined && v !== ""),
+  );
+  const stored = (row?.value as Record<string, unknown> | undefined) ?? {};
+  const merged = { ...fromEnv, ...stored };
+  const parsed = settingSchemas[group].safeParse(merged);
+  if (parsed.success) return parsed.data as Settings<G>;
+  // Fall back to defaults if stored data no longer matches the schema.
+  console.warn(`[settings] invalid stored settings for "${group}", using defaults`, parsed.error.issues);
+  return settingSchemas[group].parse(fromEnv) as Settings<G>;
+}
+
+export async function saveSettings<G extends SettingGroup>(group: G, value: Settings<G>) {
+  const parsed = settingSchemas[group].parse(value);
+  await db.websiteSettings.upsert({
+    where: { key: group },
+    create: { key: group, value: parsed as object },
+    update: { value: parsed as object },
+  });
+}
+
+export async function getSecret<G extends SecretGroup>(group: G, name: SecretName<G>): Promise<string> {
+  const row = await db.websiteSettings.findUnique({ where: { key: `secret:${group}.${name}` } });
+  if (row && typeof row.value === "string" && row.value) {
+    try {
+      return decryptSecret(row.value);
+    } catch (err) {
+      console.error(`[settings] could not decrypt secret ${group}.${name}`, err);
+      return "";
+    }
+  }
+  const envName = (secretFields[group] as Record<string, string>)[name];
+  return (envName && process.env[envName]) || "";
+}
+
+/** Sets a secret. An empty string removes the stored secret (env fallback applies). */
+export async function setSecret<G extends SecretGroup>(group: G, name: SecretName<G>, value: string) {
+  const key = `secret:${group}.${name}`;
+  if (!value) {
+    await db.websiteSettings.deleteMany({ where: { key } });
+    return;
+  }
+  const encrypted = encryptSecret(value);
+  await db.websiteSettings.upsert({
+    where: { key },
+    create: { key, value: encrypted, isSecret: true },
+    update: { value: encrypted, isSecret: true },
+  });
+}
+
+/** Masked secret state for admin UI (never returns the secret itself). */
+export async function secretStatus<G extends SecretGroup>(group: G, name: SecretName<G>) {
+  const row = await db.websiteSettings.findUnique({ where: { key: `secret:${group}.${name}` } });
+  const envName = (secretFields[group] as Record<string, string>)[name];
+  if (row) {
+    let masked = "••••••••";
+    try {
+      masked = maskSecret(decryptSecret(row.value as string));
+    } catch {
+      /* keep generic mask */
+    }
+    return { configured: true, source: "database" as const, masked };
+  }
+  if (envName && process.env[envName]) {
+    return { configured: true, source: "environment" as const, masked: maskSecret(process.env[envName]) };
+  }
+  return { configured: false, source: null, masked: "" };
+}

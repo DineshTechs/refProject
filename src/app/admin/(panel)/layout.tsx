@@ -1,0 +1,43 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ExternalLink, LogOut } from "lucide-react";
+import { requireAdmin } from "@/lib/auth/session";
+import { AdminMobileNav, AdminSidebar } from "@/components/admin/admin-nav";
+import { CsrfProvider } from "@/components/admin/csrf";
+import { Button } from "@/components/ui/button";
+import { logout } from "../login/actions";
+
+export const metadata: Metadata = {
+  title: { default: "Admin", template: "%s · Admin" },
+  robots: { index: false, follow: false },
+};
+export const dynamic = "force-dynamic";
+
+export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
+  const admin = await requireAdmin();
+  return (
+    <CsrfProvider token={admin.csrfToken}>
+      <div className="flex min-h-screen bg-muted/30">
+        <AdminSidebar />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background/95 px-4 backdrop-blur">
+            <AdminMobileNav />
+            <div className="flex-1" />
+            <Button variant="ghost" size="sm" asChild>
+              <Link href="/" target="_blank" rel="noopener">
+                <ExternalLink /> View site
+              </Link>
+            </Button>
+            <span className="hidden text-sm text-muted-foreground sm:inline">{admin.name}</span>
+            <form action={logout}>
+              <Button variant="outline" size="sm" type="submit">
+                <LogOut /> Sign out
+              </Button>
+            </form>
+          </header>
+          <main className="flex-1 p-4 md:p-6">{children}</main>
+        </div>
+      </div>
+    </CsrfProvider>
+  );
+}

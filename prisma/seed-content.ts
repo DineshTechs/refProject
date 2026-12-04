@@ -1,0 +1,191 @@
+// Starter content: category tree, homepage layout, menus and legal pages.
+// Legal pages use {{siteName}}, {{contactEmail}} and {{siteUrl}} tokens that are
+// replaced at render time from Website Settings. Review them with a lawyer
+// before going live; they are a sensible starting point, not legal advice.
+
+export const CATEGORY_TREE: {
+  name: string;
+  slug: string;
+  description: string;
+  keywords: string[];
+  featured?: boolean;
+  children?: { name: string; slug: string; description: string; keywords: string[] }[];
+}[] = [
+  {
+    name: "Electronics",
+    slug: "electronics",
+    featured: true,
+    description: "Phones, laptops, audio, cameras and other consumer electronics available on Amazon India.",
+    keywords: ["electronics", "gadget", "device"],
+    children: [
+      { name: "Mobile Phones", slug: "mobile-phones", description: "Smartphones and feature phones.", keywords: ["smartphone", "mobile", "phone", "5g"] },
+      { name: "Laptops", slug: "laptops", description: "Laptops for study, work, creators and gaming.", keywords: ["laptop", "notebook", "ultrabook", "macbook", "chromebook"] },
+      { name: "Headphones & Earbuds", slug: "headphones", description: "Wired and wireless headphones, earbuds and neckbands.", keywords: ["headphone", "earbuds", "earphone", "tws", "neckband"] },
+      { name: "Smartwatches & Wearables", slug: "wearables", description: "Smartwatches, fitness bands and other wearables.", keywords: ["smartwatch", "fitness band", "wearable"] },
+      { name: "Cameras", slug: "cameras", description: "Mirrorless, DSLR, action and security cameras.", keywords: ["camera", "dslr", "mirrorless", "gopro"] },
+      { name: "Televisions", slug: "televisions", description: "Smart TVs and displays.", keywords: ["tv", "television", "smart tv", "oled", "qled"] },
+    ],
+  },
+  {
+    name: "Computer Accessories",
+    slug: "computer-accessories",
+    featured: true,
+    description: "Keyboards, mice, monitors, storage and networking gear.",
+    keywords: ["keyboard", "mouse", "monitor", "ssd", "router", "webcam"],
+  },
+  {
+    name: "Home Appliances",
+    slug: "home-appliances",
+    featured: true,
+    description: "Large and small appliances for Indian homes.",
+    keywords: ["appliance", "washing machine", "refrigerator", "air conditioner", "air purifier", "water purifier"],
+  },
+  {
+    name: "Kitchen",
+    slug: "kitchen",
+    featured: true,
+    description: "Kitchen appliances, cookware and tools.",
+    keywords: ["kitchen", "mixer grinder", "cookware", "air fryer", "microwave", "induction"],
+  },
+  { name: "Fashion", slug: "fashion", description: "Clothing, footwear and accessories.", keywords: ["shirt", "shoes", "watch", "bag", "fashion"] },
+  { name: "Beauty", slug: "beauty", description: "Skincare, haircare and grooming.", keywords: ["skincare", "trimmer", "hair dryer", "beauty", "grooming"] },
+  { name: "Fitness", slug: "fitness", featured: true, description: "Home gym, sports and outdoor fitness equipment.", keywords: ["fitness", "dumbbell", "treadmill", "yoga", "cycle"] },
+  { name: "Books", slug: "books", description: "Books and e-readers.", keywords: ["book", "kindle", "novel", "paperback"] },
+  { name: "Gaming", slug: "gaming", featured: true, description: "Consoles, gaming accessories and PC gaming gear.", keywords: ["gaming", "console", "playstation", "xbox", "controller"] },
+  { name: "Smart Home", slug: "smart-home", featured: true, description: "Smart speakers, plugs, lights and security.", keywords: ["smart plug", "alexa", "echo", "smart bulb", "smart home"] },
+];
+
+export const HOMEPAGE_SECTIONS = [
+  { type: "HERO", title: "Find the right product, faster", subtitle: "Clear research, verified specifications and honest buying guides for shoppers in India.", position: 0, limit: 0 },
+  { type: "FEATURED_CATEGORIES", title: "Shop by category", subtitle: null, position: 1, limit: 8 },
+  { type: "TRENDING_PRODUCTS", title: "Trending now", subtitle: "Products our readers are researching", position: 2, limit: 8 },
+  { type: "RECENT_PRODUCTS", title: "Recently added", subtitle: null, position: 3, limit: 8 },
+  { type: "RECOMMENDED_PRODUCTS", title: "Editor's picks", subtitle: "Hand-picked by our editors", position: 4, limit: 8 },
+  { type: "LATEST_GUIDES", title: "Latest buying guides", subtitle: null, position: 5, limit: 6 },
+  { type: "POPULAR_COMPARISONS", title: "Popular comparisons", subtitle: null, position: 6, limit: 6 },
+  { type: "NEWSLETTER", title: "Get new guides in your inbox", subtitle: "One email when we publish something useful. Unsubscribe anytime.", position: 7, limit: 0 },
+] as const;
+
+export const MENU_ITEMS = [
+  { location: "HEADER", label: "Categories", href: "/categories", position: 0 },
+  { location: "HEADER", label: "Buying Guides", href: "/guides", position: 1 },
+  { location: "HEADER", label: "Compare", href: "/compare", position: 2 },
+  { location: "HEADER", label: "Blog", href: "/blog", position: 3 },
+  { location: "FOOTER", label: "About", href: "/about", position: 0 },
+  { location: "FOOTER", label: "Contact", href: "/contact", position: 1 },
+  { location: "FOOTER", label: "Affiliate Disclosure", href: "/affiliate-disclosure", position: 2 },
+  { location: "FOOTER", label: "Privacy Policy", href: "/privacy-policy", position: 3 },
+  { location: "FOOTER", label: "Terms & Conditions", href: "/terms", position: 4 },
+] as const;
+
+export const LEGAL_PAGES = [
+  {
+    slug: "about",
+    title: "About {{siteName}}",
+    type: "STANDARD",
+    content: `## Who we are
+
+{{siteName}} helps shoppers in India research products before buying on Amazon.in. We organise verified product information, explain specifications in plain language and publish buying guides that compare options side by side.
+
+## How we create content
+
+- Product facts such as titles, specifications and images come from Amazon's official Product Advertising data (the Amazon Creators API) or are entered by our editors from the manufacturer's published information.
+- Editorial text is written with the help of AI tools and reviewed by our editors. We clearly separate verified product facts from our commentary.
+- We do not invent ratings, reviews, test results or personal experiences. Unless a page explicitly says so, we have not physically tested the product.
+
+## How we make money
+
+We are a participant in the Amazon Associates Programme. As an Amazon Associate I earn from qualifying purchases. This never changes the price you pay. We are not owned, operated, sponsored or endorsed by Amazon.
+
+## Contact
+
+Questions or corrections? Write to us via the [contact page](/contact).`,
+  },
+  {
+    slug: "affiliate-disclosure",
+    title: "Affiliate Disclosure",
+    type: "LEGAL",
+    content: `**As an Amazon Associate I earn from qualifying purchases.**
+
+{{siteName}} is a participant in the Amazon Associates Programme, an affiliate advertising programme designed to provide a means for sites to earn advertising fees by advertising and linking to Amazon.in.
+
+When you click a "Check Price on Amazon" button or another product link on this website and then make a qualifying purchase, we may receive a commission. You do not pay anything extra.
+
+- Affiliate links are labelled near each purchase button.
+- Commissions do not influence which products we include or how we describe them.
+- Prices and availability are set by Amazon and its sellers and can change at any time. Where we show a price, we show the date and time it was retrieved.
+- {{siteName}} is independent and is not owned, operated, sponsored or endorsed by Amazon. Amazon and the Amazon logo are trademarks of Amazon.com, Inc. or its affiliates.`,
+  },
+  {
+    slug: "privacy-policy",
+    title: "Privacy Policy",
+    type: "LEGAL",
+    content: `_Last updated: {{today}}_
+
+This policy explains what information {{siteName}} ({{siteUrl}}) collects and how it is used. It is written to align with India's Digital Personal Data Protection Act, 2023.
+
+## Information we collect
+
+- **Usage data (first-party analytics):** pages viewed, the referring website, device type (mobile/tablet/desktop) and, where our hosting provider supplies it, the country. We do not store IP addresses for analytics; we use a daily-rotating, one-way hashed identifier to count unique visits.
+- **Affiliate link clicks:** when you click a link to Amazon we record the product, the page you clicked from and the time. We do not know what you buy unless Amazon reports aggregated commission data to us.
+- **Newsletter:** your email address, if you subscribe.
+- **Contact form:** your name, email and message.
+- **Google Analytics (optional):** if enabled and you consent, Google Analytics 4 may set cookies. See Google's privacy policy.
+
+## How we use information
+
+To operate and improve the website, understand which content is useful, respond to messages and send newsletters you asked for.
+
+## Cookies
+
+Essential cookies keep the admin area secure. Analytics cookies are only set after you accept them in the cookie banner. You can change your choice at any time from the "Cookie settings" link in the footer.
+
+## Amazon
+
+When you follow a link to Amazon.in, Amazon's own privacy notice applies on their website.
+
+## Your rights
+
+You may request access to, correction of or deletion of your personal data, and withdraw consent at any time, by contacting {{contactEmail}}.
+
+## Retention
+
+Analytics and click records are kept for a limited period (configurable by the site owner) and then deleted. Newsletter data is kept until you unsubscribe.
+
+## Contact
+
+{{contactEmail}}`,
+  },
+  {
+    slug: "terms",
+    title: "Terms & Conditions",
+    type: "LEGAL",
+    content: `_Last updated: {{today}}_
+
+By using {{siteName}} you agree to these terms.
+
+## Information only
+
+Content on this website is for general information. We try to keep product information accurate, but specifications, prices and availability can change and errors can happen. Always check the details on Amazon.in before buying.
+
+## Affiliate relationship
+
+We earn commissions from qualifying purchases made through our Amazon links. As an Amazon Associate I earn from qualifying purchases. Purchases are made on Amazon.in and are governed by Amazon's terms.
+
+## Prices and availability
+
+Prices and availability shown on this website are accurate as of the date/time indicated and are subject to change. Any price and availability information displayed on Amazon.in at the time of purchase will apply to the purchase of the product.
+
+## Intellectual property
+
+Product images and certain product data are provided by Amazon and remain the property of their owners. Our original text may not be republished without permission.
+
+## Limitation of liability
+
+To the extent permitted by law, {{siteName}} is not liable for losses arising from the use of this website or from purchases made on third-party websites.
+
+## Contact
+
+{{contactEmail}}`,
+  },
+] as const;
