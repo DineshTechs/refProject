@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import {
   BarChart3,
   BookOpen,
@@ -42,10 +42,19 @@ export const ADMIN_NAV = [
 
 function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const giftTab = pathname.startsWith("/admin/guides") && searchParams.get("kind") === "gift";
   return (
     <nav className="flex flex-col gap-0.5 p-2">
       {ADMIN_NAV.map((item) => {
-        const active = "exact" in item && item.exact ? pathname === item.href : pathname.startsWith(item.href);
+        const active =
+          item.href === "/admin/guides?kind=gift"
+            ? giftTab
+            : item.href === "/admin/guides"
+              ? pathname.startsWith(item.href) && !giftTab
+              : "exact" in item && item.exact
+                ? pathname === item.href
+                : pathname.startsWith(item.href);
         const Icon = item.icon;
         return (
           <Link
