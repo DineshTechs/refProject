@@ -35,6 +35,15 @@ npm start                        # listens on PORT (default 3000)
 
 The build does not need database access; pages read the database at request time.
 
+### Shared hosting that cannot build (prebuilt `.next` in git)
+
+Some shared hosts limit threads, and `next build` crashes there. The production build is therefore committed to git:
+
+1. On your PC: `npm run build` (Webpack build, portable to Linux), then commit and push (`push-to-github.bat`).
+2. On the server: `git pull`, `npm ci` (also runs `prisma generate` for the server's platform), then restart with `npm start`.
+
+The site URL is read from the server's `.env` at run time, so the same build works for any domain. Never run `npm run build` on the server; it would overwrite the committed build.
+
 ## 4. Background worker
 
 The worker processes the import queue, refreshes Amazon data before it expires (offers hourly, item data within 24 hours), checks affiliate links hourly and deletes old click data according to the retention setting.
@@ -84,7 +93,7 @@ Put Nginx, Caddy or your platform's load balancer in front for TLS. Forward `Hos
 ## 7. Backups and updates
 
 - Back up MongoDB daily (Atlas cloud backups on paid tiers, or `mongodump` on a schedule; the free tier has no automatic backups). Store `ENCRYPTION_KEY` and `SESSION_SECRET` in your secret manager.
-- To update: pull, `npm ci`, `npx prisma db push --skip-generate`, `npm run build`, restart web and worker.
+- To update: pull, `npm ci`, `npx prisma db push --skip-generate`, restart web and worker. (Build on your PC and commit `.next` first; see section 3.)
 - Never run `prisma db push --force-reset` against production; it deletes all data. If `db push` warns about data loss, stop and review the schema change first.
 
 ## 8. Security checklist

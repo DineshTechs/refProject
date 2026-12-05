@@ -29,19 +29,11 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  // Pages read from PostgreSQL on each request (with targeted caching in code),
+  // Pages read from MongoDB on each request (with targeted caching in code),
   // so the previous rendering model is used instead of Cache Components.
   cacheComponents: false,
   poweredByHeader: false,
-  serverExternalPackages: ["@node-rs/argon2", "pg"],
-  turbopack: {
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
-      },
-    },
-  },
+  serverExternalPackages: ["@node-rs/argon2"],
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

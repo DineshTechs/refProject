@@ -13,7 +13,7 @@ set "REBUILD=y"
 if exist ".next\BUILD_ID" set /p "REBUILD=Rebuild first? Needed after code changes or a git pull. (y/N): "
 if /i "%REBUILD%"=="y" (
   echo Building, this takes 1-3 minutes...
-  call npx next build
+  call npm run build
   if errorlevel 1 (
     echo Build failed. If the dev server is running, close it and try again.
     pause

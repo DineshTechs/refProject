@@ -14,7 +14,15 @@
 /coverage
 
 # next.js
-/.next/
+# The production build (.next) IS committed so the server only needs git pull + npm start.
+# Build it on your PC with `npm run build` before committing. Caches and dev files stay out.
+/.next/cache/
+/.next/dev/
+/.next/types/
+/.next/diagnostics/
+/.next/trace
+/.next/trace-build
+/.next/node_modules/
 /out/
 
 # production
