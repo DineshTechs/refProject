@@ -26,7 +26,15 @@ export default async function ImportPage({ searchParams }: PageProps<"/admin/imp
 
   return (
     <>
-      <PageHeader title="Import Product" description="Paste an Amazon India product URL, affiliate link, short link (amzn.to) or ASIN." />
+      <PageHeader
+        title="Import Product"
+        description="Paste an Amazon India product URL, affiliate link, short link (amzn.to) or ASIN."
+        actions={
+          <Link href="/admin/import/bulk" className="text-sm text-primary underline">
+            Import many products at once
+          </Link>
+        }
+      />
       <div className="mb-4 grid gap-3 md:grid-cols-2">
         {apiMissing.length ? (
           <Alert className="border-amber-300 bg-amber-50 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">

@@ -274,6 +274,12 @@
       "namedRegex": "^/admin/import(?:/)?$"
     },
     {
+      "page": "/admin/import/bulk",
+      "regex": "^/admin/import/bulk(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/admin/import/bulk(?:/)?$"
+    },
+    {
       "page": "/admin/import-history",
       "regex": "^/admin/import\\-history(?:/)?$",
       "routeKeys": {},
@@ -350,6 +356,12 @@
       "regex": "^/api/admin/import(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/api/admin/import(?:/)?$"
+    },
+    {
+      "page": "/api/admin/import/bulk",
+      "regex": "^/api/admin/import/bulk(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/admin/import/bulk(?:/)?$"
     },
     {
       "page": "/api/admin/subscribers/export",

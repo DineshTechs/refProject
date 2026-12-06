@@ -9,6 +9,7 @@ import {
   Columns3,
   DownloadCloud,
   FileText,
+  Files,
   FolderTree,
   Gift,
   History,
@@ -27,11 +28,12 @@ import { Button } from "@/components/ui/button";
 export type NavRole = "OWNER" | "ADMIN" | "EDITOR";
 
 // Pages a product editor may open; every other item needs an owner or admin.
-const EDITOR_PAGES = new Set(["/admin", "/admin/import", "/admin/products", "/admin/import-history"]);
+const EDITOR_PAGES = new Set(["/admin", "/admin/import", "/admin/import/bulk", "/admin/products", "/admin/import-history"]);
 
 export const ADMIN_NAV = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
-  { href: "/admin/import", label: "Import Product", icon: DownloadCloud },
+  { href: "/admin/import", label: "Import Product", icon: DownloadCloud, exact: true },
+  { href: "/admin/import/bulk", label: "Bulk Import", icon: Files },
   { href: "/admin/products", label: "All Products", icon: Package },
   { href: "/admin/categories", label: "Categories", icon: FolderTree },
   { href: "/admin/guides", label: "Buying Guides", icon: BookOpen },
@@ -68,7 +70,7 @@ function NavLinks({ role, onNavigate }: { role: NavRole; onNavigate?: () => void
               ? pathname.startsWith(item.href) && !giftTab
               : "exact" in item && item.exact
                 ? pathname === item.href
-                : pathname.startsWith(item.href);
+                : pathname === item.href || pathname.startsWith(`${item.href}/`);
         const Icon = item.icon;
         return (
           <Link
