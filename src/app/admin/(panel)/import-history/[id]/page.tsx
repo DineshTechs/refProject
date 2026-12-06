@@ -7,13 +7,15 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDateTime } from "@/lib/format";
 import type { StageState } from "@/lib/import/stages";
 import { JobActions } from "./job-actions";
+import { requireAdmin } from "@/lib/auth/session";
 
 export const metadata = { title: "Import job" };
 
 export default async function ImportJobPage({ params }: PageProps<"/admin/import-history/[id]">) {
   const { id } = await params;
   const job = await db.importJob.findUnique({ where: { id }, include: { product: { select: { id: true, title: true } }, createdBy: { select: { name: true } } } });
-  if (!job) notFound();
+  const admin = await requireAdmin();
+  if (!job || (admin.role === "EDITOR" && job.createdById !== admin.id)) notFound();
   const stages = (job.stages as unknown as StageState[]) ?? [];
   return (
     <>

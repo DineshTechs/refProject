@@ -6,17 +6,20 @@ import { getCreatorsConfig, missingConfig } from "@/lib/amazon/creators-api";
 import { PageHeader } from "@/components/admin/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ImportForm } from "./import-form";
+import { requireAdmin } from "@/lib/auth/session";
 
 export const metadata = { title: "Import Product" };
 
 export default async function ImportPage({ searchParams }: PageProps<"/admin/import">) {
   const sp = await searchParams;
+  const admin = await requireAdmin();
   const [cfg, aiReady, publishing, categories, recent] = await Promise.all([
     getCreatorsConfig(),
     aiConfigured(),
     getSettings("publishing"),
     db.category.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
     db.importJob.findMany({
+      where: admin.role === "EDITOR" ? { createdById: admin.id } : {},
       orderBy: { createdAt: "desc" },
       take: 8,
       select: { id: true, input: true, asin: true, status: true, createdAt: true, product: { select: { id: true, title: true } } },

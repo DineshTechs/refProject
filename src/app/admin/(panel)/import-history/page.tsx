@@ -6,6 +6,7 @@ import { StatusBadge } from "@/components/admin/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDateTime } from "@/lib/format";
 import type { JobStatus } from "@prisma/client";
+import { requireAdmin } from "@/lib/auth/session";
 
 export const metadata = { title: "Import History" };
 const STATUSES: JobStatus[] = ["QUEUED", "RUNNING", "COMPLETED", "PARTIAL", "FAILED", "CANCELLED"];
@@ -14,7 +15,9 @@ export default async function ImportHistoryPage({ searchParams }: PageProps<"/ad
   const sp = await searchParams;
   const status = STATUSES.find((s) => s === sp.status);
   const page = Math.max(1, Number(sp.page) || 1);
-  const where = status ? { status } : {};
+  const admin = await requireAdmin();
+  // Product editors see only their own imports (the pasted links carry affiliate tags).
+  const where = { ...(status ? { status } : {}), ...(admin.role === "EDITOR" ? { createdById: admin.id } : {}) };
   const [total, jobs] = await Promise.all([
     db.importJob.count({ where }),
     db.importJob.findMany({

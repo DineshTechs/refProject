@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
 import { hashPassword, passwordPolicyError } from "@/lib/auth/password";
+import { PARTNER_TAG_RE } from "@/lib/amazon/url";
 
 /** Only the owner manages the team. */
 const requireOwner = () => requireAdmin(["OWNER"]);
@@ -74,5 +75,22 @@ export async function resetMemberPassword(id: string, password: string): Promise
   await db.session.deleteMany({ where: { adminId: id } });
   await db.rateLimitBucket.deleteMany({ where: { key: `login:email:${member.email}` } });
   await audit({ adminId: owner.id, action: "team.password", entityType: "Admin", entityId: id });
+  return { ok: true };
+}
+
+/** Sets the Amazon tracking IDs that belong to a person (any account, including the owner's). */
+export async function setMemberTags(id: string, raw: string): Promise<TeamResult> {
+  const owner = await requireOwner();
+  const tags = [...new Set(raw.split(/[\s,;]+/).map((t) => t.trim()).filter(Boolean))];
+  if (tags.length > 10) return { ok: false, error: "At most 10 tracking IDs per person." };
+  const bad = tags.find((t) => !PARTNER_TAG_RE.test(t));
+  if (bad) return { ok: false, error: `"${bad}" is not a valid tracking ID (letters, numbers and dashes, e.g. name-21).` };
+  const others = await db.admin.findMany({ where: { id: { not: id }, affiliateTags: { hasSome: tags } }, select: { name: true, affiliateTags: true } });
+  const clash = others.find((o) => o.affiliateTags.some((t) => tags.includes(t)));
+  if (clash) return { ok: false, error: `One of these tracking IDs is already assigned to ${clash.name}.` };
+  const member = await db.admin.update({ where: { id }, data: { affiliateTags: tags } }).catch(() => null);
+  if (!member) return { ok: false, error: "Account not found." };
+  await audit({ adminId: owner.id, action: "team.tags", entityType: "Admin", entityId: id, details: { tags } });
+  revalidatePath("/admin/team");
   return { ok: true };
 }

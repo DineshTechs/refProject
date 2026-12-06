@@ -107,6 +107,8 @@ model Admin {
   name         String
   passwordHash String
   role         AdminRole   @default(ADMIN)
+  /// Amazon tracking IDs (e.g. name-21) that belong to this person, used to show whose link a product carries.
+  affiliateTags String[]   @default([])
   isActive     Boolean     @default(true)
   lastLoginAt  DateTime?
   failedLogins Int         @default(0)

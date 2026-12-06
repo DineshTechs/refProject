@@ -59,7 +59,8 @@ export type EditorProduct = {
   importJobs: { id: string; status: string; createdAt: string; error: string | null; warnings: string[] }[];
   aiJobs: { id: string; kind: string; sections: string[]; status: string; model: string | null; createdAt: string; error: string | null }[];
   form: FormState;
-  linkStatus: Record<string, { status: string; note: string | null; tag: string | null }>;
+  canSeeLinks: boolean;
+  linkStatus: Record<string, { status: string; note: string | null; tag: string | null; owner: string | null }>;
 };
 
 type Section =
@@ -503,6 +504,11 @@ export function ProductEditor({
 
           {/* LINKS */}
           <TabsContent value="links" className="space-y-4">
+            {!product.canSeeLinks ? (
+              <Card>
+                <CardContent className="pt-6 text-sm text-muted-foreground">Affiliate links are managed by the site admin.</CardContent>
+              </Card>
+            ) : (
             <Card>
               <CardHeader className="flex-row items-center justify-between">
                 <div>
@@ -552,7 +558,10 @@ export function ProductEditor({
                           />
                           Primary
                         </label>
-                        <span>Tag: {tag ? <code>{tag}</code> : <span className="text-amber-700">none detected</span>}</span>
+                        <span>
+                          Tag: {tag || st?.tag ? <code>{tag || st?.tag}</code> : <span className="text-amber-700">none detected</span>}
+                          {st?.owner ? <span className="ml-1 text-muted-foreground">({st.owner})</span> : st?.tag ? <span className="ml-1 text-amber-700">(unknown owner)</span> : null}
+                        </span>
                         {st ? <StatusBadge value={st.status} /> : null}
                         {st?.note ? <span className="text-muted-foreground">{st.note}</span> : null}
                       </div>
@@ -561,6 +570,7 @@ export function ProductEditor({
                 })}
               </CardContent>
             </Card>
+            )}
           </TabsContent>
 
           {/* SEO */}

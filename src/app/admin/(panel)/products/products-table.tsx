@@ -20,7 +20,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ScoreBadge, StatusBadge } from "@/components/admin/status-badge";
-import { bulkProductAction } from "./actions";
+import { bulkProductAction, replaceAffiliateTagAction } from "./actions";
 
 type Row = {
   id: string;
@@ -38,9 +38,23 @@ type Row = {
   image: string | null;
   category: string | null;
   clicks: number;
+  /** Only filled in for owners and admins. */
+  link?: { tag: string | null; owner: string | null; state: "known" | "unknown" | "none" };
+  addedBy?: string | null;
 };
 
-export function ProductsTable({ products, categories }: { products: Row[]; categories: { id: string; name: string }[] }) {
+export type TagOption = { tag: string; owner: string };
+
+export function ProductsTable({
+  products,
+  categories,
+  tagOptions,
+}: {
+  products: Row[];
+  categories: { id: string; name: string }[];
+  /** Present only for owners and admins, who may see and change affiliate tags. */
+  tagOptions?: TagOption[];
+}) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [pending, start] = useTransition();
   const router = useRouter();
@@ -58,6 +72,19 @@ export function ProductsTable({ products, categories }: { products: Row[]; categ
     });
   };
   const ids = [...selected];
+  const replaceTag = (tag: string | null) => {
+    const t = (tag ?? window.prompt("Tracking ID to put on the selected products (for example yourname-21):") ?? "").trim();
+    if (!t) return;
+    if (!window.confirm(`Set tracking ID "${t}" on every affiliate link of ${ids.length} product(s)? Their current tags are replaced.`)) return;
+    start(async () => {
+      const res = await replaceAffiliateTagAction({ ids, tag: t });
+      if (res.ok) {
+        toast.success(res.message ?? "Done");
+        setSelected(new Set());
+      } else toast.error(res.error);
+      router.refresh();
+    });
+  };
 
   return (
     <div className="rounded-lg border bg-background">
@@ -113,6 +140,25 @@ export function ProductsTable({ products, categories }: { products: Row[]; categ
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        {tagOptions ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" variant="outline" disabled={!selected.size || pending}>
+                Replace affiliate tag
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuLabel>Set this tracking ID on the selected products</DropdownMenuLabel>
+              {tagOptions.map((o) => (
+                <DropdownMenuItem key={o.tag} onSelect={() => replaceTag(o.tag)}>
+                  {o.tag} <span className="text-muted-foreground">· {o.owner}</span>
+                </DropdownMenuItem>
+              ))}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => replaceTag(null)}>Another tracking ID…</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
         {pending ? <Loader2 className="size-4 animate-spin text-muted-foreground" /> : null}
       </div>
       <div className="overflow-x-auto">
@@ -130,6 +176,7 @@ export function ProductsTable({ products, categories }: { products: Row[]; categ
               <TableHead>Status</TableHead>
               <TableHead>Data</TableHead>
               <TableHead>Category</TableHead>
+              {tagOptions ? <TableHead>Affiliate tag</TableHead> : null}
               <TableHead className="text-center">SEO</TableHead>
               <TableHead className="text-right">Clicks</TableHead>
               <TableHead className="w-10" />
@@ -183,6 +230,24 @@ export function ProductsTable({ products, categories }: { products: Row[]; categ
                   </div>
                 </TableCell>
                 <TableCell className="text-sm">{p.category ?? <span className="text-muted-foreground">—</span>}</TableCell>
+                {tagOptions ? (
+                  <TableCell className="text-xs">
+                    {p.link?.state === "known" ? (
+                      <>
+                        <code>{p.link.tag}</code>
+                        <div className="text-muted-foreground">{p.link.owner}</div>
+                      </>
+                    ) : p.link?.state === "unknown" ? (
+                      <>
+                        <code>{p.link.tag}</code>
+                        <div className="text-amber-700">Unknown owner</div>
+                      </>
+                    ) : (
+                      <span className="text-amber-700">No tag</span>
+                    )}
+                    {p.addedBy ? <div className="text-muted-foreground">Added by {p.addedBy}</div> : null}
+                  </TableCell>
+                ) : null}
                 <TableCell className="text-center">
                   <ScoreBadge score={p.seoScore} />
                 </TableCell>

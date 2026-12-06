@@ -1,12 +1,12 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useTransition } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { KeyRound, Loader2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { addMember, resetMemberPassword, setMemberActive, setMemberRole, type TeamFormState, type TeamResult } from "./actions";
+import { addMember, resetMemberPassword, setMemberActive, setMemberRole, setMemberTags, type TeamFormState, type TeamResult } from "./actions";
 
 const selectClass = "h-9 rounded-lg border bg-background px-2 text-sm";
 
@@ -79,5 +79,31 @@ export function MemberActions({ id, name, role, isActive }: { id: string; name: 
         Active
       </label>
     </div>
+  );
+}
+
+export function MemberTags({ id, name, tags }: { id: string; name: string; tags: string[] }) {
+  const [value, setValue] = useState(tags.join(", "));
+  const [pending, start] = useTransition();
+  const changed = value.trim() !== tags.join(", ");
+  return (
+    <form
+      className="flex items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        start(async () => {
+          const res = await setMemberTags(id, value);
+          if (res.ok) toast.success("Tracking IDs saved");
+          else toast.error(res.error);
+        });
+      }}
+    >
+      <Input value={value} onChange={(e) => setValue(e.target.value)} placeholder="name-21, name2-21" className="h-8 w-48" aria-label={`Tracking IDs for ${name}`} />
+      {changed ? (
+        <Button type="submit" size="sm" variant="outline" disabled={pending}>
+          {pending ? <Loader2 className="animate-spin" /> : null} Save
+        </Button>
+      ) : null}
+    </form>
   );
 }

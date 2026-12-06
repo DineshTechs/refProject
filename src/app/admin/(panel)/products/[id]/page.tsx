@@ -4,12 +4,17 @@ import type { Faq } from "@/lib/products/schema";
 import { MISSING_FIELD_LABELS } from "@/lib/products/schema";
 import type { SeoReport } from "@/lib/seo/score";
 import { aiConfigured } from "@/lib/ai/client";
+import { requireAdmin, STAFF_ROLES } from "@/lib/auth/session";
+import { describeTag, getTagOwners } from "@/lib/affiliate/tag-owners";
 import { ProductEditor, type EditorProduct } from "./product-editor";
 
 export const metadata = { title: "Edit product" };
 
 export default async function EditProductPage({ params }: PageProps<"/admin/products/[id]">) {
   const { id } = await params;
+  const admin = await requireAdmin();
+  // Only owners and admins see affiliate links and whose tag they carry.
+  const canSeeLinks = STAFF_ROLES.includes(admin.role);
   const p = await db.product.findUnique({
     where: { id },
     include: {
@@ -25,6 +30,7 @@ export default async function EditProductPage({ params }: PageProps<"/admin/prod
     },
   });
   if (!p) notFound();
+  const owners = canSeeLinks ? await getTagOwners() : new Map();
 
   const [categories, aiReady] = await Promise.all([
     db.category.findMany({
@@ -99,7 +105,7 @@ export default async function EditProductPage({ params }: PageProps<"/admin/prod
         source: s.source === "CREATORS_API" ? "CREATORS_API" : "MANUAL",
         verified: s.verified,
       })),
-      affiliateLinks: p.affiliateLinks.map((l) => ({ id: l.id, url: l.url, isPrimary: l.isPrimary })),
+      affiliateLinks: canSeeLinks ? p.affiliateLinks.map((l) => ({ id: l.id, url: l.url, isPrimary: l.isPrimary })) : [],
       seo: {
         metaTitle: p.seo?.metaTitle ?? "",
         metaDescription: p.seo?.metaDescription ?? "",
@@ -112,7 +118,12 @@ export default async function EditProductPage({ params }: PageProps<"/admin/prod
         noindex: p.seo?.noindex ?? false,
       },
     },
-    linkStatus: Object.fromEntries(p.affiliateLinks.map((l) => [l.id, { status: l.status, note: l.statusNote, tag: l.trackingTag }])),
+    canSeeLinks,
+    linkStatus: canSeeLinks
+      ? Object.fromEntries(
+          p.affiliateLinks.map((l) => [l.id, { status: l.status, note: l.statusNote, tag: l.trackingTag, owner: describeTag(l.trackingTag, owners).owner }]),
+        )
+      : {},
   };
 
   return <ProductEditor product={product} categories={categories} aiConfigured={aiReady} />;

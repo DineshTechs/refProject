@@ -144,7 +144,7 @@ export function revalidatePublic(slug?: string) {
 }
 
 /** Saves the full product editor payload. */
-export async function saveProduct(productId: string, input: ProductInput, adminId: string | null) {
+export async function saveProduct(productId: string, input: ProductInput, adminId: string | null, opts: { keepLinks?: boolean } = {}) {
   const existing = await db.product.findUnique({
     where: { id: productId },
     include: { images: true, affiliateLinks: true },
@@ -158,7 +158,7 @@ export async function saveProduct(productId: string, input: ProductInput, adminI
   }
 
   // Affiliate links: validate host/ASIN; never rewrite the URL itself.
-  const links = input.affiliateLinks.map((l, i) => {
+  const links = (opts.keepLinks ? [] : input.affiliateLinks).map((l, i) => {
     const info = inspectAffiliateUrl(l.url);
     if (!info.valid) throw new ProductError(`Affiliate link ${i + 1}: ${info.error ?? "invalid Amazon URL"}`);
     if (info.asin && info.asin !== existing.asin) {
@@ -269,12 +269,14 @@ export async function saveProduct(productId: string, input: ProductInput, adminI
     }
 
     const keepIds = links.filter((l) => l.id).map((l) => l.id!);
-    await tx.affiliateLink.deleteMany({ where: { productId, id: { notIn: keepIds } } });
+    if (!opts.keepLinks) await tx.affiliateLink.deleteMany({ where: { productId, id: { notIn: keepIds } } });
     for (const l of links) {
+      // A short link has no visible tag: keep the tag found when it was resolved.
+      const before = existing.affiliateLinks.find((e) => e.url === l.url);
       const status = l.isShort || l.tag ? "ACTIVE" : "MISSING_TAG";
       const data = {
         url: l.url,
-        trackingTag: l.tag,
+        trackingTag: l.tag ?? before?.trackingTag ?? null,
         isPrimary: l.isPrimary,
         status: status as "ACTIVE" | "MISSING_TAG",
         statusNote: status === "MISSING_TAG" ? "No ?tag= parameter found; clicks may not be attributed." : null,

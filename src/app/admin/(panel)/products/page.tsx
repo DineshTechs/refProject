@@ -7,6 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Prisma } from "@prisma/client";
 import { ProductsTable } from "./products-table";
+import { requireAdmin, STAFF_ROLES } from "@/lib/auth/session";
+import { describeTag, getTagOwners } from "@/lib/affiliate/tag-owners";
+import { inspectAffiliateUrl } from "@/lib/amazon/url";
 
 export const metadata = { title: "All Products" };
 
@@ -21,11 +24,29 @@ export default async function ProductsPage({ searchParams }: PageProps<"/admin/p
   const category = typeof sp.category === "string" ? sp.category : undefined;
   const page = Math.max(1, Number(sp.page) || 1);
   const linkProblem = sp.link === "problem";
+  const admin = await requireAdmin();
+  // Whose affiliate tag a product carries is visible to owners and admins only.
+  const staff = STAFF_ROLES.includes(admin.role);
+  const owners = staff ? await getTagOwners() : new Map<string, { tag: string; owner: string }>();
+  const knownTags = [...owners.values()].map((o) => o.tag);
+  const tagFilter = staff && typeof sp.tag === "string" ? sp.tag.trim().slice(0, 64) : "";
+  const addedBy = staff && typeof sp.by === "string" ? sp.by.trim().slice(0, 40) : "";
+  const primaryLink = (extra: Prisma.AffiliateLinkWhereInput) => ({ affiliateLinks: { some: { isPrimary: true, ...extra } } });
+  const tagWhere: Prisma.ProductWhereInput =
+    tagFilter === "none"
+      ? { OR: [{ affiliateLinks: { none: {} } }, primaryLink({ trackingTag: null })] }
+      : tagFilter === "unknown"
+        ? primaryLink({ AND: [{ trackingTag: { not: null } }, { trackingTag: { notIn: knownTags } }] })
+        : tagFilter
+          ? primaryLink({ trackingTag: tagFilter })
+          : {};
 
   const where: Prisma.ProductWhereInput = {
     ...(status ? { status: status as (typeof STATUSES)[number] } : {}),
     ...(completeness ? { completeness } : {}),
     ...(linkProblem ? { affiliateLinks: { some: { status: { in: ["BROKEN", "MISSING_TAG"] } } } } : {}),
+    ...(tagFilter ? { AND: [tagWhere] } : {}),
+    ...(addedBy ? { importJobs: { some: { createdById: addedBy } } } : {}),
     ...(category ? { OR: [{ primaryCategoryId: category }, { categories: { some: { categoryId: category } } }] } : {}),
     ...(q
       ? {
@@ -66,12 +87,19 @@ export default async function ProductsPage({ searchParams }: PageProps<"/admin/p
         primaryCategory: { select: { name: true } },
         images: { where: { isPrimary: true }, take: 1, select: { url: true } },
         _count: { select: { clicks: true } },
+        ...(staff
+          ? {
+              affiliateLinks: { where: { isPrimary: true }, take: 1, select: { url: true, trackingTag: true } },
+              importJobs: { orderBy: { createdAt: "asc" as const }, take: 1, select: { createdBy: { select: { name: true } } } },
+            }
+          : {}),
       },
     }),
     db.category.findMany({ orderBy: [{ parentId: "asc" }, { position: "asc" }], select: { id: true, name: true } }),
   ]);
+  const team = staff ? await db.admin.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }) : [];
 
-  const params = { q, status, completeness, category, link: linkProblem ? "problem" : undefined };
+  const params = { q, status, completeness, category, link: linkProblem ? "problem" : undefined, tag: tagFilter || undefined, by: addedBy || undefined };
 
   return (
     <>
@@ -117,10 +145,32 @@ export default async function ProductsPage({ searchParams }: PageProps<"/admin/p
             </option>
           ))}
         </select>
+        {staff ? (
+          <>
+            <select name="tag" defaultValue={tagFilter} className="h-8 rounded-lg border bg-background px-2 text-sm" aria-label="Affiliate tag">
+              <option value="">Any affiliate tag</option>
+              {[...owners.values()].map((o) => (
+                <option key={o.tag} value={o.tag}>
+                  {o.tag} ({o.owner})
+                </option>
+              ))}
+              <option value="unknown">Unknown tag</option>
+              <option value="none">No tag</option>
+            </select>
+            <select name="by" defaultValue={addedBy} className="h-8 rounded-lg border bg-background px-2 text-sm" aria-label="Added by">
+              <option value="">Added by anyone</option>
+              {team.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </>
+        ) : null}
         <Button type="submit" variant="secondary" size="sm">
           Filter
         </Button>
-        {(q || status || completeness || category) && (
+        {(q || status || completeness || category || tagFilter || addedBy) && (
           <Button variant="ghost" size="sm" asChild>
             <Link href="/admin/products">Clear</Link>
           </Button>
@@ -145,8 +195,19 @@ export default async function ProductsPage({ searchParams }: PageProps<"/admin/p
             image: p.images[0]?.url ?? null,
             category: p.primaryCategory?.name ?? null,
             clicks: p._count.clicks,
+            ...(staff
+              ? (() => {
+                  const l = (p as typeof p & { affiliateLinks?: { url: string; trackingTag: string | null }[] }).affiliateLinks?.[0];
+                  const tag = l ? (l.trackingTag ?? inspectAffiliateUrl(l.url).tag) : null;
+                  const jobs = (p as typeof p & { importJobs?: { createdBy: { name: string } | null }[] }).importJobs;
+                  return { link: describeTag(tag, owners), addedBy: jobs?.[0]?.createdBy?.name ?? null };
+                })()
+              : {}),
+            affiliateLinks: undefined,
+            importJobs: undefined,
           }))}
           categories={categories}
+          tagOptions={staff ? [...owners.values()] : undefined}
         />
       )}
       <Pager page={page} pageCount={Math.ceil(total / PAGE_SIZE)} basePath="/admin/products" params={params} />

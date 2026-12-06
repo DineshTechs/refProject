@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth/session";
+import { requireAdmin, STAFF_ROLES } from "@/lib/auth/session";
+import { normalizeTag, replaceProductTags } from "@/lib/affiliate/tag-owners";
 import { audit } from "@/lib/audit";
 import { productInput } from "@/lib/products/schema";
 import { deleteProducts, ProductError, saveProduct, setProductStatus } from "@/lib/products/service";
@@ -83,6 +84,19 @@ export async function bulkProductAction(input: z.infer<typeof bulkSchema>): Prom
   }
 }
 
+/** Admins only: sets one tracking tag on every affiliate link of the selected products. */
+export async function replaceAffiliateTagAction(input: { ids: string[]; tag: string }): Promise<ActionResult> {
+  const admin = await requireAdmin(STAFF_ROLES);
+  const parsedIds = ids.safeParse(input.ids);
+  if (!parsedIds.success) return { ok: false, error: "Select at least one product." };
+  const tag = normalizeTag(input.tag ?? "");
+  if (!tag) return { ok: false, error: "Enter a valid tracking ID, for example yourname-21." };
+  const res = await replaceProductTags(parsedIds.data, tag);
+  await audit({ adminId: admin.id, action: "product.replaceTag", entityType: "Product", details: { tag, products: parsedIds.data.length, previous: res.previous } });
+  revalidatePath("/admin/products");
+  return { ok: true, message: `Tracking ID ${tag} set on ${res.links} link(s) of ${parsedIds.data.length} product(s).` };
+}
+
 export async function saveProductAction(productId: string, raw: unknown): Promise<ActionResult<{ slug: string }>> {
   const admin = await requireAdmin();
   const parsed = productInput.safeParse(raw);
@@ -91,7 +105,8 @@ export async function saveProductAction(productId: string, raw: unknown): Promis
     return { ok: false, error: `${first.path.join(".") || "Form"}: ${first.message}` };
   }
   try {
-    const res = await saveProduct(productId, parsed.data, admin.id);
+    // Product editors cannot see or change affiliate links; existing links are kept as they are.
+    const res = await saveProduct(productId, parsed.data, admin.id, { keepLinks: admin.role === "EDITOR" });
     const after = await db.product.findUnique({ where: { id: productId }, select: { status: true, missingFields: true } });
     await audit({ adminId: admin.id, action: "product.update", entityType: "Product", entityId: productId });
     revalidatePath(`/admin/products/${productId}`);
