@@ -352,6 +352,12 @@
       "namedRegex": "^/api/admin/subscribers/export(?:/)?$"
     },
     {
+      "page": "/api/health",
+      "regex": "^/api/health(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/health(?:/)?$"
+    },
+    {
       "page": "/api/search/suggest",
       "regex": "^/api/search/suggest(?:/)?$",
       "routeKeys": {},

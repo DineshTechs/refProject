@@ -44,6 +44,8 @@ Some shared hosts limit threads, and `next build` crashes there. The production 
 
 The site URL is read from the server's `.env` at run time, so the same build works for any domain. Never run `npm run build` on the server; it would overwrite the committed build.
 
+On cPanel "Setup Node.js App" (LiteSpeed or Passenger), set the **Application startup file** to `server.js`, the mode to Production, and restart the app from that screen. The host passes its own port in `PORT`; running `npm start` by hand in a terminal is not reachable through the host's proxy and ends in a "Request Timeout" page. In MongoDB Atlas, Network Access must allow the server's outgoing IP. Open `/api/health` to check: it reports whether the app runs and whether the database answers.
+
 ## 4. Background worker
 
 The worker processes the import queue, refreshes Amazon data before it expires (offers hourly, item data within 24 hours), checks affiliate links hourly and deletes old click data according to the retention setting.
