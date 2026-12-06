@@ -102,6 +102,32 @@ We are a participant in the Amazon Associates Programme. As an Amazon Associate 
 Questions or corrections? Write to us via the [contact page](/contact).`,
   },
   {
+    slug: "how-we-research",
+    title: "How We Research Products",
+    type: "STANDARD",
+    content: `This page explains where the information on {{siteName}} comes from and how we keep it honest.
+
+## Where product facts come from
+
+- Titles, specifications, images, prices and availability come from Amazon's official product data (the Amazon Creators API), or are entered by our editors from the manufacturer's published information.
+- A product page is only marked complete when its core facts come from these sources. Pages with missing facts stay as drafts.
+- Prices and availability are shown with the date and time they were retrieved, because they change often. Where we cannot show them reliably, we leave them out.
+
+## How we write
+
+- Buying guides, comparisons and gift ideas are written with the help of AI tools and reviewed by our editors before they are published.
+- We keep verified facts separate from our own commentary, and we explain specifications in plain language.
+- We do not invent ratings, reviews, test results or personal experiences. Unless a page says otherwise, we have not physically tested the product.
+
+## Independence
+
+We earn a commission from qualifying purchases through our Amazon links (see our [affiliate disclosure](/affiliate-disclosure)). Commissions do not decide which products we include or how we describe them, and we never show fake discounts or countdowns.
+
+## Corrections
+
+If you spot a mistake, please tell us through the [contact page](/contact) and we will check and fix it.`,
+  },
+  {
     slug: "affiliate-disclosure",
     title: "Affiliate Disclosure",
     type: "LEGAL",

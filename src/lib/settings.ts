@@ -22,6 +22,7 @@ export const siteSettingsSchema = z.object({
   defaultLanguage: z.enum(["en", "hi"]).default("en"),
   gaMeasurementId: z.union([z.literal(""), z.string().regex(/^G-[A-Z0-9]+$/)]).default(""),
   gscVerification: z.string().max(200).default(""),
+  bingVerification: z.string().max(200).default(""),
   social: z
     .object({
       twitter: optionalUrl,

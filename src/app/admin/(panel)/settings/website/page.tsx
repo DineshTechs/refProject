@@ -140,6 +140,7 @@ export default async function WebsiteSettingsPage() {
             fields={[
               { type: "text", name: "gaMeasurementId", label: "GA4 Measurement ID", placeholder: "G-XXXXXXXXXX" },
               { type: "text", name: "gscVerification", label: "Search Console HTML-tag verification code", hint: "The content value of the google-site-verification meta tag." },
+              { type: "text", name: "bingVerification", label: "Bing Webmaster Tools verification code", hint: "The content value of the msvalidate.01 meta tag (Bing also powers Yahoo and DuckDuckGo results)." },
             ]}
           />
           <SettingsForm

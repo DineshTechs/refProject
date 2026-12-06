@@ -13,9 +13,12 @@ import type { HomepageSection } from "@prisma/client";
 export async function generateMetadata() {
   const { site } = await getSiteConfig();
   const meta = await buildMetadata({ title: `${site.name} – ${site.tagline}`, absoluteTitle: true, path: "/" });
-  // Google Search Console HTML-tag verification (value saved in Website Settings).
-  const token = site.gscVerification.match(/content="([^"]+)"/)?.[1] ?? site.gscVerification.trim();
-  return token ? { ...meta, verification: { google: token } } : meta;
+  // Search engine HTML-tag verification (values saved in Website Settings). A pasted full meta tag also works.
+  const tokenOf = (v: string) => v.match(/content="([^"]+)"/)?.[1] ?? v.trim();
+  const google = tokenOf(site.gscVerification);
+  const bing = tokenOf(site.bingVerification);
+  if (!google && !bing) return meta;
+  return { ...meta, verification: { ...(google ? { google } : {}), ...(bing ? { other: { "msvalidate.01": bing } } : {}) } };
 }
 
 function SectionShell({ s, href, children }: { s: HomepageSection; href?: string; children: React.ReactNode }) {

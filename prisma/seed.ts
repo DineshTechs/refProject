@@ -74,6 +74,12 @@ async function main() {
     }
   }
 
+  // Footer link to the editorial policy page (added after the first release)
+  if (!(await db.menuItem.findFirst({ where: { href: "/how-we-research" } }))) {
+    const last = await db.menuItem.findFirst({ where: { location: "FOOTER" }, orderBy: { position: "desc" }, select: { position: true } });
+    await db.menuItem.create({ data: { location: "FOOTER", label: "How We Research", href: "/how-we-research", position: (last?.position ?? -1) + 1 } });
+  }
+
   // Guides created before gift pages existed have no "kind": mark them as buying guides.
   await db.$runCommandRaw({
     update: "BuyingGuide",

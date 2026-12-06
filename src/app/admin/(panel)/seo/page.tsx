@@ -276,14 +276,54 @@ async function Searches() {
 }
 
 async function Google() {
-  const [site, google, lastProduct] = await Promise.all([
+  const [site, google, seo, lastProduct, publishedProducts, legalPages] = await Promise.all([
     getSettings("site"),
     getSettings("google"),
+    getSettings("seo"),
     db.product.findFirst({ where: { status: "PUBLISHED" }, orderBy: { updatedAt: "desc" }, select: { updatedAt: true } }),
+    db.product.count({ where: { status: "PUBLISHED" } }),
+    db.page.count({ where: { status: "PUBLISHED", slug: { in: ["about", "affiliate-disclosure", "privacy-policy", "terms"] } } }),
   ]);
   const base = (site.url || siteUrl()).replace(/\/$/, "");
+  // Each line is checked against the saved settings and database, not assumed.
+  const checks: { label: string; ok: boolean; fix: string }[] = [
+    { label: "Website URL uses https", ok: site.url.startsWith("https://"), fix: "Website Settings → General → Website URL" },
+    { label: "Default meta description", ok: !!seo.defaultMetaDescription, fix: "Website Settings → SEO defaults" },
+    { label: "Search engines allowed", ok: !seo.noindexSite, fix: "Turn off “Hide entire site” in Website Settings → SEO defaults" },
+    { label: "Google verification tag", ok: !!site.gscVerification, fix: "Website Settings → Google Analytics & Search Console" },
+    { label: "Bing verification tag (optional)", ok: !!site.bingVerification, fix: "Website Settings → Google Analytics & Search Console" },
+    { label: "Contact email", ok: !!site.contactEmail, fix: "Website Settings → General" },
+    { label: "About, disclosure, privacy and terms pages published", ok: legalPages === 4, fix: "Pages" },
+    { label: "At least one published product", ok: publishedProducts > 0, fix: "All Products" },
+  ];
   return (
     <div className="grid gap-4 md:grid-cols-2">
+      <Card className="md:col-span-2">
+        <CardHeader>
+          <CardTitle className="text-base">SEO setup checklist</CardTitle>
+          <CardDescription>
+            Sitemap: <span className="font-mono">{base}/sitemap.xml</span> · Robots: <span className="font-mono">{base}/robots.txt</span> · Share image:{" "}
+            <a className="text-primary underline" href={seo.defaultOgImage || `${base}/og-image.png`} target="_blank" rel="noreferrer">
+              {seo.defaultOgImage ? "custom" : "generated"}
+            </a>
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ul className="grid gap-1.5 text-sm md:grid-cols-2">
+            {checks.map((c) => (
+              <li key={c.label} className="flex items-start gap-2">
+                <span className={c.ok ? "text-emerald-700" : "text-amber-700"} aria-hidden>
+                  {c.ok ? "✓" : "○"}
+                </span>
+                <span>
+                  {c.label}
+                  {c.ok ? null : <span className="block text-xs text-muted-foreground">{c.fix}</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Google Search Console</CardTitle>

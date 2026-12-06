@@ -24,7 +24,8 @@ export async function buildMetadata(opts: {
   const fullTitle = opts.absoluteTitle ? opts.title : seo.titleTemplate.replace("%s", opts.title).replace("{site}", site.name);
   const description = opts.description || seo.defaultMetaDescription || site.tagline || undefined;
   const canonical = opts.canonical || `${baseUrl}${opts.path}`;
-  const image = opts.image || seo.defaultOgImage || undefined;
+  // Falls back to the generated share image, so every page has a large preview.
+  const image = opts.image || seo.defaultOgImage || `${baseUrl}/og-image.png`;
   const noindex = opts.noindex || seo.noindexSite;
   return {
     title: { absolute: fullTitle },

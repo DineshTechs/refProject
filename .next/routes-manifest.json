@@ -418,6 +418,18 @@
       "namedRegex": "^/guides(?:/)?$"
     },
     {
+      "page": "/manifest.webmanifest",
+      "regex": "^/manifest\\.webmanifest(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/manifest\\.webmanifest(?:/)?$"
+    },
+    {
+      "page": "/og-image.png",
+      "regex": "^/og\\-image\\.png(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/og\\-image\\.png(?:/)?$"
+    },
+    {
       "page": "/robots.txt",
       "regex": "^/robots\\.txt(?:/)?$",
       "routeKeys": {},
