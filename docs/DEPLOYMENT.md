@@ -46,6 +46,8 @@ The site URL is read from the server's `.env` at run time, so the same build wor
 
 On cPanel "Setup Node.js App" (LiteSpeed or Passenger), set the **Application startup file** to `server.js`, the mode to Production, and restart the app from that screen. The host passes its own port in `PORT`; running `npm start` by hand in a terminal is not reachable through the host's proxy and ends in a "Request Timeout" page. In MongoDB Atlas, Network Access must allow the server's outgoing IP. Open `/api/health` to check: it reports whether the app runs and whether the database answers.
 
+**"Running Processes" limit (CloudLinux).** Every thread counts toward this limit. `server.js` caps the app's own thread pools (libuv, Prisma engine) so it stays at a few dozen threads instead of one per CPU core. In Setup Node.js App also add the environment variable `NODE_OPTIONS` = `--v8-pool-size=1`, which can only be set before Node starts. Start and stop the app only from that screen (never with `npm start` in the terminal, which leaves a second copy running), and stop the app before `npm ci` or other heavy terminal commands.
+
 ## 4. Background worker
 
 The worker processes the import queue, refreshes Amazon data before it expires (offers hourly, item data within 24 hours), checks affiliate links hourly and deletes old click data according to the retention setting.

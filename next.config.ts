@@ -33,6 +33,8 @@ const nextConfig: NextConfig = {
   // so the previous rendering model is used instead of Cache Components.
   cacheComponents: false,
   poweredByHeader: false,
+  // Images are hotlinked from Amazon as they are; no on-server resizing (avoids sharp's worker threads).
+  images: { unoptimized: true },
   serverExternalPackages: ["@node-rs/argon2"],
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
