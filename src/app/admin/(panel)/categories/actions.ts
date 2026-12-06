@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth/session";
+import { requireAdmin, STAFF_ROLES } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
 import { slugify } from "@/lib/slug";
 
@@ -63,7 +63,7 @@ async function wouldCreateCycle(id: string, parentId: string): Promise<boolean> 
 }
 
 export async function saveCategory(_prev: CategoryFormState, fd: FormData): Promise<CategoryFormState> {
-  const admin = await requireAdmin();
+  const admin = await requireAdmin(STAFF_ROLES);
   const parsed = categorySchema.safeParse(readForm(fd));
   if (!parsed.success) {
     const i = parsed.error.issues[0];
@@ -138,7 +138,7 @@ export async function saveCategory(_prev: CategoryFormState, fd: FormData): Prom
 }
 
 export async function deleteCategory(id: string) {
-  const admin = await requireAdmin(["OWNER", "ADMIN"]);
+  const admin = await requireAdmin(STAFF_ROLES);
   const cat = await db.category.findUnique({ where: { id }, include: { _count: { select: { children: true } } } });
   if (!cat) return;
   // Children move up to the deleted category's parent.

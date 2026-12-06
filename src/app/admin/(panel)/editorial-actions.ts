@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { ZodError } from "zod";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth/session";
+import { requireAdmin, STAFF_ROLES } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
 import { rateLimit } from "@/lib/rate-limit";
 import { getSettings } from "@/lib/settings";
@@ -49,7 +49,7 @@ export async function searchProductsForPicker(q: string): Promise<PickerProduct[
 // ---------------------------------------------------------------- guides
 
 export async function saveGuideAction(id: string | null, input: unknown, publish?: "PUBLISHED" | "DRAFT"): Promise<Result<{ id: string }>> {
-  const admin = await requireAdmin();
+  const admin = await requireAdmin(STAFF_ROLES);
   let guideId: string;
   try {
     const g = await saveGuide(id, input);
@@ -64,7 +64,7 @@ export async function saveGuideAction(id: string | null, input: unknown, publish
 }
 
 export async function setGuideStatusAction(id: string, status: "DRAFT" | "PUBLISHED" | "ARCHIVED"): Promise<Result> {
-  const admin = await requireAdmin();
+  const admin = await requireAdmin(STAFF_ROLES);
   try {
     await setGuideStatus(id, status);
     await audit({ adminId: admin.id, action: "guide.status", entityType: "BuyingGuide", entityId: id, details: { status } });
@@ -75,7 +75,7 @@ export async function setGuideStatusAction(id: string, status: "DRAFT" | "PUBLIS
 }
 
 export async function deleteGuideAction(id: string) {
-  const admin = await requireAdmin(["OWNER", "ADMIN"]);
+  const admin = await requireAdmin(STAFF_ROLES);
   const g = await db.buyingGuide.delete({ where: { id } });
   await audit({ adminId: admin.id, action: "guide.delete", entityType: "BuyingGuide", entityId: id, details: { title: g.title } });
   redirect("/admin/guides");
@@ -91,7 +91,7 @@ export async function generateGuideAction(input: {
   kind?: "BUYING" | "GIFT";
   giftType?: "RECIPIENT" | "OCCASION" | "INTEREST" | null;
 }): Promise<Result<Awaited<ReturnType<typeof generateGuideContent>>["values"] & { warnings: string[] }>> {
-  const admin = await requireAdmin();
+  const admin = await requireAdmin(STAFF_ROLES);
   const limit = await rateLimit(`ai:${admin.id}`, 30, 300);
   if (!limit.ok) return { ok: false, error: "AI generation limit reached. Try again in a few minutes." };
   if (input.title.trim().length < 5) return { ok: false, error: "Enter a title first." };
@@ -123,7 +123,7 @@ export async function generateGuideAction(input: {
 // ---------------------------------------------------------------- comparisons
 
 export async function saveComparisonAction(id: string | null, input: unknown, publish?: "PUBLISHED" | "DRAFT"): Promise<Result<{ id: string }>> {
-  const admin = await requireAdmin();
+  const admin = await requireAdmin(STAFF_ROLES);
   let cid: string;
   try {
     const c = await saveComparison(id, input, { isAuto: false });
@@ -138,7 +138,7 @@ export async function saveComparisonAction(id: string | null, input: unknown, pu
 }
 
 export async function setComparisonStatusAction(id: string, status: "DRAFT" | "PUBLISHED" | "ARCHIVED"): Promise<Result> {
-  const admin = await requireAdmin();
+  const admin = await requireAdmin(STAFF_ROLES);
   try {
     await setComparisonStatus(id, status);
     await audit({ adminId: admin.id, action: "comparison.status", entityType: "Comparison", entityId: id, details: { status } });
@@ -149,14 +149,14 @@ export async function setComparisonStatusAction(id: string, status: "DRAFT" | "P
 }
 
 export async function deleteComparisonAction(id: string) {
-  const admin = await requireAdmin(["OWNER", "ADMIN"]);
+  const admin = await requireAdmin(STAFF_ROLES);
   const c = await db.comparison.delete({ where: { id } });
   await audit({ adminId: admin.id, action: "comparison.delete", entityType: "Comparison", entityId: id, details: { title: c.title } });
   redirect("/admin/comparisons");
 }
 
 export async function generateComparisonAction(productIds: string[]): Promise<Result<Awaited<ReturnType<typeof generateComparisonContent>>["values"] & { warnings: string[] }>> {
-  const admin = await requireAdmin();
+  const admin = await requireAdmin(STAFF_ROLES);
   const limit = await rateLimit(`ai:${admin.id}`, 30, 300);
   if (!limit.ok) return { ok: false, error: "AI generation limit reached. Try again in a few minutes." };
   const ai = await getSettings("ai");

@@ -3,7 +3,7 @@ import { Download } from "lucide-react";
 import { db } from "@/lib/db";
 import { breakdowns, clickSeries, parseRange, topProducts, totals, type Granularity } from "@/lib/analytics/report";
 import { checkAffiliateLinks } from "@/lib/amazon/link-check";
-import { requireAdmin } from "@/lib/auth/session";
+import { requireAdmin, requireStaffPage } from "@/lib/auth/session";
 import { PageHeader } from "@/components/admin/page-header";
 import { BarChart } from "@/components/admin/bar-chart";
 import { TestButton } from "@/components/admin/test-button";
@@ -53,6 +53,7 @@ function Breakdown({ title, rows, total, note }: { title: string; rows: { key: s
 }
 
 export default async function AnalyticsPage({ searchParams }: PageProps<"/admin/analytics">) {
+  await requireStaffPage();
   const sp = await searchParams;
   const range = parseRange(sp as Record<string, string>);
   const g = (["day", "week", "month"].includes(sp.g as string) ? sp.g : "day") as Granularity;

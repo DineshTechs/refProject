@@ -6,10 +6,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TestButton } from "@/components/admin/test-button";
 import { HomepageSectionsEditor, MenuEditor } from "./layout-editors";
 import { testEmail } from "../test-actions";
+import { requireStaffPage } from "@/lib/auth/session";
 
 export const metadata = { title: "Website Settings" };
 
 export default async function WebsiteSettingsPage() {
+  await requireStaffPage();
   const [site, seo, publishing, compliance, smtp, google, smtpPw, gsa, sections, menu] = await Promise.all([
     getSettings("site"),
     getSettings("seo"),

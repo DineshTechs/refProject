@@ -8,10 +8,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDateTime } from "@/lib/format";
 import { runAmazonRefreshNow, testAmazonConnection } from "../test-actions";
+import { requireStaffPage } from "@/lib/auth/session";
 
 export const metadata = { title: "Amazon API Settings" };
 
 export default async function AmazonSettingsPage() {
+  await requireStaffPage();
   const [amazon, secret, usage, logs, stale] = await Promise.all([
     getSettings("amazon"),
     secretStatus("amazon", "credentialSecret"),

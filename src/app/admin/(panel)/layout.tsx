@@ -18,17 +18,20 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   return (
     <CsrfProvider token={admin.csrfToken}>
       <div className="flex min-h-screen bg-muted/30">
-        <AdminSidebar />
+        <AdminSidebar role={admin.role} />
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background/95 px-4 backdrop-blur">
-            <AdminMobileNav />
+            <AdminMobileNav role={admin.role} />
             <div className="flex-1" />
             <Button variant="ghost" size="sm" asChild>
               <Link href="/" target="_blank" rel="noopener">
                 <ExternalLink /> View site
               </Link>
             </Button>
-            <span className="hidden text-sm text-muted-foreground sm:inline">{admin.name}</span>
+            <span className="hidden text-sm text-muted-foreground sm:inline">
+              {admin.name}
+              {admin.role === "EDITOR" ? " · Product editor" : null}
+            </span>
             <form action={logout}>
               <Button variant="outline" size="sm" type="submit">
                 <LogOut /> Sign out

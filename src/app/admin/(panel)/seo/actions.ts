@@ -3,13 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth/session";
+import { requireAdmin, STAFF_ROLES } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
 import { runProductSeo } from "@/lib/products/service";
 import { scoreGuide } from "@/lib/content/editorial";
 
 export async function recalculateSeoScores(): Promise<{ ok: boolean; message: string }> {
-  const admin = await requireAdmin(["OWNER", "ADMIN"]);
+  const admin = await requireAdmin(STAFF_ROLES);
   const [products, guides] = await Promise.all([
     db.product.findMany({ where: { status: { not: "ARCHIVED" } }, select: { id: true } }),
     db.buyingGuide.findMany({ select: { id: true } }),
@@ -37,7 +37,7 @@ const redirectSchema = z.object({
 export type RedirectState = { ok?: boolean; error?: string };
 
 export async function saveRedirect(_prev: RedirectState, fd: FormData): Promise<RedirectState> {
-  const admin = await requireAdmin();
+  const admin = await requireAdmin(STAFF_ROLES);
   const parsed = redirectSchema.safeParse({
     fromPath: fd.get("fromPath"),
     toPath: fd.get("toPath"),
@@ -62,14 +62,14 @@ export async function saveRedirect(_prev: RedirectState, fd: FormData): Promise<
 }
 
 export async function toggleRedirect(id: string, isActive: boolean) {
-  const admin = await requireAdmin();
+  const admin = await requireAdmin(STAFF_ROLES);
   await db.redirect.update({ where: { id }, data: { isActive } });
   await audit({ adminId: admin.id, action: "redirect.toggle", entityType: "Redirect", entityId: id, details: { isActive } });
   revalidatePath("/admin/seo");
 }
 
 export async function deleteRedirect(id: string) {
-  const admin = await requireAdmin();
+  const admin = await requireAdmin(STAFF_ROLES);
   await db.redirect.delete({ where: { id } });
   await audit({ adminId: admin.id, action: "redirect.delete", entityType: "Redirect", entityId: id });
   revalidatePath("/admin/seo");

@@ -5,10 +5,12 @@ import { getSettings } from "@/lib/settings";
 import { guideBlockers } from "@/lib/content/editorial";
 import type { Faq } from "@/lib/products/schema";
 import { GuideEditor, type GuideEditorValue } from "./guide-editor";
+import { requireStaffPage } from "@/lib/auth/session";
 
 export const metadata = { title: "Edit guide" };
 
 export default async function GuideEditPage({ params, searchParams }: PageProps<"/admin/guides/[id]">) {
+  await requireStaffPage();
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const newKind = sp.kind === "gift" ? "GIFT" : "BUYING";
   const isNew = id === "new";

@@ -41,4 +41,4 @@ export const GET = adminRoute(async (req, _ctx, admin) => {
   return new Response("﻿" + csv, {
     headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${name}"`, "cache-control": "no-store" },
   });
-});
+}, ["OWNER", "ADMIN"]);

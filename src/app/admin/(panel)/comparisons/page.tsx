@@ -6,10 +6,12 @@ import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate, formatNumber } from "@/lib/format";
+import { requireStaffPage } from "@/lib/auth/session";
 
 export const metadata = { title: "Comparisons" };
 
 export default async function ComparisonsPage() {
+  await requireStaffPage();
   const rows = await db.comparison.findMany({
     orderBy: { updatedAt: "desc" },
     include: { items: { orderBy: { position: "asc" }, include: { product: { select: { title: true } } } } },

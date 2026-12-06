@@ -7,10 +7,12 @@ import { TestButton } from "@/components/admin/test-button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { daysAgo, formatNumber } from "@/lib/format";
 import { testAI } from "../test-actions";
+import { requireStaffPage } from "@/lib/auth/session";
 
 export const metadata = { title: "AI Settings" };
 
 export default async function AISettingsPage() {
+  await requireStaffPage();
   const since = daysAgo(30);
   const [ai, jobs, tokens] = await Promise.all([
     getSettings("ai"),

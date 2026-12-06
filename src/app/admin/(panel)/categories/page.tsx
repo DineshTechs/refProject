@@ -5,10 +5,12 @@ import { PageHeader } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { requireStaffPage } from "@/lib/auth/session";
 
 export const metadata = { title: "Categories" };
 
 export default async function CategoriesPage() {
+  await requireStaffPage();
   const cats = await db.category.findMany({
     orderBy: [{ position: "asc" }, { name: "asc" }],
     include: { _count: { select: { products: true, primaryProducts: true, children: true } } },

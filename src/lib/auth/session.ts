@@ -106,3 +106,16 @@ export async function destroySession() {
 export async function purgeExpiredSessions() {
   await db.session.deleteMany({ where: { expiresAt: { lt: new Date() } } });
 }
+
+/** Roles with full access to the admin. Editors can only import and edit products. */
+export const STAFF_ROLES: AdminRole[] = ["OWNER", "ADMIN"];
+
+/**
+ * For admin pages editors may not open: sends them to the products list.
+ * Server actions use requireAdmin(STAFF_ROLES), which refuses instead.
+ */
+export async function requireStaffPage(): Promise<CurrentAdmin> {
+  const admin = await requireAdmin();
+  if (!STAFF_ROLES.includes(admin.role)) redirect("/admin/products");
+  return admin;
+}

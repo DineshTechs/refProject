@@ -7,12 +7,14 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate } from "@/lib/format";
 import { guidePath } from "@/lib/content/guide-path";
+import { requireStaffPage } from "@/lib/auth/session";
 
 export const metadata = { title: "Guides & Gift Ideas" };
 
 const GIFT_GROUP = { RECIPIENT: "Recipient", OCCASION: "Occasion", INTEREST: "Interest" } as const;
 
 export default async function GuidesPage({ searchParams }: PageProps<"/admin/guides">) {
+  await requireStaffPage();
   const sp = await searchParams;
   const gift = sp.kind === "gift";
   const guides = await db.buyingGuide.findMany({

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth/session";
+import { requireAdmin, STAFF_ROLES } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
 import { slugify } from "@/lib/slug";
 
@@ -29,7 +29,7 @@ export type PageFormState = { error?: string; ok?: boolean };
 const pathFor = (type: string, slug: string) => (type === "BLOG" ? `/blog/${slug}` : `/${slug}`);
 
 export async function savePage(_prev: PageFormState, fd: FormData): Promise<PageFormState> {
-  const admin = await requireAdmin();
+  const admin = await requireAdmin(STAFF_ROLES);
   const parsed = schema.safeParse({
     id: (fd.get("id") as string) || undefined,
     title: fd.get("title"),
@@ -85,7 +85,7 @@ export async function savePage(_prev: PageFormState, fd: FormData): Promise<Page
 }
 
 export async function deletePage(id: string) {
-  const admin = await requireAdmin(["OWNER", "ADMIN"]);
+  const admin = await requireAdmin(STAFF_ROLES);
   const p = await db.page.delete({ where: { id } });
   await audit({ adminId: admin.id, action: "page.delete", entityType: "Page", entityId: id, details: { title: p.title } });
   redirect("/admin/pages");

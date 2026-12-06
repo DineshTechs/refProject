@@ -6,10 +6,12 @@ import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate } from "@/lib/format";
+import { requireStaffPage } from "@/lib/auth/session";
 
 export const metadata = { title: "Pages" };
 
 export default async function PagesList() {
+  await requireStaffPage();
   const [pages, unread] = await Promise.all([
     db.page.findMany({ orderBy: [{ type: "asc" }, { updatedAt: "desc" }] }),
     db.contactMessage.count({ where: { isRead: false } }),

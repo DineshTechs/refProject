@@ -18,10 +18,16 @@ import {
   Search,
   Settings,
   ShoppingCart,
+  Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
+
+export type NavRole = "OWNER" | "ADMIN" | "EDITOR";
+
+// Pages a product editor may open; every other item needs an owner or admin.
+const EDITOR_PAGES = new Set(["/admin", "/admin/import", "/admin/products", "/admin/import-history"]);
 
 export const ADMIN_NAV = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
@@ -38,15 +44,23 @@ export const ADMIN_NAV = [
   { href: "/admin/settings/ai", label: "AI Settings", icon: Bot },
   { href: "/admin/settings/amazon", label: "Amazon API Settings", icon: ShoppingCart },
   { href: "/admin/settings/website", label: "Website Settings", icon: Settings },
+  { href: "/admin/team", label: "Team", icon: Users },
 ] as const;
 
-function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
+function visibleFor(role: NavRole) {
+  return ADMIN_NAV.filter((item) => {
+    if (item.href === "/admin/team") return role === "OWNER";
+    return role !== "EDITOR" || EDITOR_PAGES.has(item.href);
+  });
+}
+
+function NavLinks({ role, onNavigate }: { role: NavRole; onNavigate?: () => void }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const giftTab = pathname.startsWith("/admin/guides") && searchParams.get("kind") === "gift";
   return (
     <nav className="flex flex-col gap-0.5 p-2">
-      {ADMIN_NAV.map((item) => {
+      {visibleFor(role).map((item) => {
         const active =
           item.href === "/admin/guides?kind=gift"
             ? giftTab
@@ -75,18 +89,18 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-export function AdminSidebar() {
+export function AdminSidebar({ role }: { role: NavRole }) {
   return (
     <aside className="hidden w-60 shrink-0 border-r bg-background lg:block">
       <div className="sticky top-0 max-h-screen overflow-y-auto">
         <div className="flex h-14 items-center border-b px-5 font-semibold">Affiliate Admin</div>
-        <NavLinks />
+        <NavLinks role={role} />
       </div>
     </aside>
   );
 }
 
-export function AdminMobileNav() {
+export function AdminMobileNav({ role }: { role: NavRole }) {
   return (
     <Sheet>
       <SheetTrigger asChild>
@@ -96,7 +110,7 @@ export function AdminMobileNav() {
       </SheetTrigger>
       <SheetContent side="left" className="w-64 p-0">
         <SheetTitle className="flex h-14 items-center border-b px-5">Affiliate Admin</SheetTitle>
-        <NavLinks />
+        <NavLinks role={role} />
       </SheetContent>
     </Sheet>
   );

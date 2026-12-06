@@ -334,6 +334,12 @@
       "namedRegex": "^/admin/settings/website(?:/)?$"
     },
     {
+      "page": "/admin/team",
+      "regex": "^/admin/team(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/admin/team(?:/)?$"
+    },
+    {
       "page": "/api/admin/analytics/export",
       "regex": "^/api/admin/analytics/export(?:/)?$",
       "routeKeys": {},
