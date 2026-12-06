@@ -6,6 +6,7 @@ import { guidePath } from "@/lib/content/guide-path";
 import { buildMetadata } from "@/lib/seo/metadata";
 import { Breadcrumbs } from "@/components/site/breadcrumbs";
 import { Markdown } from "@/components/site/markdown";
+import { publisherRef } from "@/lib/seo/entities";
 import { JsonLd } from "@/components/site/json-ld";
 import { BuyButton, InlineDisclosure } from "@/components/site/affiliate";
 import { formatDate } from "@/lib/format";
@@ -49,7 +50,8 @@ export async function guideMetadata(g: NonNullable<Awaited<ReturnType<typeof loa
 
 export async function GuideArticle({ g }: { g: NonNullable<Awaited<ReturnType<typeof loadGuide>>> }) {
   const gift = g.kind === "GIFT";
-  const [{ baseUrl, site, compliance }, trail] = await Promise.all([getSiteConfig(), categoryTrail(g.categoryId)]);
+  const [{ baseUrl, site, compliance }, trail, publisher] = await Promise.all([getSiteConfig(), categoryTrail(g.categoryId), publisherRef()]);
+  const intro = g.seo?.metaDescription || g.intro?.replace(/[#*_>`[\]]/g, "").replace(/\s+/g, " ").trim().slice(0, 200);
   const items = await Promise.all(g.items.map(async (it) => ({ ...it, card: await toCard(it.product), linkId: it.product.affiliateLinks[0]?.id ?? null })));
   const faqs = ((g.faqs as Faq[] | null) ?? []).filter((f) => f.question && f.answer);
   const url = `${baseUrl}${guidePath(g)}`;
@@ -66,8 +68,10 @@ export async function GuideArticle({ g }: { g: NonNullable<Awaited<ReturnType<ty
             datePublished: g.publishedAt?.toISOString(),
             dateModified: g.updatedAt.toISOString(),
             ...(g.heroImage ? { image: [g.heroImage] } : {}),
-            author: { "@type": "Organization", name: site.organizationName || site.name, url: baseUrl },
-            publisher: { "@type": "Organization", name: site.organizationName || site.name, ...(site.logoUrl ? { logo: { "@type": "ImageObject", url: site.logoUrl } } : {}) },
+            author: publisher,
+            publisher,
+            ...(intro ? { description: intro } : {}),
+            inLanguage: g.language === "hi" ? "hi-IN" : "en-IN",
             mainEntityOfPage: url,
           },
           {

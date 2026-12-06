@@ -90,3 +90,28 @@ describe("import completeness", () => {
     expect(missing).toEqual(["amazonApiData"]);
   });
 });
+
+import { buildLlmsTxt, clip } from "@/lib/seo/llms";
+
+describe("llms.txt and clipping", () => {
+  it("clips on a word boundary and flattens markdown", () => {
+    expect(clip("**Boat** Airdopes 141 wireless earbuds with 42h playtime", 30, "")).toBe("Boat Airdopes 141 wireless");
+    expect(clip("Short", 30)).toBe("Short");
+    expect(clip("See [our guide](https://x.y) now", 100)).toBe("See our guide now");
+  });
+
+  it("builds an llms.txt with sections and skips empty ones", () => {
+    const txt = buildLlmsTxt({
+      siteName: "Wise Guide",
+      summary: "Buying guides for India",
+      facts: ["Prices in INR"],
+      sections: [
+        { title: "Buying guides", links: [{ title: "Best [earbuds]", url: "https://e.x/guides/earbuds", note: "Top picks" }] },
+        { title: "Empty", links: [] },
+      ],
+    });
+    expect(txt).toContain("# Wise Guide\n\n> Buying guides for India");
+    expect(txt).toContain("- [Best earbuds](https://e.x/guides/earbuds): Top picks");
+    expect(txt).not.toContain("## Empty");
+  });
+});

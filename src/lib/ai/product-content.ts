@@ -90,12 +90,12 @@ const LENGTH_WORDS = { short: "250-350", standard: "450-650", long: "800-1100" }
 
 const FIELD_GUIDE: Record<keyof GeneratedFull, string> = {
   title: "Clear product page H1 (max 90 chars): brand + model + key differentiator. Not a copy of Amazon's long title.",
-  seoTitle: "SEO title, 45-60 characters, includes the main search phrase.",
-  metaDescription: "Meta description, 130-155 characters, specific and useful, no hype.",
+  seoTitle: "SEO title, 45-60 characters: brand + model + product type, includes the main search phrase.",
+  metaDescription: "Meta description, 130-155 characters: who it suits plus one concrete verified spec. No hype, no prices.",
   ogTitle: "Social share title, max 70 characters.",
   ogDescription: "Social share description, max 180 characters.",
   focusKeyword: "The main search phrase people in India would use for this product (2-5 words).",
-  shortDescription: "2-3 sentence introduction (40-70 words) saying what it is and who it suits.",
+  shortDescription: "2-3 sentence introduction (40-70 words). The first sentence states what it is and who it suits, so it works as a stand-alone answer.",
   overview:
     "Detailed overview in Markdown with 3-5 '## ' subheadings (never '# '). Explain what the verified features mean in practice, who should consider it and what to check before buying.",
   highlights: "4-6 key highlights, each a short phrase grounded in a verified fact.",
@@ -103,7 +103,7 @@ const FIELD_GUIDE: Record<keyof GeneratedFull, string> = {
   useCases: "3-5 suitable use cases / buyer types.",
   pros: "2-5 pros strictly supported by the verified facts. Empty array if facts are insufficient.",
   cons: "1-4 cons or limitations that follow from the verified facts (e.g. a missing feature). Empty array if not supported. Never invent defects.",
-  faqs: "4-6 FAQs a shopper would ask. Answer only from verified facts; if the facts do not answer it, say the buyer should check the listing/manufacturer. 2-4 sentences each.",
+  faqs: "4-6 FAQs a shopper would ask. Answer only from verified facts; if the facts do not answer it, say the buyer should check the listing/manufacturer. Start with a direct one-sentence answer, then add detail; 2-4 sentences, under 80 words each.",
   relatedSearchTerms: "6-10 related search phrases (no brand stuffing).",
   imageAltTexts: "One concise descriptive alt text per image, in the same order as the images listed.",
   suggestedCategory: "Exactly one category name chosen from the provided category list.",

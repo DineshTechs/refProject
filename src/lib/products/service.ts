@@ -5,6 +5,7 @@ import { getSettings } from "@/lib/settings";
 import { slugify, uniqueSlug } from "@/lib/slug";
 import { inspectAffiliateUrl } from "@/lib/amazon/url";
 import { computeMissingFields, type Faq, type ProductInput } from "@/lib/products/schema";
+import { clip } from "@/lib/seo/llms";
 import { scoreProductSeo, type SeoReport } from "@/lib/seo/score";
 import { updateInternalLinks, recomputeRelated } from "@/lib/seo/related";
 import type { Prisma, PublishStatus } from "@prisma/client";
@@ -112,21 +113,22 @@ export async function runProductSeo(productId: string): Promise<SeoReport> {
 export async function onProductPublished(productId: string) {
   const p = await db.product.findUniqueOrThrow({ where: { id: productId }, include: { seo: true, images: true } });
   // Fill missing metadata from content (never overwrite admin-edited values).
-  const fallbackTitle = p.title.length > 60 ? p.title.slice(0, 57).replace(/\s+\S*$/, "") : p.title;
+  const fallbackTitle = clip(p.title, 60, "");
+  const fallbackDescription = p.shortDescription ? clip(p.shortDescription, 158) : null;
   await db.productSeo.upsert({
     where: { productId },
     create: {
       productId,
       metaTitle: fallbackTitle,
-      metaDescription: p.shortDescription?.slice(0, 158) ?? null,
+      metaDescription: fallbackDescription,
       ogTitle: fallbackTitle,
-      ogDescription: p.shortDescription?.slice(0, 200) ?? null,
+      ogDescription: p.shortDescription ? clip(p.shortDescription, 200) : null,
     },
     update: {
       metaTitle: p.seo?.metaTitle || fallbackTitle,
-      metaDescription: p.seo?.metaDescription || p.shortDescription?.slice(0, 158) || null,
+      metaDescription: p.seo?.metaDescription || fallbackDescription,
       ogTitle: p.seo?.ogTitle || p.seo?.metaTitle || fallbackTitle,
-      ogDescription: p.seo?.ogDescription || p.seo?.metaDescription || p.shortDescription?.slice(0, 200) || null,
+      ogDescription: p.seo?.ogDescription || p.seo?.metaDescription || (p.shortDescription ? clip(p.shortDescription, 200) : null),
     },
   });
   await updateInternalLinks(productId);

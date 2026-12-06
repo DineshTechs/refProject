@@ -6,6 +6,7 @@ import { Breadcrumbs } from "@/components/site/breadcrumbs";
 import { Markdown } from "@/components/site/markdown";
 import { ComparisonTable } from "@/components/site/comparison-table";
 import { InlineDisclosure } from "@/components/site/affiliate";
+import { publisherRef } from "@/lib/seo/entities";
 import { JsonLd } from "@/components/site/json-ld";
 import { formatDate } from "@/lib/format";
 
@@ -35,8 +36,9 @@ export default async function ComparisonPage({ params }: PageProps<"/compare/[sl
   const { slug } = await params;
   const c = await load(slug);
   if (!c) return redirectOrNotFound(`/compare/${slug}`);
-  const [{ baseUrl, compliance, site }, views] = await Promise.all([
+  const [{ baseUrl, compliance }, publisher, views] = await Promise.all([
     getSiteConfig(),
+    publisherRef(),
     Promise.all(c.items.map((i) => getProductView({ id: i.productId }))),
   ]);
   const visible = views.filter((v): v is NonNullable<typeof v> => !!v && v.product.status === "PUBLISHED");
@@ -52,8 +54,10 @@ export default async function ComparisonPage({ params }: PageProps<"/compare/[sl
           url: `${baseUrl}/compare/${c.slug}`,
           datePublished: c.publishedAt?.toISOString(),
           dateModified: c.updatedAt.toISOString(),
-          author: { "@type": "Organization", name: site.organizationName || site.name, url: baseUrl },
-          publisher: { "@type": "Organization", name: site.organizationName || site.name },
+          author: publisher,
+          publisher,
+          mainEntityOfPage: `${baseUrl}/compare/${c.slug}`,
+          about: visible.map((v) => ({ "@type": "Product", name: v.product.title, url: `${baseUrl}/product/${v.product.slug}` })),
         }}
       />
       <Breadcrumbs baseUrl={baseUrl} items={[{ name: "Compare", href: "/compare" }, { name: c.title }]} />

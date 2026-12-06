@@ -7,6 +7,7 @@ import { ProductGrid } from "@/components/site/product-card";
 import { Pagination } from "@/components/site/pagination";
 import { Markdown } from "@/components/site/markdown";
 import { CompareToggle } from "@/components/site/compare-tray";
+import { JsonLd } from "@/components/site/json-ld";
 import { guidePath } from "@/lib/content/guide-path";
 import type { Prisma } from "@prisma/client";
 
@@ -77,6 +78,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps<"
   const pageCount = Math.max(1, Math.ceil(total / PER_PAGE));
   if (page > pageCount && total > 0) return redirectOrNotFound(`/category/${slug}?page=${page}`);
   const children = all.filter((x) => x.parentId === c.id);
+  const pageUrl = `${baseUrl}/category/${c.slug}${page > 1 ? `?page=${page}` : ""}`;
 
   const qs = (extra: Record<string, string | undefined>) => {
     const q = new URLSearchParams();
@@ -88,6 +90,30 @@ export default async function CategoryPage({ params, searchParams }: PageProps<"
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6">
+      {!brand && sort === "newest" ? (
+        <JsonLd
+          data={{
+            "@context": "https://schema.org",
+            "@type": "CollectionPage",
+            "@id": `${pageUrl}#page`,
+            url: pageUrl,
+            name: c.seo?.metaTitle || c.name,
+            ...(c.seo?.metaDescription || c.description ? { description: (c.seo?.metaDescription || c.description || "").slice(0, 300) } : {}),
+            isPartOf: { "@id": `${baseUrl}/#website` },
+            inLanguage: "en-IN",
+            mainEntity: {
+              "@type": "ItemList",
+              numberOfItems: total,
+              itemListElement: products.map((p, i) => ({
+                "@type": "ListItem",
+                position: (page - 1) * PER_PAGE + i + 1,
+                url: `${baseUrl}/product/${p.slug}`,
+                name: p.title,
+              })),
+            },
+          }}
+        />
+      ) : null}
       <Breadcrumbs baseUrl={baseUrl} items={trail.map((t, i) => ({ name: t.name, href: i < trail.length - 1 ? `/category/${t.slug}` : undefined }))} />
       <header className="mb-6 space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{c.name}</h1>

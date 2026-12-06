@@ -7,6 +7,7 @@ import { ProductGrid } from "@/components/site/product-card";
 import { SearchBox } from "@/components/site/search-box";
 import { NewsletterForm } from "@/components/site/forms";
 import { JsonLd } from "@/components/site/json-ld";
+import { siteEntityGraph } from "@/lib/seo/entities";
 import { CompareToggle } from "@/components/site/compare-tray";
 import type { HomepageSection } from "@prisma/client";
 
@@ -170,32 +171,14 @@ async function renderSection(s: HomepageSection) {
 }
 
 export default async function HomePage() {
-  const [{ site, baseUrl }, sections] = await Promise.all([
-    getSiteConfig(),
+  const [graph, sections] = await Promise.all([
+    siteEntityGraph(),
     db.homepageSection.findMany({ where: { enabled: true }, orderBy: { position: "asc" } }),
   ]);
   const rendered = await Promise.all(sections.map(renderSection));
   return (
     <>
-      <JsonLd
-        data={[
-          {
-            "@context": "https://schema.org",
-            "@type": "WebSite",
-            name: site.name,
-            url: baseUrl,
-            potentialAction: { "@type": "SearchAction", target: `${baseUrl}/search?q={search_term_string}`, "query-input": "required name=search_term_string" },
-          },
-          {
-            "@context": "https://schema.org",
-            "@type": "Organization",
-            name: site.organizationName || site.name,
-            url: baseUrl,
-            ...(site.logoUrl ? { logo: site.logoUrl } : {}),
-            ...(Object.values(site.social).some(Boolean) ? { sameAs: Object.values(site.social).filter(Boolean) } : {}),
-          },
-        ]}
-      />
+      <JsonLd data={graph} />
       {rendered.map((node, i) => (
         <div key={sections[i].id}>{node}</div>
       ))}

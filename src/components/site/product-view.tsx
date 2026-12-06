@@ -22,7 +22,7 @@ function Section({ id, title, children }: { id: string; title: string; children:
   );
 }
 
-export function ProductView({ v, baseUrl, preview = false }: { v: View; baseUrl: string; preview?: boolean }) {
+export function ProductView({ v, baseUrl, siteName = "", preview = false }: { v: View; baseUrl: string; siteName?: string; preview?: boolean }) {
   const p = v.product;
   const url = `${baseUrl}/product/${p.slug}`;
   const groups = new Map<string, typeof v.specs>();
@@ -36,6 +36,7 @@ export function ProductView({ v, baseUrl, preview = false }: { v: View; baseUrl:
   const productLd = {
     "@context": "https://schema.org",
     "@type": "Product",
+    "@id": `${url}#product`,
     name: p.title,
     url,
     ...(v.images.length ? { image: v.images.slice(0, 5).map((i) => i.url) } : {}),
@@ -43,6 +44,28 @@ export function ProductView({ v, baseUrl, preview = false }: { v: View; baseUrl:
     ...(p.brand ? { brand: { "@type": "Brand", name: p.brand } } : {}),
     ...(p.model ? { model: p.model } : {}),
     sku: p.asin,
+    ...(v.trail.length ? { category: v.trail.map((c) => c.name).join(" > ") } : {}),
+    // Verified specifications as machine-readable properties (what answer engines quote).
+    ...(v.specs.length
+      ? { additionalProperty: v.specs.slice(0, 30).map((s) => ({ "@type": "PropertyValue", name: s.name, value: s.value })) }
+      : {}),
+    // Editorial pros and cons shown on the page; no rating is invented.
+    ...(p.pros.length || p.cons.length
+      ? {
+          review: {
+            "@type": "Review",
+            name: `${p.title}: pros and cons`,
+            author: { "@type": "Organization", "@id": `${baseUrl}/#organization`, name: siteName },
+            datePublished: (p.publishedAt ?? p.updatedAt).toISOString(),
+            ...(p.pros.length
+              ? { positiveNotes: { "@type": "ItemList", itemListElement: p.pros.map((x, i) => ({ "@type": "ListItem", position: i + 1, name: x })) } }
+              : {}),
+            ...(p.cons.length
+              ? { negativeNotes: { "@type": "ItemList", itemListElement: p.cons.map((x, i) => ({ "@type": "ListItem", position: i + 1, name: x })) } }
+              : {}),
+          },
+        }
+      : {}),
     ...(v.offer?.amount && v.offer.currency
       ? {
           offers: {
@@ -248,7 +271,11 @@ export function ProductView({ v, baseUrl, preview = false }: { v: View; baseUrl:
           ) : null}
 
           <p className="text-xs text-muted-foreground">
-            Last updated {formatDate(p.updatedAt)}. {v.compliance.independenceStatement}
+            Last updated {formatDate(p.updatedAt)}. {v.compliance.independenceStatement}{" "}
+            <Link href="/how-we-research" className="underline underline-offset-2 hover:text-foreground">
+              How we research products
+            </Link>
+            .
           </p>
         </div>
 

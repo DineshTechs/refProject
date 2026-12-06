@@ -206,6 +206,24 @@ export function scoreProductSeo(p: ProductSeoInput): SeoReport {
     add("structuredData", 5, s);
   }
 
+  // Answer and AI-search readiness (advice only; does not change the score).
+  {
+    const t = (p.metaTitle || p.title).toLowerCase();
+    if (p.brand && !t.includes(p.brand.toLowerCase())) {
+      issues.push({ severity: "info", code: "title_brand", message: "Brand is not in the SEO title; shoppers and answer engines search by brand + model." });
+    }
+    const longAnswers = p.faqs.filter((f) => wordCount(f.answer) > 80).length;
+    if (longAnswers) {
+      issues.push({ severity: "info", code: "faq_answer_long", message: `${longAnswers} FAQ answer(s) run over 80 words. Start each answer with a direct 1–2 sentence reply.` });
+    }
+    if (!p.pros.length || !p.cons.length) {
+      issues.push({ severity: "info", code: "pros_cons", message: "Add both pros and cons: they are shown on the page and added to the Product structured data as review notes." });
+    }
+    if (p.specsCount < 5) {
+      issues.push({ severity: "info", code: "specs_for_answers", message: "Five or more verified specifications make the page easier to quote for spec questions (size, battery, warranty)." });
+    }
+  }
+
   const score = Object.values(breakdown).reduce((a, b) => a + b.score, 0);
   return { score, issues, breakdown };
 }

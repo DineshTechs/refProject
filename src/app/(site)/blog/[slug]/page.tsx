@@ -3,6 +3,7 @@ import { getPublishedPage } from "@/lib/public/pages";
 import { buildMetadata } from "@/lib/seo/metadata";
 import { Breadcrumbs } from "@/components/site/breadcrumbs";
 import { Markdown } from "@/components/site/markdown";
+import { publisherRef } from "@/lib/seo/entities";
 import { JsonLd } from "@/components/site/json-ld";
 import { formatDate } from "@/lib/format";
 
@@ -26,7 +27,7 @@ export default async function BlogPost({ params }: PageProps<"/blog/[slug]">) {
   const { slug } = await params;
   const p = await getPublishedPage(slug, "BLOG");
   if (!p) return redirectOrNotFound(`/blog/${slug}`);
-  const { baseUrl, site } = await getSiteConfig();
+  const [{ baseUrl }, publisher] = await Promise.all([getSiteConfig(), publisherRef()]);
   return (
     <article className="mx-auto max-w-3xl px-4 py-6">
       <JsonLd
@@ -38,8 +39,10 @@ export default async function BlogPost({ params }: PageProps<"/blog/[slug]">) {
           datePublished: p.publishedAt?.toISOString(),
           dateModified: p.updatedAt.toISOString(),
           ...(p.coverImage ? { image: [p.coverImage] } : {}),
-          author: { "@type": "Organization", name: site.organizationName || site.name, url: baseUrl },
-          publisher: { "@type": "Organization", name: site.organizationName || site.name },
+          author: publisher,
+          publisher,
+          mainEntityOfPage: `${baseUrl}/blog/${p.slug}`,
+          ...(p.excerpt ? { description: p.excerpt } : {}),
         }}
       />
       <Breadcrumbs baseUrl={baseUrl} items={[{ name: "Blog", href: "/blog" }, { name: p.title }]} />
