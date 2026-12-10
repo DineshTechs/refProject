@@ -49,6 +49,8 @@ On cPanel "Setup Node.js App" (LiteSpeed or Passenger), set the **Application st
 
 **"Running Processes" limit (CloudLinux).** Every thread counts toward this limit. `server.js` caps the app's own thread pools (libuv, Prisma engine) so it stays at a few dozen threads instead of one per CPU core. In Setup Node.js App also add the environment variable `NODE_OPTIONS` = `--v8-pool-size=1`, which can only be set before Node starts. Start and stop the app only from that screen (never with `npm start` in the terminal, which leaves a second copy running), and stop the app before `npm ci` or other heavy terminal commands.
 
+`server.js` also keeps only one copy of the app alive. Each copy writes its process id to `tmp/server.pid` when it starts serving; an older copy that sees a newer id there finishes its open requests and exits within about a minute, and a copy whose parent (Passenger or LiteSpeed) has gone away exits too. So restarts, `git pull` deploys and host restarts no longer leave old copies running. Set `SINGLE_INSTANCE=false` to turn this off. Do not put `PassengerMaxPoolSize` or `PassengerMaxInstancesPerApp` in `.htaccess`: they are server-level settings and cause a 500 error there.
+
 ## 4. Background worker
 
 The worker processes the import queue, refreshes Amazon data before it expires (offers hourly, item data within 24 hours), checks affiliate links hourly and deletes old click data according to the retention setting.

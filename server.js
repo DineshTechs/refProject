@@ -21,6 +21,8 @@ for (const [key, value] of Object.entries(LOW_THREAD_DEFAULTS)) {
   if (!process.env[key]) process.env[key] = value;
 }
 
+const fs = require("node:fs");
+const path = require("node:path");
 const { createServer } = require("node:http");
 const next = require("next");
 
@@ -29,11 +31,104 @@ const port = process.env.PORT || 3000;
 const app = next({ dev: false, dir: __dirname });
 const handle = app.getRequestHandler();
 
+// ---------------------------------------------------------------------------
+// One copy at a time.
+// Shared hosts (Passenger, LiteSpeed lsnode) start a new copy of the app after
+// a restart, a git pull or an idle spell, but do not always stop the old one,
+// so old copies pile up and use the plan's process limit. Each copy writes its
+// process id to tmp/server.pid once it is serving; a copy that finds a newer
+// copy's id there finishes its open requests and exits. A copy whose parent
+// (the host's app manager) has gone away exits too. Set SINGLE_INSTANCE=false
+// in the environment to turn this off.
+// ---------------------------------------------------------------------------
+const PID_FILE = path.join(__dirname, "tmp", "server.pid");
+const CHECK_EVERY_MS = 30_000;
+const DRAIN_LIMIT_MS = 30_000;
+const singleInstance = process.env.SINGLE_INSTANCE !== "false";
+const startPpid = process.ppid;
+let server;
+let open = 0;
+let stopping = false;
+
+function isAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err.code === "EPERM";
+  }
+}
+
+function claimPidFile() {
+  try {
+    fs.mkdirSync(path.dirname(PID_FILE), { recursive: true });
+    fs.writeFileSync(PID_FILE, String(process.pid));
+  } catch (err) {
+    console.error("[server] could not write", PID_FILE, err.message);
+  }
+}
+
+function readPidFile() {
+  try {
+    return Number.parseInt(fs.readFileSync(PID_FILE, "utf8").trim(), 10) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function shutdown(reason) {
+  if (stopping) return;
+  stopping = true;
+  console.log(`[server] stopping (${reason}), pid ${process.pid}`);
+  if (readPidFile() === process.pid) {
+    try {
+      fs.unlinkSync(PID_FILE);
+    } catch {
+      // already gone
+    }
+  }
+  // Exit as soon as open requests finish, and never wait longer than the limit.
+  setTimeout(() => process.exit(0), DRAIN_LIMIT_MS).unref();
+  const exitWhenIdle = () => (open === 0 ? process.exit(0) : setTimeout(exitWhenIdle, 250));
+  if (server) server.close();
+  exitWhenIdle();
+}
+
+function watchForNewerCopy() {
+  const timer = setInterval(() => {
+    // Orphaned: the process that started this copy is gone.
+    if (startPpid !== 1 && process.ppid !== startPpid) return shutdown("parent process exited");
+    const owner = readPidFile();
+    if (owner === process.pid) return;
+    if (owner && isAlive(owner)) return shutdown(`newer copy ${owner} is serving`);
+    claimPidFile(); // file missing or names a dead process
+  }, CHECK_EVERY_MS);
+  timer.unref();
+}
+
+if (!/--v8-pool-size/.test(process.env.NODE_OPTIONS || "")) {
+  console.warn("[server] tip: set NODE_OPTIONS=--v8-pool-size=1 in Setup Node.js App to save 3 more threads");
+}
+
+for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"]) {
+  process.on(signal, () => shutdown(signal));
+}
+
 app
   .prepare()
   .then(() => {
-    createServer((req, res) => handle(req, res)).listen(port, () => {
-      console.log(`[server] ready on ${port}`);
+    server = createServer((req, res) => {
+      open++;
+      res.on("close", () => open--);
+      handle(req, res);
+    });
+    server.keepAliveTimeout = 5_000;
+    server.listen(port, () => {
+      console.log(`[server] ready on ${port}, pid ${process.pid}`);
+      if (singleInstance) {
+        claimPidFile();
+        watchForNewerCopy();
+      }
     });
   })
   .catch((err) => {

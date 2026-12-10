@@ -59,3 +59,6 @@ next-env.d.ts
 /.windsurf
 /.claude
 skills-lock.json
+
+# Written by the running server (process id of the live copy).
+/tmp/
