@@ -122,6 +122,14 @@
       "namedRegex": "^/api/admin/import/(?<nxtPid>[^/]+?)(?:/)?$"
     },
     {
+      "page": "/api/admin/products/[id]/flipkart",
+      "regex": "^/api/admin/products/([^/]+?)/flipkart(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/api/admin/products/(?<nxtPid>[^/]+?)/flipkart(?:/)?$"
+    },
+    {
       "page": "/api/admin/products/[id]/refresh",
       "regex": "^/api/admin/products/([^/]+?)/refresh(?:/)?$",
       "routeKeys": {
@@ -332,6 +340,12 @@
       "regex": "^/admin/settings/amazon(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/admin/settings/amazon(?:/)?$"
+    },
+    {
+      "page": "/admin/settings/flipkart",
+      "regex": "^/admin/settings/flipkart(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/admin/settings/flipkart(?:/)?$"
     },
     {
       "page": "/admin/settings/website",
