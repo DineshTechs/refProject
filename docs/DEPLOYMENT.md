@@ -40,7 +40,8 @@ The build does not need database access; pages read the database at request time
 Some shared hosts limit threads, and `next build` crashes there. The production build is therefore committed to git:
 
 1. On your PC: `npm run build` (Webpack build, portable to Linux), then commit and push (`push-to-github.bat`).
-2. On the server: `git pull`, `npm ci` (also runs `prisma generate` for the server's platform), then restart with `npm start`.
+2. On the server: stop the app in Setup Node.js App, then `git pull`, `npm ci` (also runs `prisma generate` for the server's platform), then start the app again.
+   Don't skip `npm ci` (or at least `npx prisma generate`) after a pull that changed `prisma/schema.prisma`: the Prisma client lives in `node_modules`, not in git, and an old client makes pages that use new fields fail with "A server error occurred".
 
 The site URL is read from the server's `.env` at run time, so the same build works for any domain. Never run `npm run build` on the server; it would overwrite the committed build.
 

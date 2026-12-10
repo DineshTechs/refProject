@@ -23,6 +23,8 @@
 /.next/trace
 /.next/trace-build
 /.next/node_modules/
+# Written by the running server (route cache), different on every machine.
+/.next/server/route-cache/
 /out/
 
 # production
