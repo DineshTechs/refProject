@@ -27,6 +27,22 @@ const { createServer } = require("node:http");
 const next = require("next");
 
 process.env.NODE_ENV = "production";
+
+// Use the config saved by `next build` instead of loading next.config.ts.
+// Loading the .ts file starts Next's native SWC compiler just to read it, and
+// that compiler starts one thread per CPU core and keeps them for the life of
+// the process (192 threads on the shared server). Next's own standalone server
+// starts the same way. Headers, redirects and rewrites are already compiled
+// into .next, so nothing is lost.
+if (!process.env.__NEXT_PRIVATE_STANDALONE_CONFIG) {
+  try {
+    const saved = require(path.join(__dirname, ".next", "required-server-files.json"));
+    process.env.__NEXT_PRIVATE_STANDALONE_CONFIG = JSON.stringify(saved.config);
+  } catch (err) {
+    console.warn("[server] .next/required-server-files.json not found, loading next.config.ts", err.message);
+  }
+}
+
 const port = process.env.PORT || 3000;
 const app = next({ dev: false, dir: __dirname });
 const handle = app.getRequestHandler();
