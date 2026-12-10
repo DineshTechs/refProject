@@ -47,6 +47,16 @@ export const amazonSettingsSchema = z.object({
   maxRequestsPerSecond: z.number().min(0.1).max(10).default(1),
 });
 
+/** Flipkart Affiliate Program. The API token is a secret stored separately. */
+export const flipkartSettingsSchema = z.object({
+  enabled: z.boolean().default(true),
+  /** Flipkart affiliate tracking ID (affid), added to Flipkart links that have none. */
+  affiliateId: z.string().trim().max(64).regex(/^[A-Za-z0-9_.-]*$/, "Letters, numbers, dot, dash and underscore only").default(""),
+  showPrices: z.boolean().default(true),
+  /** A Flipkart price is shown only if fetched within this many hours. */
+  priceCacheHours: z.number().int().min(1).max(24).default(6),
+});
+
 export const AI_PROVIDER_TYPES = ["openai", "anthropic", "gemini", "openai-compatible"] as const;
 export type AIProviderType = (typeof AI_PROVIDER_TYPES)[number];
 
@@ -105,6 +115,10 @@ export const complianceSettingsSchema = z.object({
     .string()
     .max(400)
     .default("We are an independent website and are not owned, operated, sponsored or endorsed by Amazon."),
+  flipkartStatement: z
+    .string()
+    .max(300)
+    .default("We may also earn a commission from purchases made on Flipkart through our links."),
   priceDisclaimer: z
     .string()
     .max(300)
@@ -130,6 +144,7 @@ export const googleSettingsSchema = z.object({
 export const settingSchemas = {
   site: siteSettingsSchema,
   amazon: amazonSettingsSchema,
+  flipkart: flipkartSettingsSchema,
   ai: aiSettingsSchema,
   seo: seoSettingsSchema,
   publishing: publishingSettingsSchema,
@@ -144,6 +159,7 @@ export type Settings<G extends SettingGroup> = z.infer<(typeof settingSchemas)[G
 /** Secret fields per group, and the environment variable used as fallback. */
 export const secretFields = {
   amazon: { credentialSecret: "AMAZON_CREATORS_CREDENTIAL_SECRET" },
+  flipkart: { apiToken: "FLIPKART_AFFILIATE_TOKEN" },
   ai: { apiKey: "OPENAI_API_KEY" },
   smtp: { password: "SMTP_PASSWORD" },
   google: { serviceAccountJson: "GOOGLE_SERVICE_ACCOUNT_JSON" },
@@ -159,6 +175,7 @@ const envDefaults: Partial<Record<SettingGroup, Record<string, string | undefine
     credentialId: process.env.AMAZON_CREATORS_CREDENTIAL_ID,
     credentialVersion: process.env.AMAZON_CREATORS_CREDENTIAL_VERSION,
   },
+  flipkart: { affiliateId: process.env.FLIPKART_AFFILIATE_ID },
   ai: { model: process.env.OPENAI_MODEL, baseUrl: process.env.OPENAI_BASE_URL },
   site: { url: process.env.NEXT_PUBLIC_SITE_URL },
 };

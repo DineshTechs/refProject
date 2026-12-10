@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { AMAZON_LINKS } from "@/lib/flipkart/url";
 import { getSettings } from "@/lib/settings";
 import { audit } from "@/lib/audit";
 import { AmazonUrlError, buildAffiliateUrl, parseAmazonInput, resolveShortUrl } from "@/lib/amazon/url";
@@ -146,7 +147,7 @@ export async function runImportJob(job: ImportJob): Promise<{ status: "COMPLETED
   await db.importJob.update({ where: { id: job.id }, data: { productId: product.id } });
 
   // Affiliate link: keep the submitted link exactly as given (never rewrite tags).
-  const existingLinks = await db.affiliateLink.findMany({ where: { productId: product.id } });
+  const existingLinks = await db.affiliateLink.findMany({ where: { productId: product.id, ...AMAZON_LINKS } });
   if (submittedUrl && !existingLinks.some((l) => l.url === submittedUrl)) {
     await db.affiliateLink.create({
       data: {

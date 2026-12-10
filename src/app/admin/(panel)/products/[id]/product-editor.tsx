@@ -60,6 +60,16 @@ export type EditorProduct = {
   aiJobs: { id: string; kind: string; sections: string[]; status: string; model: string | null; createdAt: string; error: string | null }[];
   form: FormState;
   canSeeLinks: boolean;
+  flipkart: {
+    status: string;
+    note: string | null;
+    affid: string | null;
+    pid: string | null;
+    priceDisplay: string | null;
+    mrpDisplay: string | null;
+    inStock: boolean | null;
+    offerFetchedAt: string | null;
+  } | null;
   linkStatus: Record<string, { status: string; note: string | null; tag: string | null; owner: string | null }>;
 };
 
@@ -571,6 +581,45 @@ export function ProductEditor({
               </CardContent>
             </Card>
             )}
+            {product.canSeeLinks ? (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Flipkart link</CardTitle>
+                  <CardDescription>
+                    Optional. Paste the Flipkart page for the same product (the link with <code>?pid=</code>). Visitors then see a
+                    &ldquo;Check Price on Flipkart&rdquo; button and an Amazon vs Flipkart price comparison. Your Flipkart affiliate ID is added if the link
+                    has none.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <Input
+                    value={form.flipkartUrl}
+                    placeholder="https://www.flipkart.com/product-name/p/itm...?pid=XXXXXXXXXXXXXXXX"
+                    onChange={(e) => set("flipkartUrl", e.target.value)}
+                  />
+                  {product.flipkart ? (
+                    <div className="flex flex-wrap items-center gap-3 text-xs">
+                      <span>
+                        affid: {product.flipkart.affid ? <code>{product.flipkart.affid}</code> : <span className="text-amber-700">none</span>}
+                      </span>
+                      <StatusBadge value={product.flipkart.status} />
+                      {product.flipkart.note ? <span className="text-muted-foreground">{product.flipkart.note}</span> : null}
+                      <span>
+                        Price:{" "}
+                        {product.flipkart.priceDisplay && product.flipkart.offerFetchedAt
+                          ? `${product.flipkart.priceDisplay}${product.flipkart.mrpDisplay ? ` (MRP ${product.flipkart.mrpDisplay})` : ""}${product.flipkart.inStock === false ? ", out of stock" : ""}, fetched ${formatDateTime(product.flipkart.offerFetchedAt)}`
+                          : "not fetched yet"}
+                      </span>
+                    </div>
+                  ) : null}
+                  {product.flipkart?.pid ? <FlipkartPriceButton productId={product.id} /> : null}
+                  <p className="text-xs text-muted-foreground">
+                    Prices come only from the Flipkart Affiliate API (set it up in Flipkart Settings) and are refreshed automatically. Save the product after
+                    changing the link.
+                  </p>
+                </CardContent>
+              </Card>
+            ) : null}
           </TabsContent>
 
           {/* SEO */}
@@ -797,6 +846,34 @@ function RefreshButton({ productId }: { productId: string }) {
       }}
     >
       {busy ? <Loader2 className="animate-spin" /> : <RefreshCw />} Refresh from Amazon API
+    </Button>
+  );
+}
+
+function FlipkartPriceButton({ productId }: { productId: string }) {
+  const adminFetch = useAdminFetch();
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          const res = await adminFetch<{ message: string }>(`/api/admin/products/${productId}/flipkart`, { method: "POST", json: {} });
+          toast.success(res.message);
+          router.refresh();
+        } catch (e) {
+          toast.error((e as Error).message);
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      {busy ? <Loader2 className="animate-spin" /> : <RefreshCw />} Fetch Flipkart price now
     </Button>
   );
 }

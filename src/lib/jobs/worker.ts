@@ -1,6 +1,7 @@
 import "server-only";
 import { drainQueue, recoverStaleJobs } from "@/lib/jobs/queue";
 import { refreshStaleProducts } from "@/lib/amazon/sync";
+import { refreshStaleFlipkartOffers } from "@/lib/flipkart/api";
 import { cleanupRateLimits } from "@/lib/rate-limit";
 import { purgeExpiredSessions } from "@/lib/auth/session";
 import { purgeOldAnalytics } from "@/lib/analytics/retention";
@@ -36,6 +37,8 @@ export function startWorker(opts: { label: string }) {
     try {
       const r = await refreshStaleProducts(50);
       if (r.checked) console.log(`[worker] amazon refresh: ${r.refreshed}/${r.checked}${r.errors.length ? `, ${r.errors.length} errors` : ""}`);
+      const f = await refreshStaleFlipkartOffers(50);
+      if (f.checked) console.log(`[worker] flipkart refresh: ${f.refreshed}/${f.checked}${f.errors.length ? `, ${f.errors.length} errors` : ""}`);
     } catch (e) {
       console.error("[worker] refresh error", e);
     }

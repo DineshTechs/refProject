@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { requestInfo, deviceTypeFromUA } from "@/lib/request";
 import { isBot, visitorHash } from "@/lib/analytics/track";
 import { marketplaceForHost, SHORT_LINK_HOSTS } from "@/lib/amazon/marketplaces";
+import { isFlipkartHost } from "@/lib/flipkart/url";
 
 function isAmazonUrl(url: string) {
   try {
@@ -15,7 +16,7 @@ function isAmazonUrl(url: string) {
 }
 
 /**
- * GET /go/:linkId — records an outbound affiliate click, then redirects
+ * GET /go/:linkId — records an outbound affiliate click (Amazon or Flipkart), then redirects
  * (302) to the affiliate URL exactly as stored. The URL is never modified,
  * so the Associate tracking tag and Amazon attribution are preserved.
  * Only triggered by a visitor clicking a visible link; never automatic.
@@ -26,8 +27,8 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/go/[id]">) {
     ? await db.affiliateLink.findUnique({ where: { id }, select: { id: true, url: true, productId: true, product: { select: { status: true } } } })
     : null;
 
-  // Only redirect to Amazon URLs we stored ourselves (no open redirect).
-  if (!link || !isAmazonUrl(link.url)) {
+  // Only redirect to Amazon or Flipkart URLs we stored ourselves (no open redirect).
+  if (!link || !(isAmazonUrl(link.url) || isFlipkartHost(link.url))) {
     return new Response("Link not found", { status: 404, headers: { "x-robots-tag": "noindex, nofollow" } });
   }
 

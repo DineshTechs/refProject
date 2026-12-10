@@ -5,6 +5,9 @@ import { amazonDataFresh, offerFresh } from "@/lib/amazon/sync";
 import { getSiteConfig, categoryTrail, productCardSelect, toCards } from "@/lib/public/data";
 import { getMarketplace } from "@/lib/amazon/marketplaces";
 import type { Faq } from "@/lib/products/schema";
+import { isFlipkartLink } from "@/lib/flipkart/url";
+import { flipkartOfferFresh } from "@/lib/flipkart/api";
+import { comparePrices, type StoreOffer } from "@/lib/public/price-compare";
 
 const productInclude = {
   images: { orderBy: [{ isPrimary: "desc" as const }, { position: "asc" as const }] },
@@ -28,13 +31,16 @@ const loadById = cache((id: string) => db.product.findUnique({ where: { id }, in
 export async function getProductView(by: { slug: string } | { id: string }) {
   const p = "slug" in by ? await loadBySlug(by.slug) : await loadById(by.id);
   if (!p) return null;
-  const { amazon, compliance } = await getSiteConfig();
+  const { amazon, compliance, flipkart: fkSettings } = await getSiteConfig();
   const fresh = amazonDataFresh(p.apiFetchedAt, amazon.itemCacheHours);
 
   const images = p.images.filter((i) => i.source !== "AMAZON_API" || fresh);
   const specs = p.specifications.filter((s) => s.verified && (s.source !== "CREATORS_API" || fresh));
   const showOffer = amazon.showPrices && !!p.priceDisplay && offerFresh(p.offerFetchedAt, amazon.offerCacheMinutes);
-  const link = p.affiliateLinks.find((l) => l.status !== "BROKEN") ?? null;
+  const link = p.affiliateLinks.find((l) => l.status !== "BROKEN" && !isFlipkartLink(l)) ?? null;
+  const fkLink = p.affiliateLinks.find((l) => l.status !== "BROKEN" && isFlipkartLink(l)) ?? null;
+  const fkPriced =
+    !!fkLink && fkSettings.enabled && fkSettings.showPrices && !!fkLink.priceDisplay && flipkartOfferFresh(fkLink.offerFetchedAt, fkSettings.priceCacheHours);
   const marketplace = getMarketplace(p.marketplace);
   const faqs = ((p.faqs as Faq[] | null) ?? []).filter((f) => f.question?.trim() && f.answer?.trim());
 
@@ -63,6 +69,25 @@ export async function getProductView(by: { slug: string } | { id: string }) {
   ]);
 
   const features = fresh || p.dataSource !== "CREATORS_API" ? p.sourceFeatures : [];
+  const storeLabel = marketplace?.storeLabel ?? "Amazon";
+  const offers: StoreOffer[] = [];
+  if (link) {
+    offers.push({
+      store: "amazon",
+      label: storeLabel,
+      linkId: link.id,
+      price: showOffer ? { amount: p.priceAmount ?? null, display: p.priceDisplay!, at: p.offerFetchedAt! } : null,
+    });
+  }
+  if (fkLink) {
+    offers.push({
+      store: "flipkart",
+      label: "Flipkart",
+      linkId: fkLink.id,
+      price: fkPriced ? { amount: fkLink.priceAmount ?? null, display: fkLink.priceDisplay!, at: fkLink.offerFetchedAt!, mrp: fkLink.mrpDisplay } : null,
+      inStock: fkPriced ? fkLink.inStock : null,
+    });
+  }
   return {
     product: p,
     highlightsOrFeatures: p.highlights.length ? p.highlights : features,
@@ -73,7 +98,10 @@ export async function getProductView(by: { slug: string } | { id: string }) {
       ? { display: p.priceDisplay!, at: p.offerFetchedAt!, amount: p.priceAmount?.toString() ?? null, currency: p.priceCurrency, availability: p.availabilityText, availabilityType: p.availabilityType }
       : null,
     link,
-    storeLabel: marketplace?.storeLabel ?? "Amazon",
+    flipkartLink: fkLink ? { id: fkLink.id } : null,
+    /** Amazon vs Flipkart rows; only shown when the product has a Flipkart link. */
+    priceComparison: fkLink ? comparePrices(offers) : null,
+    storeLabel,
     faqs,
     trail,
     related,

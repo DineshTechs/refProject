@@ -363,6 +363,15 @@ model AffiliateLink {
   status        LinkStatus       @default(UNCHECKED)
   statusNote    String?
   lastCheckedAt DateTime?
+  /// Flipkart links (marketplace "FLIPKART"): Flipkart product id and the offer
+  /// from the Flipkart Affiliate API, shown only while fresh.
+  externalId     String?
+  priceAmount    Float?
+  priceCurrency  String?
+  priceDisplay   String?
+  mrpDisplay     String?
+  inStock        Boolean?
+  offerFetchedAt DateTime?
   clicks        AffiliateClick[]
   createdAt     DateTime         @default(now())
   updatedAt     DateTime         @updatedAt

@@ -4,7 +4,7 @@ import type { ProductView as View } from "@/lib/public/product";
 import { Breadcrumbs } from "./breadcrumbs";
 import { Gallery } from "./gallery";
 import { Markdown } from "./markdown";
-import { BuyButton, InlineDisclosure, PriceBlock } from "./affiliate";
+import { BuyButton, InlineDisclosure, PriceBlock, PriceComparison } from "./affiliate";
 import { ProductGrid } from "./product-card";
 import { JsonLd } from "./json-ld";
 import { CompareToggle } from "./compare-tray";
@@ -31,6 +31,44 @@ export function ProductView({ v, baseUrl, siteName = "", preview = false }: { v:
     groups.set(g, [...(groups.get(g) ?? []), s]);
   }
   const lang = p.language === "hi" ? "hi" : "en";
+
+  // Offers only with a fresh store price that is shown on the page.
+  const inStock = v.offer?.availabilityType === "IN_STOCK" || /in stock/i.test(v.offer?.availability ?? "");
+  const pricedOffers = [
+    ...(v.offer?.amount && v.offer.currency
+      ? [{ price: Number(v.offer.amount), currency: v.offer.currency, seller: v.storeLabel, inStock }]
+      : []),
+    ...(v.priceComparison?.rows
+      .filter((r) => r.store === "flipkart" && r.price?.amount != null)
+      .map((r) => ({ price: r.price!.amount!, currency: "INR", seller: "Flipkart", inStock: r.inStock === true })) ?? []),
+  ];
+  const offerLd =
+    pricedOffers.length > 1
+      ? {
+          "@type": "AggregateOffer",
+          lowPrice: Math.min(...pricedOffers.map((o) => o.price)),
+          highPrice: Math.max(...pricedOffers.map((o) => o.price)),
+          priceCurrency: "INR",
+          offerCount: pricedOffers.length,
+          offers: pricedOffers.map((o) => ({
+            "@type": "Offer",
+            price: o.price,
+            priceCurrency: o.currency,
+            url,
+            seller: { "@type": "Organization", name: o.seller },
+            ...(o.inStock ? { availability: "https://schema.org/InStock" } : {}),
+          })),
+        }
+      : pricedOffers.length === 1
+        ? {
+            "@type": "Offer",
+            price: pricedOffers[0].price,
+            priceCurrency: pricedOffers[0].currency,
+            url,
+            ...(pricedOffers[0].seller === "Flipkart" ? { seller: { "@type": "Organization", name: "Flipkart" } } : {}),
+            ...(pricedOffers[0].inStock ? { availability: "https://schema.org/InStock" } : {}),
+          }
+        : null;
 
   // Product structured data: only verified fields; offers only with a fresh price.
   const productLd = {
@@ -66,19 +104,7 @@ export function ProductView({ v, baseUrl, siteName = "", preview = false }: { v:
           },
         }
       : {}),
-    ...(v.offer?.amount && v.offer.currency
-      ? {
-          offers: {
-            "@type": "Offer",
-            price: v.offer.amount,
-            priceCurrency: v.offer.currency,
-            url,
-            ...(v.offer.availabilityType === "IN_STOCK" || /in stock/i.test(v.offer.availability ?? "")
-              ? { availability: "https://schema.org/InStock" }
-              : {}),
-          },
-        }
-      : {}),
+    ...(offerLd ? { offers: offerLd } : {}),
   };
 
   return (
@@ -118,14 +144,23 @@ export function ProductView({ v, baseUrl, siteName = "", preview = false }: { v:
           ) : null}
 
           <div className="space-y-3 rounded-xl border bg-muted/30 p-4">
-            {v.offer ? <PriceBlock display={v.offer.display} at={v.offer.at} availability={v.offer.availability} disclaimer={v.compliance.priceDisclaimer} /> : null}
-            {v.link ? (
+            {v.priceComparison ? (
               <>
-                <BuyButton linkId={v.link.id} placement="hero" storeLabel={v.storeLabel} className="w-full sm:w-auto" />
-                <InlineDisclosure text={`${v.compliance.associateStatement} ${v.compliance.disclosureText}`} />
+                <PriceComparison rows={v.priceComparison.rows} bothPriced={v.priceComparison.bothPriced} disclaimer={v.compliance.priceDisclaimer} placement="hero" />
+                <InlineDisclosure text={[v.link ? v.compliance.associateStatement : "", v.compliance.flipkartStatement, v.compliance.disclosureText].filter(Boolean).join(" ")} />
               </>
             ) : (
-              <p className="text-sm text-muted-foreground">A purchase link is not available for this product right now.</p>
+              <>
+                {v.offer ? <PriceBlock display={v.offer.display} at={v.offer.at} availability={v.offer.availability} disclaimer={v.compliance.priceDisclaimer} /> : null}
+                {v.link ? (
+                  <>
+                    <BuyButton linkId={v.link.id} placement="hero" storeLabel={v.storeLabel} className="w-full sm:w-auto" />
+                    <InlineDisclosure text={`${v.compliance.associateStatement} ${v.compliance.disclosureText}`} />
+                  </>
+                ) : (
+                  <p className="text-sm text-muted-foreground">A purchase link is not available for this product right now.</p>
+                )}
+              </>
             )}
             <div className="pt-1">
               <CompareToggle id={p.id} title={p.title} />
@@ -262,11 +297,16 @@ export function ProductView({ v, baseUrl, siteName = "", preview = false }: { v:
             </Section>
           ) : null}
 
-          {v.link ? (
+          {v.link || v.flipkartLink ? (
             <div className="flex flex-col items-start gap-2 rounded-xl border p-5">
-              <div className="font-medium">Ready to check the latest price and availability?</div>
-              <BuyButton linkId={v.link.id} placement="bottom" storeLabel={v.storeLabel} />
-              <InlineDisclosure text={v.compliance.associateStatement} />
+              <div className="font-medium">
+                {v.link && v.flipkartLink ? "Compare the latest price on Amazon and Flipkart" : "Ready to check the latest price and availability?"}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {v.link ? <BuyButton linkId={v.link.id} placement="bottom" storeLabel={v.storeLabel} /> : null}
+                {v.flipkartLink ? <BuyButton linkId={v.flipkartLink.id} placement="bottom-flipkart" storeLabel="Flipkart" store="flipkart" /> : null}
+              </div>
+              <InlineDisclosure text={[v.link ? v.compliance.associateStatement : "", v.flipkartLink ? v.compliance.flipkartStatement : ""].filter(Boolean).join(" ")} />
             </div>
           ) : null}
 

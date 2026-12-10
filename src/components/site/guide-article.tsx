@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ImageOff } from "lucide-react";
 import { db } from "@/lib/db";
+import { AMAZON_LINKS } from "@/lib/flipkart/url";
 import { categoryTrail, getSiteConfig, toCard, productCardSelect } from "@/lib/public/data";
 import { guidePath } from "@/lib/content/guide-path";
 import { buildMetadata } from "@/lib/seo/metadata";
@@ -25,7 +26,7 @@ export async function loadGuide(slug: string, kind: "BUYING" | "GIFT") {
           product: {
             select: {
               ...productCardSelect,
-              affiliateLinks: { where: { status: { not: "BROKEN" } }, orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }], take: 1, select: { id: true } },
+              affiliateLinks: { where: { status: { not: "BROKEN" }, ...AMAZON_LINKS }, orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }], take: 1, select: { id: true } },
             },
           },
         },

@@ -18,6 +18,7 @@ import {
   Package,
   Search,
   Settings,
+  ShoppingBag,
   ShoppingCart,
   Users,
 } from "lucide-react";
@@ -45,6 +46,7 @@ export const ADMIN_NAV = [
   { href: "/admin/import-history", label: "Import History", icon: History },
   { href: "/admin/settings/ai", label: "AI Settings", icon: Bot },
   { href: "/admin/settings/amazon", label: "Amazon API Settings", icon: ShoppingCart },
+  { href: "/admin/settings/flipkart", label: "Flipkart Settings", icon: ShoppingBag },
   { href: "/admin/settings/website", label: "Website Settings", icon: Settings },
   { href: "/admin/team", label: "Team", icon: Users },
 ] as const;

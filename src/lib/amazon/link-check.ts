@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
 import { inspectAffiliateUrl } from "@/lib/amazon/url";
+import { inspectFlipkartUrl, isFlipkartLink } from "@/lib/flipkart/url";
 
 /**
  * Affiliate link health check. Amazon pages are never fetched (no scraping);
@@ -13,19 +14,39 @@ import { inspectAffiliateUrl } from "@/lib/amazon/url";
  * links BROKEN when Amazon reports the item as not accessible.
  */
 export async function checkAffiliateLinks(opts: { productId?: string; limit?: number } = {}) {
-  const amazon = await getSettings("amazon");
+  const [amazon, flipkart] = await Promise.all([getSettings("amazon"), getSettings("flipkart")]);
   const ownTags = new Set([amazon.partnerTag, ...amazon.additionalPartnerTags].filter(Boolean).map((t) => t.toLowerCase()));
   const links = await db.affiliateLink.findMany({
     where: opts.productId ? { productId: opts.productId } : {},
     orderBy: { lastCheckedAt: "asc" }, // never-checked (null) links sort first on MongoDB
     take: opts.limit ?? 500,
-    select: { id: true, url: true, asin: true, status: true, statusNote: true, product: { select: { asin: true } } },
+    select: { id: true, url: true, asin: true, marketplace: true, externalId: true, status: true, statusNote: true, product: { select: { asin: true } } },
   });
   const counts = { ACTIVE: 0, MISSING_TAG: 0, BROKEN: 0 };
   for (const l of links) {
-    const r = inspectAffiliateUrl(l.url);
     let status: "ACTIVE" | "MISSING_TAG" | "BROKEN" = "ACTIVE";
     let note: string | null = null;
+    if (isFlipkartLink(l)) {
+      const f = inspectFlipkartUrl(l.url);
+      if (!f.valid) {
+        status = "BROKEN";
+        note = f.error ?? "Invalid Flipkart URL";
+      } else if (l.status === "BROKEN" && l.statusNote && /no product/i.test(l.statusNote)) {
+        // Keep "Flipkart has no product" until a successful price refresh.
+        status = "BROKEN";
+        note = l.statusNote;
+      } else if (!f.isShortLink && !f.affid) {
+        status = "MISSING_TAG";
+        note = "No affid in the Flipkart link, so purchases may not be attributed to you.";
+      } else if (f.affid && flipkart.affiliateId && f.affid.toLowerCase() !== flipkart.affiliateId.toLowerCase()) {
+        status = "MISSING_TAG";
+        note = `Flipkart affid "${f.affid}" is not your configured affiliate ID.`;
+      }
+      counts[status]++;
+      await db.affiliateLink.update({ where: { id: l.id }, data: { status, statusNote: note, lastCheckedAt: new Date() } });
+      continue;
+    }
+    const r = inspectAffiliateUrl(l.url);
     if (!r.valid) {
       status = "BROKEN";
       note = r.error ?? "Invalid Amazon URL";

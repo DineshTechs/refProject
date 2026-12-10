@@ -1,4 +1,5 @@
 import "server-only";
+import { AMAZON_LINKS, isFlipkartLink } from "@/lib/flipkart/url";
 import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
 import { getItems, OFFER_RESOURCES, CreatorsApiError } from "@/lib/amazon/creators-api";
@@ -88,7 +89,7 @@ export async function applyApiData(productId: string, m: MappedItem, raw: unknow
     }
 
     // If no affiliate link exists yet, use the vended DetailPageURL unchanged (it carries the partner tag).
-    if (product.affiliateLinks.length === 0 && m.detailPageUrl) {
+    if (!product.affiliateLinks.some((l) => !isFlipkartLink(l)) && m.detailPageUrl) {
       let tag: string | null = null;
       try {
         tag = new URL(m.detailPageUrl).searchParams.get("tag");
@@ -185,7 +186,7 @@ export async function refreshStaleProducts(limit = 50) {
         }
         // Amazon returned the item again, so clear an earlier "not accessible" mark.
         await db.affiliateLink.updateMany({
-          where: { productId: p.id, status: "BROKEN", statusNote: { contains: "accessible", mode: "insensitive" } },
+          where: { productId: p.id, ...AMAZON_LINKS, status: "BROKEN", statusNote: { contains: "accessible", mode: "insensitive" } },
           data: { status: "UNCHECKED", statusNote: null },
         });
         refreshed++;
@@ -194,7 +195,7 @@ export async function refreshStaleProducts(limit = 50) {
         errors.push(`${err.code}: ${err.message}`);
         const m = err.message?.match(/\b([A-Z0-9]{10})\b/);
         if (m && err.code === "ItemNotAccessible") {
-          await db.affiliateLink.updateMany({ where: { asin: m[1] }, data: { status: "BROKEN", statusNote: err.message ?? null, lastCheckedAt: new Date() } });
+          await db.affiliateLink.updateMany({ where: { asin: m[1], ...AMAZON_LINKS }, data: { status: "BROKEN", statusNote: err.message ?? null, lastCheckedAt: new Date() } });
         }
       }
     } catch (e) {

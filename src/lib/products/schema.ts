@@ -81,6 +81,8 @@ export const productInput = z.object({
   images: z.array(productImageInput).max(20).default([]),
   specifications: z.array(specInput).max(80).default([]),
   affiliateLinks: z.array(affiliateLinkInput).max(10).default([]),
+  /** Flipkart product page or affiliate link for the same product ("" = none). */
+  flipkartUrl: z.union([z.literal(""), z.string().trim().url().max(2048)]).default(""),
   seo: seoInput,
 });
 export type ProductInput = z.infer<typeof productInput>;

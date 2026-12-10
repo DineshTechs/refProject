@@ -5,6 +5,7 @@ import { mapCreatorsItem } from "@/lib/amazon/mapper";
 import { applyApiData } from "@/lib/amazon/sync";
 import { refreshCompleteness, runProductSeo } from "@/lib/products/service";
 import { audit } from "@/lib/audit";
+import { AMAZON_LINKS } from "@/lib/flipkart/url";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -18,7 +19,7 @@ export const POST = adminRoute<Ctx>(async (_req, { params }, admin) => {
     const item = res.items.find((i) => i.asin === p.asin);
     if (!item) {
       const msg = res.errors[0]?.message ?? "Amazon returned no data for this ASIN.";
-      await db.affiliateLink.updateMany({ where: { productId: id }, data: { status: "BROKEN", statusNote: msg, lastCheckedAt: new Date() } });
+      await db.affiliateLink.updateMany({ where: { productId: id, ...AMAZON_LINKS }, data: { status: "BROKEN", statusNote: msg, lastCheckedAt: new Date() } });
       return apiError(msg, 404);
     }
     await applyApiData(id, mapCreatorsItem(item), item);

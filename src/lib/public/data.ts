@@ -9,14 +9,15 @@ import type { Prisma } from "@prisma/client";
 
 /** Site-wide settings used by every public page (cached per request). */
 export const getSiteConfig = cache(async () => {
-  const [site, compliance, amazon, seo, google] = await Promise.all([
+  const [site, compliance, amazon, seo, google, flipkart] = await Promise.all([
     getSettings("site"),
     getSettings("compliance"),
     getSettings("amazon"),
     getSettings("seo"),
     getSettings("google"),
+    getSettings("flipkart"),
   ]);
-  return { site, compliance, amazon, seo, google, baseUrl: (site.url || siteUrl()).replace(/\/$/, "") };
+  return { site, compliance, amazon, seo, google, flipkart, baseUrl: (site.url || siteUrl()).replace(/\/$/, "") };
 });
 
 export const getMenus = cache(async () => {

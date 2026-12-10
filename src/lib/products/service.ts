@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
 import { slugify, uniqueSlug } from "@/lib/slug";
 import { inspectAffiliateUrl } from "@/lib/amazon/url";
+import { AMAZON_LINKS, FLIPKART_MARKETPLACE, inspectFlipkartUrl, isFlipkartHost, isFlipkartLink, withAffid } from "@/lib/flipkart/url";
 import { computeMissingFields, type Faq, type ProductInput } from "@/lib/products/schema";
 import { clip } from "@/lib/seo/llms";
 import { scoreProductSeo, type SeoReport } from "@/lib/seo/score";
@@ -161,6 +162,7 @@ export async function saveProduct(productId: string, input: ProductInput, adminI
 
   // Affiliate links: validate host/ASIN; never rewrite the URL itself.
   const links = (opts.keepLinks ? [] : input.affiliateLinks).map((l, i) => {
+    if (isFlipkartHost(l.url)) throw new ProductError(`Affiliate link ${i + 1} is a Flipkart link: put it in the Flipkart link field instead.`);
     const info = inspectAffiliateUrl(l.url);
     if (!info.valid) throw new ProductError(`Affiliate link ${i + 1}: ${info.error ?? "invalid Amazon URL"}`);
     if (info.asin && info.asin !== existing.asin) {
@@ -169,6 +171,16 @@ export async function saveProduct(productId: string, input: ProductInput, adminI
     return { ...l, tag: info.tag, isShort: info.isShortLink };
   });
   if (links.length && !links.some((l) => l.isPrimary)) links[0].isPrimary = true;
+
+  // Flipkart: one link per product. An affid is added only when the link has none.
+  let flipkart: { url: string; pid: string | null; affid: string | null } | null = null;
+  if (!opts.keepLinks && input.flipkartUrl) {
+    const f = inspectFlipkartUrl(input.flipkartUrl);
+    if (!f.valid) throw new ProductError(`Flipkart link: ${f.error}`);
+    const { affiliateId } = await getSettings("flipkart");
+    const url = f.isShortLink ? input.flipkartUrl : withAffid(input.flipkartUrl, affiliateId);
+    flipkart = { url, pid: f.pid, affid: new URL(url).searchParams.get("affid") };
+  }
 
   const images = input.images.map((img, i) => ({ ...img, position: i }));
   if (images.length && !images.some((i) => i.isPrimary)) images[0].isPrimary = true;
@@ -271,7 +283,35 @@ export async function saveProduct(productId: string, input: ProductInput, adminI
     }
 
     const keepIds = links.filter((l) => l.id).map((l) => l.id!);
-    if (!opts.keepLinks) await tx.affiliateLink.deleteMany({ where: { productId, id: { notIn: keepIds } } });
+    if (!opts.keepLinks) await tx.affiliateLink.deleteMany({ where: { productId, ...AMAZON_LINKS, id: { notIn: keepIds } } });
+    if (!opts.keepLinks) {
+      const before = existing.affiliateLinks.filter(isFlipkartLink);
+      const same = flipkart ? before.find((e) => e.url === flipkart.url || e.url === input.flipkartUrl) : undefined;
+      await tx.affiliateLink.deleteMany({ where: { productId, marketplace: FLIPKART_MARKETPLACE, ...(same ? { id: { not: same.id } } : {}) } });
+      if (flipkart && !same) {
+        const ok = !!flipkart.affid || !flipkart.pid;
+        await tx.affiliateLink.create({
+          data: {
+            productId,
+            asin: existing.asin,
+            marketplace: FLIPKART_MARKETPLACE,
+            url: flipkart.url,
+            externalId: flipkart.pid,
+            trackingTag: flipkart.affid,
+            isPrimary: false,
+            status: ok ? "ACTIVE" : "MISSING_TAG",
+            statusNote: ok ? null : "No affid in the link. Add your Flipkart affiliate ID in Flipkart Settings.",
+            lastCheckedAt: new Date(),
+            priceAmount: null,
+            priceCurrency: null,
+            priceDisplay: null,
+            mrpDisplay: null,
+            inStock: null,
+            offerFetchedAt: null,
+          },
+        });
+      }
+    }
     for (const l of links) {
       // A short link has no visible tag: keep the tag found when it was resolved.
       const before = existing.affiliateLinks.find((e) => e.url === l.url);

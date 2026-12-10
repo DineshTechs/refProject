@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { AMAZON_LINKS } from "@/lib/flipkart/url";
 import { getSettings } from "@/lib/settings";
 import { buildAffiliateUrl, inspectAffiliateUrl, PARTNER_TAG_RE } from "@/lib/amazon/url";
 import { getMarketplace } from "@/lib/amazon/marketplaces";
@@ -43,7 +44,7 @@ export function normalizeTag(raw: string): string | null {
  */
 export async function replaceProductTags(productIds: string[], tag: string) {
   const links = await db.affiliateLink.findMany({
-    where: { productId: { in: productIds } },
+    where: { productId: { in: productIds }, ...AMAZON_LINKS },
     select: { id: true, productId: true, url: true, asin: true, marketplace: true, trackingTag: true },
   });
   const previous: Record<string, (string | null)[]> = {};

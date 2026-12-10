@@ -112,6 +112,7 @@ export default async function WebsiteSettingsPage() {
             initial={compliance}
             fields={[
               { type: "textarea", name: "associateStatement", label: "Amazon Associate statement", rows: 2 },
+              { type: "textarea", name: "flipkartStatement", label: "Flipkart affiliate statement (shown when a Flipkart link is on the page)", rows: 2 },
               { type: "textarea", name: "disclosureText", label: "Affiliate disclosure (near purchase buttons)", rows: 3 },
               { type: "textarea", name: "independenceStatement", label: "Independence statement", rows: 2 },
               { type: "textarea", name: "priceDisclaimer", label: "Price & availability disclaimer", rows: 2 },

@@ -1,9 +1,10 @@
 import { ExternalLink, Info } from "lucide-react";
 import { formatPriceTimestamp } from "@/lib/format";
+import type { ComparisonRow } from "@/lib/public/price-compare";
 import { cn } from "@/lib/utils";
 
 /**
- * Outbound Amazon button. It points at /go/<linkId>, which records the click
+ * Outbound store button (Amazon or Flipkart). It points at /go/<linkId>, which records the click
  * and then redirects (302) to the stored affiliate URL exactly as saved. The
  * button is a plain, visible link: no auto-clicks, no hidden links.
  */
@@ -13,12 +14,14 @@ export function BuyButton({
   storeLabel = "Amazon.in",
   className,
   size = "lg",
+  store = "amazon",
 }: {
   linkId: string;
   placement: string;
   storeLabel?: string;
   className?: string;
   size?: "lg" | "sm";
+  store?: "amazon" | "flipkart";
 }) {
   return (
     <a
@@ -26,7 +29,8 @@ export function BuyButton({
       target="_blank"
       rel="sponsored nofollow noopener"
       className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--buy)] font-semibold text-black shadow-sm transition hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+        "inline-flex items-center justify-center gap-2 rounded-lg font-semibold shadow-sm transition hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+        store === "flipkart" ? "bg-[#2874f0] text-white" : "bg-[var(--buy)] text-black",
         size === "lg" ? "h-12 px-6 text-base" : "h-9 px-4 text-sm",
         className,
       )}
@@ -66,6 +70,56 @@ export function PriceBlock({
       {availability ? <div className="text-sm text-emerald-700">{availability}</div> : null}
       <p className="text-xs text-muted-foreground">
         Price on Amazon.in as of {formatPriceTimestamp(at)}. {disclaimer}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Amazon vs Flipkart, side by side. Each store shows its API price with the
+ * time it was checked, or a Check Price button when no fresh price exists.
+ */
+export function PriceComparison({
+  rows,
+  bothPriced,
+  disclaimer,
+  placement = "compare-prices",
+}: {
+  rows: ComparisonRow[];
+  bothPriced: boolean;
+  disclaimer: string;
+  placement?: string;
+}) {
+  return (
+    <div className="space-y-2">
+      <div className="text-sm font-medium">Compare prices before you buy</div>
+      <ul className="divide-y overflow-hidden rounded-lg border bg-background">
+        {rows.map((r) => (
+          <li key={r.store} className={cn("flex flex-wrap items-center gap-3 p-3", r.lowest && "bg-emerald-50")}>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 font-medium">
+                {r.label}
+                {r.lowest ? <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-semibold text-white">Lower price</span> : null}
+              </div>
+              {r.price ? (
+                <div className="text-sm">
+                  <span className="text-lg font-semibold tracking-tight">{r.price.display}</span>
+                  {r.price.mrp ? <span className="ml-2 text-muted-foreground line-through">{r.price.mrp}</span> : null}
+                  {r.inStock === false ? <span className="ml-2 text-red-700">Out of stock</span> : null}
+                  {r.difference ? <span className="ml-2 text-muted-foreground">₹{r.difference.toLocaleString("en-IN")} more</span> : null}
+                  <div className="text-xs text-muted-foreground">Price as of {formatPriceTimestamp(r.price.at)}</div>
+                </div>
+              ) : (
+                <div className="text-sm text-muted-foreground">See today&apos;s price on {r.label}</div>
+              )}
+            </div>
+            <BuyButton linkId={r.linkId} placement={`${placement}-${r.store}`} storeLabel={r.label} store={r.store} size="sm" />
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-muted-foreground">
+        {bothPriced ? "Prices are checked automatically and can change at any time. " : "Prices change often, so check both stores before you buy. "}
+        {disclaimer}
       </p>
     </div>
   );

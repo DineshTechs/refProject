@@ -44,6 +44,24 @@ Without Creators API access you can still import products with **manual facts** 
 
 The request log on the same page shows every API call (status, duration, error) for troubleshooting.
 
+## 3b. Flipkart (Admin > Flipkart Settings)
+
+Optional second store. Join the Flipkart Affiliate Program, then copy your
+affiliate tracking ID and API token from affiliate.flipkart.com (Tools → API
+Token) into Flipkart Settings and run the connection test with any product id
+(the `pid=` part of a Flipkart link).
+
+On a product, open the Affiliate links tab and paste the Flipkart page for the
+same product into **Flipkart link**, then save. Your affid is added if the
+link has none. The product page then shows a "Compare prices before you buy"
+box with Amazon and Flipkart side by side:
+
+- Flipkart prices come from the Flipkart Affiliate API, are refreshed by the
+  worker and shown with the time they were checked.
+- Amazon prices appear only once the Amazon Creators API is connected (Amazon
+  allows only API prices). Until then the Amazon row shows a Check Price button.
+- "Lower price" is marked only when both stores have a fresh price.
+
 ## 4. AI provider (Admin > AI Settings)
 
 1. Choose **OpenAI** or **OpenAI-compatible** (any provider with the OpenAI chat API; enter its base URL).

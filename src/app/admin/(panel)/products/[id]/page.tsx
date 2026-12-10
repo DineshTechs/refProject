@@ -6,6 +6,7 @@ import type { SeoReport } from "@/lib/seo/score";
 import { aiConfigured } from "@/lib/ai/client";
 import { requireAdmin, STAFF_ROLES } from "@/lib/auth/session";
 import { describeTag, getTagOwners } from "@/lib/affiliate/tag-owners";
+import { isFlipkartLink } from "@/lib/flipkart/url";
 import { ProductEditor, type EditorProduct } from "./product-editor";
 
 export const metadata = { title: "Edit product" };
@@ -31,6 +32,8 @@ export default async function EditProductPage({ params }: PageProps<"/admin/prod
   });
   if (!p) notFound();
   const owners = canSeeLinks ? await getTagOwners() : new Map();
+  const amazonLinks = p.affiliateLinks.filter((l) => !isFlipkartLink(l));
+  const fk = p.affiliateLinks.find(isFlipkartLink) ?? null;
 
   const [categories, aiReady] = await Promise.all([
     db.category.findMany({
@@ -105,7 +108,8 @@ export default async function EditProductPage({ params }: PageProps<"/admin/prod
         source: s.source === "CREATORS_API" ? "CREATORS_API" : "MANUAL",
         verified: s.verified,
       })),
-      affiliateLinks: canSeeLinks ? p.affiliateLinks.map((l) => ({ id: l.id, url: l.url, isPrimary: l.isPrimary })) : [],
+      affiliateLinks: canSeeLinks ? amazonLinks.map((l) => ({ id: l.id, url: l.url, isPrimary: l.isPrimary })) : [],
+      flipkartUrl: canSeeLinks ? (fk?.url ?? "") : "",
       seo: {
         metaTitle: p.seo?.metaTitle ?? "",
         metaDescription: p.seo?.metaDescription ?? "",
@@ -119,9 +123,22 @@ export default async function EditProductPage({ params }: PageProps<"/admin/prod
       },
     },
     canSeeLinks,
+    flipkart:
+      canSeeLinks && fk
+        ? {
+            status: fk.status,
+            note: fk.statusNote,
+            affid: fk.trackingTag,
+            pid: fk.externalId,
+            priceDisplay: fk.priceDisplay,
+            mrpDisplay: fk.mrpDisplay,
+            inStock: fk.inStock,
+            offerFetchedAt: fk.offerFetchedAt?.toISOString() ?? null,
+          }
+        : null,
     linkStatus: canSeeLinks
       ? Object.fromEntries(
-          p.affiliateLinks.map((l) => [l.id, { status: l.status, note: l.statusNote, tag: l.trackingTag, owner: describeTag(l.trackingTag, owners).owner }]),
+          amazonLinks.map((l) => [l.id, { status: l.status, note: l.statusNote, tag: l.trackingTag, owner: describeTag(l.trackingTag, owners).owner }]),
         )
       : {},
   };
