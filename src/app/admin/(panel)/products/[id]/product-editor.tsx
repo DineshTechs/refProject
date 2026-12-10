@@ -183,7 +183,7 @@ export function ProductEditor({
             <span>{product.asin}</span>
             <StatusBadge value={form.status} />
             <StatusBadge value={product.completeness} />
-            <Badge variant="outline">{product.dataSource === "CREATORS_API" ? "Amazon API data" : "Manual data"}</Badge>
+            <Badge variant="outline">{product.dataSource === "CREATORS_API" ? "Amazon API data" : product.marketplace === "FLIPKART" ? "Imported from Flipkart" : "Manual data"}</Badge>
           </div>
           <h1 className="mt-1 line-clamp-2 text-xl font-semibold tracking-tight">{form.title || "Untitled product"}</h1>
         </div>
@@ -795,11 +795,11 @@ export function ProductEditor({
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Amazon data</CardTitle>
+              <CardTitle className="text-base">{product.marketplace === "FLIPKART" ? "Store data" : "Amazon data"}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-1 text-sm">
               <div>
-                ASIN: <code>{product.asin}</code> · {product.marketplace}
+                {product.marketplace === "FLIPKART" ? "Flipkart product id" : "ASIN"}: <code>{product.asin}</code> · {product.marketplace}
               </div>
               <div>Last API fetch: {product.apiFetchedAt ? formatDateTime(product.apiFetchedAt) : "never"}</div>
               {product.priceDisplay ? (
@@ -810,7 +810,11 @@ export function ProductEditor({
                 <div className="text-muted-foreground">No price data (hidden on the site).</div>
               )}
               {product.availabilityText ? <div>Availability: {product.availabilityText}</div> : null}
-              <RefreshButton productId={product.id} />
+              {product.marketplace === "FLIPKART" ? (
+                <p className="text-xs text-muted-foreground">Imported from Flipkart. Its Flipkart price is on the Affiliate links tab; add an Amazon link there to compare prices.</p>
+              ) : (
+                <RefreshButton productId={product.id} />
+              )}
               <div className="pt-2">Affiliate clicks: {product.clicks}</div>
               {product.publishedAt ? <div>Published: {formatDateTime(product.publishedAt)}</div> : null}
             </CardContent>

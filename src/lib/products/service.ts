@@ -32,7 +32,7 @@ export async function refreshCompleteness(productId: string) {
     shortDescription: p.shortDescription,
     overview: p.overview,
     dataSource: p.dataSource,
-    hasApiData: !!p.apiFetchedAt,
+    hasApiData: !!p.apiFetchedAt || p.marketplace === FLIPKART_MARKETPLACE,
   });
   await db.product.update({
     where: { id: productId },
@@ -165,10 +165,10 @@ export async function saveProduct(productId: string, input: ProductInput, adminI
     if (isFlipkartHost(l.url)) throw new ProductError(`Affiliate link ${i + 1} is a Flipkart link: put it in the Flipkart link field instead.`);
     const info = inspectAffiliateUrl(l.url);
     if (!info.valid) throw new ProductError(`Affiliate link ${i + 1}: ${info.error ?? "invalid Amazon URL"}`);
-    if (info.asin && info.asin !== existing.asin) {
+    if (info.asin && info.asin !== existing.asin && existing.marketplace !== FLIPKART_MARKETPLACE) {
       throw new ProductError(`Affiliate link ${i + 1} points to ASIN ${info.asin}, but this product is ${existing.asin}.`);
     }
-    return { ...l, tag: info.tag, isShort: info.isShortLink };
+    return { ...l, tag: info.tag, isShort: info.isShortLink, asin: info.asin };
   });
   if (links.length && !links.some((l) => l.isPrimary)) links[0].isPrimary = true;
 
@@ -327,7 +327,11 @@ export async function saveProduct(productId: string, input: ProductInput, adminI
       if (l.id && existing.affiliateLinks.some((e) => e.id === l.id)) {
         await tx.affiliateLink.update({ where: { id: l.id }, data });
       } else {
-        await tx.affiliateLink.create({ data: { ...data, productId, asin: existing.asin, marketplace: existing.marketplace } });
+        // An Amazon link added to a product imported from Flipkart carries its own ASIN and Amazon marketplace.
+        const fromFlipkart = existing.marketplace === FLIPKART_MARKETPLACE;
+        await tx.affiliateLink.create({
+          data: { ...data, productId, asin: fromFlipkart ? (l.asin ?? existing.asin) : existing.asin, marketplace: fromFlipkart ? "IN" : existing.marketplace },
+        });
       }
     }
 

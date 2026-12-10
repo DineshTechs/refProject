@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { AMAZON_LINKS } from "@/lib/flipkart/url";
+import { AMAZON_LINKS, FLIPKART_MARKETPLACE, isFlipkartHost } from "@/lib/flipkart/url";
+import { runFlipkartImport } from "@/lib/flipkart/import";
 import { getSettings } from "@/lib/settings";
 import { audit } from "@/lib/audit";
 import { AmazonUrlError, buildAffiliateUrl, parseAmazonInput, resolveShortUrl } from "@/lib/amazon/url";
@@ -33,7 +34,7 @@ export class RetryableError extends Error {
   }
 }
 
-class StageTracker {
+export class StageTracker {
   stages: StageState[];
   warnings: string[] = [];
   constructor(private job: ImportJob) {
@@ -63,6 +64,9 @@ export async function runImportJob(job: ImportJob): Promise<{ status: "COMPLETED
   const meta = await db.importJob.findUniqueOrThrow({ where: { id: job.id }, select: { input: true } });
   const amazonSettings = await getSettings("amazon");
   const publishing = await getSettings("publishing");
+
+  // Flipkart links have their own importer (Flipkart Affiliate API).
+  if (job.marketplace === FLIPKART_MARKETPLACE || isFlipkartHost(meta.input)) return runFlipkartImport(job, t, meta.input, manual);
 
   // 1. Validate URL
   await t.set("validate", "running");

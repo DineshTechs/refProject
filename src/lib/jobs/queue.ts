@@ -1,7 +1,8 @@
 import "server-only";
 import os from "node:os";
 import { db } from "@/lib/db";
-import { parseAmazonInput } from "@/lib/amazon/url";
+import { AmazonUrlError, parseAmazonInput } from "@/lib/amazon/url";
+import { FLIPKART_MARKETPLACE, inspectFlipkartUrl, isFlipkartHost } from "@/lib/flipkart/url";
 import { getMarketplace } from "@/lib/amazon/marketplaces";
 import { getSettings } from "@/lib/settings";
 import { initialStages } from "@/lib/import/stages";
@@ -26,10 +27,20 @@ export async function enqueueImport(params: {
   adminId: string | null;
   manual?: ManualDetails;
 }): Promise<{ job: ImportJob; duplicateOf?: string; existingProductId?: string }> {
-  const parsed = parseAmazonInput(params.input); // throws AmazonUrlError with a friendly message
-  const amazon = await getSettings("amazon");
-  const asin = parsed.kind === "short-url" ? null : parsed.asin;
-  const marketplace = parsed.kind === "product-url" ? parsed.marketplace.code : getMarketplace(amazon.marketplace).code;
+  let asin: string | null;
+  let marketplace: string;
+  if (isFlipkartHost(params.input)) {
+    // Flipkart link: imported with the Flipkart Affiliate API (see lib/flipkart/import).
+    const fk = inspectFlipkartUrl(params.input);
+    if (!fk.valid) throw new AmazonUrlError(fk.error ?? "Not a Flipkart product link.", "INVALID_INPUT");
+    asin = fk.pid;
+    marketplace = FLIPKART_MARKETPLACE;
+  } else {
+    const parsed = parseAmazonInput(params.input); // throws AmazonUrlError with a friendly message
+    const amazon = await getSettings("amazon");
+    asin = parsed.kind === "short-url" ? null : parsed.asin;
+    marketplace = parsed.kind === "product-url" ? parsed.marketplace.code : getMarketplace(amazon.marketplace).code;
+  }
   const dedupeKey = asin ? `${marketplace}:${asin}` : `url:${params.input.trim()}`;
 
   const lockKey = `lock:import:${dedupeKey}`;

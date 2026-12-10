@@ -31,7 +31,7 @@ export default async function ImportPage({ searchParams }: PageProps<"/admin/imp
     <>
       <PageHeader
         title="Import Product"
-        description="Paste an Amazon India product URL, affiliate link, short link (amzn.to) or ASIN."
+        description="Paste an Amazon India link (product URL, affiliate link, amzn.to or ASIN) or a Flipkart product link. The store is detected from the link."
         actions={
           <Link href="/admin/import/bulk" className="text-sm text-primary underline">
             Import many products at once

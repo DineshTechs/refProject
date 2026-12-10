@@ -1,9 +1,9 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { AMAZON_LINKS } from "@/lib/flipkart/url";
+import { AMAZON_LINKS, FLIPKART_MARKETPLACE } from "@/lib/flipkart/url";
 import { getSettings } from "@/lib/settings";
 import { buildAffiliateUrl, inspectAffiliateUrl, PARTNER_TAG_RE } from "@/lib/amazon/url";
-import { getMarketplace } from "@/lib/amazon/marketplaces";
+import { getMarketplace, MARKETPLACES } from "@/lib/amazon/marketplaces";
 
 /**
  * Who an affiliate tracking tag belongs to. Admin-only information: callers
@@ -57,7 +57,7 @@ export async function replaceProductTags(productIds: string[], tag: string) {
       u.searchParams.set("tag", tag);
       url = u.toString();
     } else {
-      url = buildAffiliateUrl(getMarketplace(l.marketplace), l.asin, tag);
+      url = buildAffiliateUrl(getMarketplace(l.marketplace in MARKETPLACES ? l.marketplace : "IN"), l.asin, tag);
     }
     await db.affiliateLink.update({
       where: { id: l.id },
@@ -66,7 +66,7 @@ export async function replaceProductTags(productIds: string[], tag: string) {
   }
   // Products without any link get one with the new tag.
   const withLinks = new Set(links.map((l) => l.productId));
-  const missing = await db.product.findMany({ where: { id: { in: productIds.filter((id) => !withLinks.has(id)) } }, select: { id: true, asin: true, marketplace: true } });
+  const missing = await db.product.findMany({ where: { id: { in: productIds.filter((id) => !withLinks.has(id)) }, marketplace: { not: FLIPKART_MARKETPLACE } }, select: { id: true, asin: true, marketplace: true } });
   for (const p of missing) {
     await db.affiliateLink.create({
       data: { productId: p.id, asin: p.asin, marketplace: p.marketplace, url: buildAffiliateUrl(getMarketplace(p.marketplace), p.asin, tag), trackingTag: tag, isPrimary: true, status: "ACTIVE", lastCheckedAt: new Date() },

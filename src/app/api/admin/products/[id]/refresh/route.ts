@@ -5,15 +5,16 @@ import { mapCreatorsItem } from "@/lib/amazon/mapper";
 import { applyApiData } from "@/lib/amazon/sync";
 import { refreshCompleteness, runProductSeo } from "@/lib/products/service";
 import { audit } from "@/lib/audit";
-import { AMAZON_LINKS } from "@/lib/flipkart/url";
+import { AMAZON_LINKS, FLIPKART_MARKETPLACE } from "@/lib/flipkart/url";
 
 type Ctx = { params: Promise<{ id: string }> };
 
 /** POST /api/admin/products/:id/refresh — re-fetch verified data from the Creators API. */
 export const POST = adminRoute<Ctx>(async (_req, { params }, admin) => {
   const { id } = await params;
-  const p = await db.product.findUnique({ where: { id }, select: { id: true, asin: true, language: true } });
+  const p = await db.product.findUnique({ where: { id }, select: { id: true, asin: true, language: true, marketplace: true } });
   if (!p) return apiError("Product not found", 404);
+  if (p.marketplace === FLIPKART_MARKETPLACE) return apiError("This product was imported from Flipkart. Use Fetch Flipkart price on the Affiliate links tab.", 409);
   try {
     const res = await getItems([p.asin], { language: p.language === "hi" ? "hi" : "en" });
     const item = res.items.find((i) => i.asin === p.asin);

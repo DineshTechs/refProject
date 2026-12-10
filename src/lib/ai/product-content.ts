@@ -120,13 +120,13 @@ export async function buildFacts(productId: string) {
     },
   });
   const lines = [
-    `ASIN: ${p.asin}`,
-    p.sourceTitle ? `Amazon listing title: ${p.sourceTitle}` : `Product name (entered by editor): ${p.title}`,
+    p.marketplace === "FLIPKART" ? `Flipkart product id: ${p.asin}` : `ASIN: ${p.asin}`,
+    p.sourceTitle ? `${p.marketplace === "FLIPKART" ? "Flipkart" : "Amazon"} listing title: ${p.sourceTitle}` : `Product name (entered by editor): ${p.title}`,
     p.brand ? `Brand: ${p.brand}` : null,
     p.manufacturer ? `Manufacturer: ${p.manufacturer}` : null,
     p.model ? `Model: ${p.model}` : null,
     p.primaryCategory ? `Current category: ${p.primaryCategory.name}` : null,
-    p.sourceFeatures.length ? `Feature bullets from the Amazon listing (paraphrase, never copy):\n${p.sourceFeatures.map((f) => `- ${f}`).join("\n")}` : null,
+    p.sourceFeatures.length ? `Feature bullets from the ${p.marketplace === "FLIPKART" ? "Flipkart" : "Amazon"} listing (paraphrase, never copy):\n${p.sourceFeatures.map((f) => `- ${f}`).join("\n")}` : null,
     p.specifications.length ? `Verified specifications:\n${p.specifications.map((s) => `- ${s.name}: ${s.value}`).join("\n")}` : null,
     p.dataSource === "MANUAL" && p.shortDescription ? `Editor-provided description: ${p.shortDescription}` : null,
   ].filter(Boolean);

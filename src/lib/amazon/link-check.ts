@@ -2,7 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
 import { inspectAffiliateUrl } from "@/lib/amazon/url";
-import { inspectFlipkartUrl, isFlipkartLink } from "@/lib/flipkart/url";
+import { FLIPKART_MARKETPLACE, inspectFlipkartUrl, isFlipkartLink } from "@/lib/flipkart/url";
 
 /**
  * Affiliate link health check. Amazon pages are never fetched (no scraping);
@@ -20,7 +20,7 @@ export async function checkAffiliateLinks(opts: { productId?: string; limit?: nu
     where: opts.productId ? { productId: opts.productId } : {},
     orderBy: { lastCheckedAt: "asc" }, // never-checked (null) links sort first on MongoDB
     take: opts.limit ?? 500,
-    select: { id: true, url: true, asin: true, marketplace: true, externalId: true, status: true, statusNote: true, product: { select: { asin: true } } },
+    select: { id: true, url: true, asin: true, marketplace: true, externalId: true, status: true, statusNote: true, product: { select: { asin: true, marketplace: true } } },
   });
   const counts = { ACTIVE: 0, MISSING_TAG: 0, BROKEN: 0 };
   for (const l of links) {
@@ -50,9 +50,9 @@ export async function checkAffiliateLinks(opts: { productId?: string; limit?: nu
     if (!r.valid) {
       status = "BROKEN";
       note = r.error ?? "Invalid Amazon URL";
-    } else if (r.asin && r.asin !== l.product.asin) {
+    } else if (r.asin && r.asin !== (l.product.marketplace === FLIPKART_MARKETPLACE ? l.asin : l.product.asin)) {
       status = "BROKEN";
-      note = `Link points to ASIN ${r.asin}, but the product is ${l.product.asin}.`;
+      note = `Link points to ASIN ${r.asin}, but the product is ${l.product.marketplace === FLIPKART_MARKETPLACE ? l.asin : l.product.asin}.`;
     } else if (!r.isShortLink && !r.tag) {
       status = "MISSING_TAG";
       note = "No tracking tag in the URL, so purchases may not be attributed to you.";

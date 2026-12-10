@@ -7,6 +7,7 @@ import { AmazonUrlError, parseAmazonInput } from "@/lib/amazon/url";
 import { getMarketplace } from "@/lib/amazon/marketplaces";
 import { drainQueue, enqueueImport } from "@/lib/jobs/queue";
 import { getSettings } from "@/lib/settings";
+import { FLIPKART_MARKETPLACE, inspectFlipkartUrl, isFlipkartHost } from "@/lib/flipkart/url";
 import { rateLimit } from "@/lib/rate-limit";
 
 const MAX_BULK = 100;
@@ -46,13 +47,20 @@ export const POST = adminRoute(async (req, _ctx, admin) => {
   const results: ItemResult[] = [];
   for (const input of inputs.filter(Boolean)) {
     let asin: string | null = null;
-    let marketplace = defaultMarket;
+    let marketplace: string = defaultMarket;
     try {
-      const p = parseAmazonInput(input);
-      if (p.kind !== "short-url") asin = p.asin;
-      if (p.kind === "product-url") marketplace = p.marketplace.code;
+      if (isFlipkartHost(input)) {
+        const f = inspectFlipkartUrl(input);
+        if (!f.valid) throw new AmazonUrlError(f.error ?? "Not a Flipkart product link.", "INVALID_INPUT");
+        asin = f.pid;
+        marketplace = FLIPKART_MARKETPLACE;
+      } else {
+        const p = parseAmazonInput(input);
+        if (p.kind !== "short-url") asin = p.asin;
+        if (p.kind === "product-url") marketplace = p.marketplace.code;
+      }
     } catch (e) {
-      results.push({ input, asin: null, result: "invalid", error: e instanceof AmazonUrlError ? e.message : "Not an Amazon link or ASIN" });
+      results.push({ input, asin: null, result: "invalid", error: e instanceof AmazonUrlError ? e.message : "Not an Amazon or Flipkart link, or an ASIN" });
       continue;
     }
     const key = asin ? `${marketplace}:${asin}` : input.trim();

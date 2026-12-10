@@ -69,8 +69,8 @@ export async function flipkartConfigured() {
   return (await credentials()).ready;
 }
 
-/** Looks up one product by its Flipkart product id (pid). */
-export async function getFlipkartProduct(pid: string): Promise<FlipkartOffer> {
+/** Raw Product API response for one Flipkart product id (pid). */
+export async function fetchFlipkartProduct(pid: string): Promise<unknown> {
   const { settings, token, ready } = await credentials();
   if (!ready) throw new FlipkartApiError("Add your Flipkart affiliate ID and API token in Flipkart Settings first.", "NOT_CONFIGURED");
   let res: Response;
@@ -90,9 +90,66 @@ export async function getFlipkartProduct(pid: string): Promise<FlipkartOffer> {
       "HTTP",
     );
   }
-  const offer = mapFlipkartProduct(pid, await res.json().catch(() => null));
+  const body = await res.json().catch(() => null);
+  if (!body || !(body as { productBaseInfoV1?: unknown }).productBaseInfoV1) throw new FlipkartApiError("Flipkart returned no product data.", "NOT_FOUND");
+  return body;
+}
+
+/** Looks up one product by its Flipkart product id (pid). */
+export async function getFlipkartProduct(pid: string): Promise<FlipkartOffer> {
+  const offer = mapFlipkartProduct(pid, await fetchFlipkartProduct(pid));
   if (!offer) throw new FlipkartApiError("Flipkart returned no product data.", "NOT_FOUND");
   return offer;
+}
+
+export type FlipkartDetails = {
+  title: string | null;
+  brand: string | null;
+  description: string | null;
+  images: string[];
+  keySpecs: string[];
+  specs: { group: string | null; name: string; value: string }[];
+  categoryPath: string[];
+};
+
+const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+
+/** Product facts from a Product API response, for importing a product from Flipkart. */
+export function mapFlipkartDetails(body: unknown): FlipkartDetails {
+  const b = (body ?? {}) as { productBaseInfoV1?: Record<string, unknown>; categorySpecificInfoV1?: Record<string, unknown> };
+  const info = b.productBaseInfoV1 ?? {};
+  const cat = b.categorySpecificInfoV1 ?? {};
+  const imgs = (info.imageUrls ?? {}) as Record<string, unknown>;
+  const best = ["800x800", "unknown", "400x400", "200x200"].map((k) => str(imgs[k])).find(Boolean);
+  const images = [best, ...Object.values(imgs).map(str)]
+    .filter((u): u is string => !!u && u.startsWith("https://"))
+    .filter((u, i, a) => a.indexOf(u) === i)
+    .slice(0, 1);
+  const specs: FlipkartDetails["specs"] = [];
+  const seen = new Set<string>();
+  for (const group of (Array.isArray(cat.specificationList) ? cat.specificationList : []) as { key?: unknown; values?: unknown }[]) {
+    for (const row of (Array.isArray(group.values) ? group.values : []) as { key?: unknown; value?: unknown }[]) {
+      const name = str(row.key);
+      const value = Array.isArray(row.value) ? row.value.map(str).filter(Boolean).join(", ") : str(row.value);
+      if (!name || !value || seen.has(name.toLowerCase())) continue;
+      seen.add(name.toLowerCase());
+      specs.push({ group: str(group.key), name: name.slice(0, 120), value: value.slice(0, 500) });
+    }
+  }
+  const keySpecs = (Array.isArray(cat.keySpecs) ? cat.keySpecs : []).map(str).filter((x): x is string => !!x).slice(0, 15);
+  const categoryPath = (str(info.categoryPath) ?? "")
+    .split(">")
+    .map((x) => x.trim())
+    .filter(Boolean);
+  return {
+    title: str(info.title),
+    brand: str(info.productBrand),
+    description: str(info.productDescription),
+    images,
+    keySpecs,
+    specs: specs.slice(0, 80),
+    categoryPath,
+  };
 }
 
 /** Fetches the latest Flipkart price for one stored link and saves it. */

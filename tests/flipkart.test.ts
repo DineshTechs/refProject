@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { inspectFlipkartUrl, isFlipkartHost, withAffid } from "@/lib/flipkart/url";
-import { mapFlipkartProduct } from "@/lib/flipkart/api";
+import { mapFlipkartDetails, mapFlipkartProduct } from "@/lib/flipkart/api";
 import { comparePrices, type StoreOffer } from "@/lib/public/price-compare";
 
 const PAGE = "https://www.flipkart.com/apple-iphone-15-black-128-gb/p/itm6ac6485515ae4?pid=MOBGTAGPTB3VS24W&lid=LSTMOB";
@@ -78,5 +78,42 @@ describe("price comparison", () => {
   it("marks nothing on a tie or when Flipkart is out of stock", () => {
     expect(comparePrices([amazon(950), flipkart(950)]).rows.every((x) => !x.lowest)).toBe(true);
     expect(comparePrices([amazon(1000), flipkart(950, false)]).rows.every((x) => !x.lowest)).toBe(true);
+  });
+});
+
+describe("Flipkart import mapping", () => {
+  it("reads title, brand, image, key specs, grouped specs and category path", () => {
+    const d = mapFlipkartDetails({
+      productBaseInfoV1: {
+        title: "Acme Phone (Black, 128 GB)",
+        productBrand: "Acme",
+        productDescription: "A phone.",
+        categoryPath: "Mobiles>Smartphones",
+        imageUrls: { "200x200": "https://rukminim1.flixcart.com/a/200.jpeg", "800x800": "https://rukminim1.flixcart.com/a/800.jpeg", unknown: "http://insecure.example/x.jpg" },
+      },
+      categorySpecificInfoV1: {
+        keySpecs: ["6 GB RAM", "", "128 GB ROM"],
+        specificationList: [
+          { key: "General", values: [{ key: "Model Name", value: ["Phone 1"] }, { key: "Color", value: ["Black", "Matte"] }] },
+          { key: "Display", values: [{ key: "Model Name", value: ["dup"] }, { key: "Size", value: [] }] },
+        ],
+      },
+    });
+    expect(d).toEqual({
+      title: "Acme Phone (Black, 128 GB)",
+      brand: "Acme",
+      description: "A phone.",
+      images: ["https://rukminim1.flixcart.com/a/800.jpeg"],
+      keySpecs: ["6 GB RAM", "128 GB ROM"],
+      specs: [
+        { group: "General", name: "Model Name", value: "Phone 1" },
+        { group: "General", name: "Color", value: "Black, Matte" },
+      ],
+      categoryPath: ["Mobiles", "Smartphones"],
+    });
+  });
+
+  it("copes with an empty response", () => {
+    expect(mapFlipkartDetails(null)).toMatchObject({ title: null, images: [], specs: [], categoryPath: [] });
   });
 });

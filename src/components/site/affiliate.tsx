@@ -92,7 +92,7 @@ export function PriceComparison({
 }) {
   return (
     <div className="space-y-2">
-      <div className="text-sm font-medium">Compare prices before you buy</div>
+      <div className="text-sm font-medium">{rows.length > 1 ? "Compare prices before you buy" : "Price"}</div>
       <ul className="divide-y overflow-hidden rounded-lg border bg-background">
         {rows.map((r) => (
           <li key={r.store} className={cn("flex flex-wrap items-center gap-3 p-3", r.lowest && "bg-emerald-50")}>

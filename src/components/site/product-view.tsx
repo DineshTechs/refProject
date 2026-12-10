@@ -206,7 +206,8 @@ export function ProductView({ v, baseUrl, siteName = "", preview = false }: { v:
                   </div>
                 ))}
                 <p className="text-xs text-muted-foreground">
-                  Specifications from {p.dataSource === "CREATORS_API" ? "Amazon product data" : "the manufacturer's published information"}. Check the
+                  Specifications from{" "}
+                  {p.dataSource === "CREATORS_API" ? "Amazon product data" : p.marketplace === "FLIPKART" ? "Flipkart product data" : "the manufacturer's published information"}. Check the
                   listing before buying.
                 </p>
               </div>

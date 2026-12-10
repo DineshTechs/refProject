@@ -3,7 +3,7 @@ import { cache } from "react";
 import { db } from "@/lib/db";
 import { amazonDataFresh, offerFresh } from "@/lib/amazon/sync";
 import { getSiteConfig, categoryTrail, productCardSelect, toCards } from "@/lib/public/data";
-import { getMarketplace } from "@/lib/amazon/marketplaces";
+import { MARKETPLACES, type MarketplaceCode } from "@/lib/amazon/marketplaces";
 import type { Faq } from "@/lib/products/schema";
 import { isFlipkartLink } from "@/lib/flipkart/url";
 import { flipkartOfferFresh } from "@/lib/flipkart/api";
@@ -41,7 +41,8 @@ export async function getProductView(by: { slug: string } | { id: string }) {
   const fkLink = p.affiliateLinks.find((l) => l.status !== "BROKEN" && isFlipkartLink(l)) ?? null;
   const fkPriced =
     !!fkLink && fkSettings.enabled && fkSettings.showPrices && !!fkLink.priceDisplay && flipkartOfferFresh(fkLink.offerFetchedAt, fkSettings.priceCacheHours);
-  const marketplace = getMarketplace(p.marketplace);
+  // Products imported from Flipkart have marketplace "FLIPKART"; their Amazon links are Amazon.in.
+  const marketplace = MARKETPLACES[p.marketplace as MarketplaceCode] ?? MARKETPLACES.IN;
   const faqs = ((p.faqs as Faq[] | null) ?? []).filter((f) => f.question?.trim() && f.answer?.trim());
 
   const [trail, related, guides, comparisons] = await Promise.all([
