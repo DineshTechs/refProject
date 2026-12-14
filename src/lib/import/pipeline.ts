@@ -25,7 +25,39 @@ export type ManualDetails = {
   categoryId?: string;
   imageUrl?: string;
   imageAlt?: string;
+  /** Extra image URLs (from the Amazon scraper); the first is the main image. */
+  images?: string[];
+  /** Specifications (from the Amazon scraper), saved unverified. */
+  specs?: { name: string; value: string }[];
 };
+
+/** Adds manual/scraped images and specs to a product that has none yet. */
+async function applyManualMedia(productId: string, manual: ManualDetails | undefined) {
+  if (!manual) return;
+  const images = [...new Set([...(manual.images ?? []), ...(manual.imageUrl ? [manual.imageUrl] : [])])].filter((u) => u.startsWith("https://"));
+  if (images.length && !(await db.productImage.count({ where: { productId } }))) {
+    await db.productImage.createMany({
+      data: images.slice(0, 10).map((url, i) => ({
+        productId,
+        url,
+        alt: manual.imageAlt || manual.title || null,
+        source: "MANUAL_URL" as const,
+        position: i,
+        isPrimary: i === 0,
+      })),
+    });
+  }
+  const specs = (manual.specs ?? []).filter((s) => s.name.trim() && s.value.trim());
+  if (specs.length && !(await db.productSpecification.count({ where: { productId } }))) {
+    const seen = new Set<string>();
+    await db.productSpecification.createMany({
+      data: specs
+        .filter((s) => !seen.has(s.name.toLowerCase()) && seen.add(s.name.toLowerCase()))
+        .slice(0, 40)
+        .map((s, i) => ({ productId, name: s.name.trim(), value: s.value.trim(), source: "MANUAL" as const, verified: false, position: i })),
+    });
+  }
+}
 
 /** Errors that should be retried later (network, rate limit, transient AI). */
 export class RetryableError extends Error {
@@ -142,12 +174,8 @@ export async function runImportJob(job: ImportJob): Promise<{ status: "COMPLETED
     if (manual?.categoryId) {
       await db.productCategory.create({ data: { productId: product.id, categoryId: manual.categoryId } }).catch(() => undefined);
     }
-    if (manual?.imageUrl?.startsWith("https://")) {
-      await db.productImage.create({
-        data: { productId: product.id, url: manual.imageUrl, alt: manual.imageAlt || null, source: "MANUAL_URL", isPrimary: true },
-      });
-    }
   }
+  await applyManualMedia(product.id, manual);
   await db.importJob.update({ where: { id: job.id }, data: { productId: product.id } });
 
   // Affiliate link: keep the submitted link exactly as given (never rewrite tags).

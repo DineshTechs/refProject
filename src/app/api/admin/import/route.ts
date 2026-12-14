@@ -18,6 +18,8 @@ const schema = z.object({
       categoryId: z.string().optional(),
       imageUrl: z.union([z.literal(""), z.string().url().startsWith("https://")]).optional(),
       imageAlt: z.string().trim().max(200).optional(),
+      images: z.array(z.string().url().startsWith("https://")).max(10).optional(),
+      specs: z.array(z.object({ name: z.string().trim().max(80), value: z.string().trim().max(400) })).max(40).optional(),
     })
     .optional(),
 });

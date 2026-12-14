@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
+  ScanSearch,
   BarChart3,
   BookOpen,
   Bot,
@@ -29,12 +30,13 @@ import { Button } from "@/components/ui/button";
 export type NavRole = "OWNER" | "ADMIN" | "EDITOR";
 
 // Pages a product editor may open; every other item needs an owner or admin.
-const EDITOR_PAGES = new Set(["/admin", "/admin/import", "/admin/import/bulk", "/admin/products", "/admin/import-history"]);
+const EDITOR_PAGES = new Set(["/admin", "/admin/import", "/admin/import/bulk", "/admin/scraper", "/admin/products", "/admin/import-history"]);
 
 export const ADMIN_NAV = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/admin/import", label: "Import Product", icon: DownloadCloud, exact: true },
   { href: "/admin/import/bulk", label: "Bulk Import", icon: Files },
+  { href: "/admin/scraper", label: "Amazon Scraper", icon: ScanSearch },
   { href: "/admin/products", label: "All Products", icon: Package },
   { href: "/admin/categories", label: "Categories", icon: FolderTree },
   { href: "/admin/guides", label: "Buying Guides", icon: BookOpen },

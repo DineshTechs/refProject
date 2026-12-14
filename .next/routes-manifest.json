@@ -324,6 +324,12 @@
       "namedRegex": "^/admin/products/new(?:/)?$"
     },
     {
+      "page": "/admin/scraper",
+      "regex": "^/admin/scraper(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/admin/scraper(?:/)?$"
+    },
+    {
       "page": "/admin/seo",
       "regex": "^/admin/seo(?:/)?$",
       "routeKeys": {},
@@ -376,6 +382,12 @@
       "regex": "^/api/admin/import/bulk(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/api/admin/import/bulk(?:/)?$"
+    },
+    {
+      "page": "/api/admin/scraper",
+      "regex": "^/api/admin/scraper(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/admin/scraper(?:/)?$"
     },
     {
       "page": "/api/admin/subscribers/export",
