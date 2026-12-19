@@ -258,6 +258,12 @@
       "namedRegex": "^/admin/account(?:/)?$"
     },
     {
+      "page": "/admin/affiliate-ids",
+      "regex": "^/admin/affiliate\\-ids(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/admin/affiliate\\-ids(?:/)?$"
+    },
+    {
       "page": "/admin/analytics",
       "regex": "^/admin/analytics(?:/)?$",
       "routeKeys": {},
@@ -382,6 +388,12 @@
       "regex": "^/admin/team(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/admin/team(?:/)?$"
+    },
+    {
+      "page": "/api/admin/affiliate-ids/export",
+      "regex": "^/api/admin/affiliate\\-ids/export(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/admin/affiliate\\-ids/export(?:/)?$"
     },
     {
       "page": "/api/admin/analytics/export",
