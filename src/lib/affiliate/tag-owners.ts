@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { AMAZON_LINKS, FLIPKART_MARKETPLACE } from "@/lib/flipkart/url";
-import { getSettings } from "@/lib/settings";
+import { listAffiliateIds } from "@/lib/affiliate/registry";
 import { buildAffiliateUrl, inspectAffiliateUrl, PARTNER_TAG_RE } from "@/lib/amazon/url";
 import { getMarketplace, MARKETPLACES } from "@/lib/amazon/marketplaces";
 
@@ -11,16 +11,13 @@ import { getMarketplace, MARKETPLACES } from "@/lib/amazon/marketplaces";
  */
 export type TagOwner = { tag: string; owner: string };
 
-/** All known tags: team members' own tags, then the site tags from Amazon settings. */
+/** All known Amazon tags: team members' own tags, then the site tags (see Affiliate IDs). */
 export async function getTagOwners(): Promise<Map<string, TagOwner>> {
-  const [amazon, members] = await Promise.all([
-    getSettings("amazon"),
-    db.admin.findMany({ where: { affiliateTags: { isEmpty: false } }, select: { name: true, affiliateTags: true } }),
-  ]);
+  const ids = await listAffiliateIds();
   const map = new Map<string, TagOwner>();
-  for (const m of members) for (const t of m.affiliateTags) map.set(t.toLowerCase(), { tag: t, owner: m.name });
-  for (const t of [amazon.partnerTag, ...amazon.additionalPartnerTags].filter(Boolean)) {
-    if (!map.has(t.toLowerCase())) map.set(t.toLowerCase(), { tag: t, owner: "Site tag (Amazon settings)" });
+  for (const e of ids) {
+    if (e.store !== "AMAZON" || map.has(e.id.toLowerCase())) continue;
+    map.set(e.id.toLowerCase(), { tag: e.id, owner: e.kind === "member" ? e.owner : e.kind === "default" ? "Site default tag" : "Site tag" });
   }
   return map;
 }

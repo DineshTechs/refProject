@@ -4,6 +4,7 @@ import { requestInfo, deviceTypeFromUA } from "@/lib/request";
 import { isBot, visitorHash } from "@/lib/analytics/track";
 import { marketplaceForHost, SHORT_LINK_HOSTS } from "@/lib/amazon/marketplaces";
 import { isFlipkartHost } from "@/lib/flipkart/url";
+import { idFromUrl, storeOfMarketplace } from "@/lib/affiliate/ids";
 
 function isAmazonUrl(url: string) {
   try {
@@ -24,7 +25,7 @@ function isAmazonUrl(url: string) {
 export async function GET(req: NextRequest, ctx: RouteContext<"/go/[id]">) {
   const { id } = await ctx.params;
   const link = /^[a-z0-9]{10,40}$/i.test(id)
-    ? await db.affiliateLink.findUnique({ where: { id }, select: { id: true, url: true, productId: true, product: { select: { status: true } } } })
+    ? await db.affiliateLink.findUnique({ where: { id }, select: { id: true, url: true, productId: true, marketplace: true, trackingTag: true, product: { select: { status: true } } } })
     : null;
 
   // Only redirect to Amazon or Flipkart URLs we stored ourselves (no open redirect).
@@ -42,6 +43,10 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/go/[id]">) {
     // ignore
   }
 
+  // Save the affiliate ID the visitor is sent with, so reports stay right after an ID switch.
+  const store = storeOfMarketplace(link.marketplace);
+  const trackingTag = (idFromUrl(store, link.url) ?? link.trackingTag)?.slice(0, 64) ?? null;
+
   if (!isBot(info.userAgent) && link.product.status === "PUBLISHED") {
     after(() =>
       db.affiliateClick
@@ -55,6 +60,8 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/go/[id]">) {
             deviceType: deviceTypeFromUA(info.userAgent),
             country: info.country,
             visitorHash: visitorHash(info),
+            trackingTag,
+            store,
           },
         })
         .catch((e) => console.error("click log failed", e)),

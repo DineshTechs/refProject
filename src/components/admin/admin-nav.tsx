@@ -5,6 +5,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import {
   ScanSearch,
   BarChart3,
+  BadgeIndianRupee,
   BookOpen,
   Bot,
   Columns3,
@@ -44,6 +45,7 @@ export const ADMIN_NAV = [
   { href: "/admin/comparisons", label: "Comparisons", icon: Columns3 },
   { href: "/admin/pages", label: "Pages", icon: FileText },
   { href: "/admin/analytics", label: "Affiliate Analytics", icon: BarChart3 },
+  { href: "/admin/affiliate-ids", label: "Affiliate IDs", icon: BadgeIndianRupee },
   { href: "/admin/seo", label: "SEO Manager", icon: Search },
   { href: "/admin/import-history", label: "Import History", icon: History },
   { href: "/admin/settings/ai", label: "AI Settings", icon: Bot },
