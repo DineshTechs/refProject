@@ -16,11 +16,13 @@ export function GoogleTagManagerHead({ id, requireConsent }: { id: string; requi
     `(function(){var c=null;try{c=localStorage.getItem('cookie-consent');}catch(e){}` +
     `var v=(c==='granted'||(${requireConsent ? "false" : "true"}&&c!=='denied'))?'granted':'denied';` +
     `gtag('consent','default',{ad_storage:v,ad_user_data:v,ad_personalization:v,analytics_storage:v,wait_for_update:500});})();\n` +
-    `gtag('js', new Date());`;
+    // The gtm.js event is what Tag Manager's Initialization / Container Loaded / All Pages triggers fire on.
+    `dataLayer.push({'gtm.start':new Date().getTime(),event:'gtm.js'});`;
   return (
     <>
-      <script async src={`https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(id)}`} />
+      {/* Consent defaults must reach the dataLayer before the container runs. */}
       <script id="gtm-init" dangerouslySetInnerHTML={{ __html: init }} />
+      <script async src={`https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(id)}`} />
     </>
   );
 }
