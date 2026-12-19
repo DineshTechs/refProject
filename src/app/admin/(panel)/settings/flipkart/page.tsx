@@ -33,6 +33,7 @@ export default async function FlipkartSettingsPage() {
           fields={[
             { type: "switch", name: "enabled", label: "Use the Flipkart Affiliate API for prices" },
             { type: "text", name: "affiliateId", label: "Affiliate tracking ID (affid)", placeholder: "yourname", hint: "Added to Flipkart links that don't already carry an affid." },
+            { type: "list", name: "additionalAffiliateIds", label: "Additional affiliate IDs", hint: "Optional, one per line. Used to recognise your own links. Manage all IDs in Affiliate IDs." },
             { type: "secret", name: "apiToken", label: "Affiliate API token", status: token },
             { type: "switch", name: "showPrices", label: "Show Flipkart prices and the price comparison (with timestamp)" },
             { type: "number", name: "priceCacheHours", label: "Show a Flipkart price for up to (hours)", min: 1, max: 24, hint: "Older prices are hidden and the button just says Check Price." },

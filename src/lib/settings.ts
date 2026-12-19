@@ -52,6 +52,8 @@ export const flipkartSettingsSchema = z.object({
   enabled: z.boolean().default(true),
   /** Flipkart affiliate tracking ID (affid), added to Flipkart links that have none. */
   affiliateId: z.string().trim().max(64).regex(/^[A-Za-z0-9_.-]*$/, "Letters, numbers, dot, dash and underscore only").default(""),
+  /** Other site Flipkart affiliate IDs, used to recognise your own links. */
+  additionalAffiliateIds: z.array(z.string().trim().max(64).regex(/^[A-Za-z0-9_.-]+$/)).max(20).default([]),
   showPrices: z.boolean().default(true),
   /** A Flipkart price is shown only if fetched within this many hours. */
   priceCacheHours: z.number().int().min(1).max(24).default(6),

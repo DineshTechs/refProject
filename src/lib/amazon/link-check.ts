@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { getSettings } from "@/lib/settings";
+import { listAffiliateIds } from "@/lib/affiliate/registry";
 import { inspectAffiliateUrl } from "@/lib/amazon/url";
 import { FLIPKART_MARKETPLACE, inspectFlipkartUrl, isFlipkartLink } from "@/lib/flipkart/url";
 
@@ -14,8 +14,10 @@ import { FLIPKART_MARKETPLACE, inspectFlipkartUrl, isFlipkartLink } from "@/lib/
  * links BROKEN when Amazon reports the item as not accessible.
  */
 export async function checkAffiliateLinks(opts: { productId?: string; limit?: number } = {}) {
-  const [amazon, flipkart] = await Promise.all([getSettings("amazon"), getSettings("flipkart")]);
-  const ownTags = new Set([amazon.partnerTag, ...amazon.additionalPartnerTags].filter(Boolean).map((t) => t.toLowerCase()));
+  // Site and team members' IDs all count as your own (managed in Admin > Affiliate IDs).
+  const ids = await listAffiliateIds();
+  const ownTags = new Set(ids.filter((e) => e.store === "AMAZON").map((e) => e.id.toLowerCase()));
+  const ownFlipkart = new Set(ids.filter((e) => e.store === "FLIPKART").map((e) => e.id.toLowerCase()));
   const links = await db.affiliateLink.findMany({
     where: opts.productId ? { productId: opts.productId } : {},
     orderBy: { lastCheckedAt: "asc" }, // never-checked (null) links sort first on MongoDB
@@ -38,9 +40,9 @@ export async function checkAffiliateLinks(opts: { productId?: string; limit?: nu
       } else if (!f.isShortLink && !f.affid) {
         status = "MISSING_TAG";
         note = "No affid in the Flipkart link, so purchases may not be attributed to you.";
-      } else if (f.affid && flipkart.affiliateId && f.affid.toLowerCase() !== flipkart.affiliateId.toLowerCase()) {
+      } else if (f.affid && ownFlipkart.size && !ownFlipkart.has(f.affid.toLowerCase())) {
         status = "MISSING_TAG";
-        note = `Flipkart affid "${f.affid}" is not your configured affiliate ID.`;
+        note = `Flipkart affid "${f.affid}" is not one of your affiliate IDs.`;
       }
       counts[status]++;
       await db.affiliateLink.update({ where: { id: l.id }, data: { status, statusNote: note, lastCheckedAt: new Date() } });

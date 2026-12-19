@@ -109,6 +109,8 @@ model Admin {
   role         AdminRole   @default(ADMIN)
   /// Amazon tracking IDs (e.g. name-21) that belong to this person, used to show whose link a product carries.
   affiliateTags String[]   @default([])
+  /// Flipkart affiliate IDs (affid) that belong to this person.
+  flipkartIds   String[]   @default([])
   isActive     Boolean     @default(true)
   lastLoginAt  DateTime?
   failedLogins Int         @default(0)
@@ -430,10 +432,16 @@ model AffiliateClick {
   deviceType  String?
   country     String?
   visitorHash String?
+  /// Affiliate ID (Amazon tag or Flipkart affid) the visitor was sent with,
+  /// saved at click time so later ID switches don't rewrite history.
+  trackingTag String?
+  /// "AMAZON" or "FLIPKART".
+  store       String?
   createdAt   DateTime       @default(now())
 
   @@index([productId, createdAt])
   @@index([createdAt])
+  @@index([trackingTag, createdAt])
 }
 
 /// First-party page view events (no cookies, visitor hash rotates daily).
