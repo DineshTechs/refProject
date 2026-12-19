@@ -21,8 +21,8 @@ export const siteSettingsSchema = z.object({
   contactEmail: z.union([z.literal(""), z.string().email()]).default(""),
   defaultLanguage: z.enum(["en", "hi"]).default("en"),
   gaMeasurementId: z.union([z.literal(""), z.string().regex(/^G-[A-Z0-9]+$/)]).default(""),
-  /** Google Tag Manager container ID. Loaded with the same consent rules as GA4. */
-  gtmContainerId: z.union([z.literal(""), z.string().trim().toUpperCase().regex(/^GTM-[A-Z0-9]+$/, "Use the form GTM-XXXXXXX")]).default("GTM-MGM9NRD5"),
+  /** Google Tag Manager container ID. Always in the page HTML; Consent Mode keeps it cookie-free until Accept. */
+  gtmContainerId: z.union([z.literal(""), z.string().trim().toUpperCase().regex(/^GTM-[A-Z0-9]+$/, "Use the form GTM-XXXXXXX")]).default("GTM-NS2NJ3HV"),
   /** Meta (Facebook) Pixel ID: digits only. Same consent rules as GA4. */
   metaPixelId: z.union([z.literal(""), z.string().trim().regex(/^\d{6,20}$/, "The Pixel ID is a number, e.g. 123456789012345")]).default(""),
   /** Microsoft Clarity project ID. Same consent rules as GA4. */

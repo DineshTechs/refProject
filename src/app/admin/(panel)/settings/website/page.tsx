@@ -137,7 +137,7 @@ export default async function WebsiteSettingsPage() {
           <SettingsForm
             group="site"
             title="Tracking tags & site verification"
-            description="Tags load on public pages only (never in admin). When “Load analytics tags only after consent” is on (Compliance tab), they load after the visitor accepts the cookie banner. Leave a field empty to turn that tag off."
+            description="Tags load on public pages only (never in admin). When “Load analytics tags only after consent” is on (Compliance tab), they load after the visitor accepts the cookie banner (Tag Manager loads at once but waits for consent through Google Consent Mode). Leave a field empty to turn that tag off."
             initial={site}
             fields={[
               {
@@ -145,7 +145,7 @@ export default async function WebsiteSettingsPage() {
                 name: "gtmContainerId",
                 label: "Google Tag Manager container ID",
                 placeholder: "GTM-XXXXXXX",
-                hint: "Tag Manager > your container: the ID at the top, next to Workspace.",
+                hint: "Tag Manager > your container: the ID at the top, next to Workspace. It is in every public page’s HTML; with consent required, Google Consent Mode keeps it from setting tracking cookies until the visitor accepts.",
                 helpUrl: "https://tagmanager.google.com/",
                 helpLabel: "Open Tag Manager",
               },

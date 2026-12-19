@@ -22,7 +22,10 @@ export function proxy(request: NextRequest) {
     }
   }
 
-  const res = NextResponse.next();
+  // Tells the root layout to leave public-site tags (Google Tag Manager) out of admin pages.
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-admin-area", "1");
+  const res = NextResponse.next({ request: { headers: requestHeaders } });
   if (pathname.startsWith("/admin") || pathname.startsWith("/api/admin")) {
     res.headers.set("X-Robots-Tag", "noindex, nofollow");
     res.headers.set("Cache-Control", "no-store");

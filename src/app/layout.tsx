@@ -2,7 +2,10 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { headers } from "next/headers";
 import { siteUrl } from "@/lib/env";
+import { getSettings } from "@/lib/settings";
+import { GoogleTagManagerHead, GoogleTagManagerNoscript } from "@/components/site/gtm";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-sans", subsets: ["latin"], display: "swap" });
@@ -19,10 +22,24 @@ export const viewport: Viewport = {
   themeColor: "#ffffff",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+/** Tag Manager container for public pages; none in admin (the proxy marks admin requests). */
+async function tagManager(): Promise<{ id: string; requireConsent: boolean } | null> {
+  if ((await headers()).get("x-admin-area") === "1") return null;
+  try {
+    const [site, compliance] = await Promise.all([getSettings("site"), getSettings("compliance")]);
+    return site.gtmContainerId ? { id: site.gtmContainerId, requireConsent: compliance.analyticsRequiresConsent } : null;
+  } catch {
+    return null; // never break a page over analytics
+  }
+}
+
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const gtm = await tagManager();
   return (
     <html lang="en-IN" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+      <head>{gtm ? <GoogleTagManagerHead id={gtm.id} requireConsent={gtm.requireConsent} /> : null}</head>
       <body className="min-h-full flex flex-col bg-background text-foreground">
+        {gtm ? <GoogleTagManagerNoscript id={gtm.id} /> : null}
         <TooltipProvider>{children}</TooltipProvider>
         <Toaster richColors position="top-right" />
       </body>
