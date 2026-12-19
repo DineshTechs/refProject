@@ -21,6 +21,7 @@ import {
   Settings,
   ShoppingBag,
   ShoppingCart,
+  UserCog,
   Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -30,7 +31,7 @@ import { Button } from "@/components/ui/button";
 export type NavRole = "OWNER" | "ADMIN" | "EDITOR";
 
 // Pages a product editor may open; every other item needs an owner or admin.
-const EDITOR_PAGES = new Set(["/admin", "/admin/import", "/admin/import/bulk", "/admin/scraper", "/admin/products", "/admin/import-history"]);
+const EDITOR_PAGES = new Set(["/admin", "/admin/import", "/admin/import/bulk", "/admin/scraper", "/admin/products", "/admin/import-history", "/admin/account"]);
 
 export const ADMIN_NAV = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
@@ -51,6 +52,7 @@ export const ADMIN_NAV = [
   { href: "/admin/settings/flipkart", label: "Flipkart Settings", icon: ShoppingBag },
   { href: "/admin/settings/website", label: "Website Settings", icon: Settings },
   { href: "/admin/team", label: "Team", icon: Users },
+  { href: "/admin/account", label: "My Account", icon: UserCog },
 ] as const;
 
 function visibleFor(role: NavRole) {

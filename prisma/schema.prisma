@@ -117,6 +117,7 @@ model Admin {
   updatedAt    DateTime    @updatedAt
   sessions     Session[]
   loginChallenges LoginChallenge[]
+  passwordResets PasswordReset[]
   auditLogs    AuditLog[]
   importJobs   ImportJob[]
 }
@@ -150,6 +151,21 @@ model LoginChallenge {
   lastSentAt DateTime @default(now())
   expiresAt DateTime
   nextPath  String?
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  @@index([adminId])
+  @@index([expiresAt])
+}
+
+/// "Forgot password" link emailed to an admin. Single use, short-lived.
+model PasswordReset {
+  id        String   @id @default(cuid()) @map("_id")
+  /// sha256 of the token in the emailed link.
+  tokenHash String   @unique
+  adminId   String
+  admin     Admin    @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
   ipAddress String?
   createdAt DateTime @default(now())
 

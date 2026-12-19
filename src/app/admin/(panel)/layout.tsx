@@ -28,10 +28,10 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
                 <ExternalLink /> View site
               </Link>
             </Button>
-            <span className="hidden text-sm text-muted-foreground sm:inline">
+            <Link href="/admin/account" className="hidden text-sm text-muted-foreground underline-offset-4 hover:underline sm:inline" title="My account: password and signed-in devices">
               {admin.name}
               {admin.role === "EDITOR" ? " · Product editor" : null}
-            </span>
+            </Link>
             <form action={logout}>
               <Button variant="outline" size="sm" type="submit">
                 <LogOut /> Sign out
