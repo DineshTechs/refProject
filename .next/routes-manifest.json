@@ -252,6 +252,12 @@
       "namedRegex": "^/admin(?:/)?$"
     },
     {
+      "page": "/admin/account",
+      "regex": "^/admin/account(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/admin/account(?:/)?$"
+    },
+    {
       "page": "/admin/analytics",
       "regex": "^/admin/analytics(?:/)?$",
       "routeKeys": {},
@@ -268,6 +274,12 @@
       "regex": "^/admin/comparisons(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/admin/comparisons(?:/)?$"
+    },
+    {
+      "page": "/admin/forgot-password",
+      "regex": "^/admin/forgot\\-password(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/admin/forgot\\-password(?:/)?$"
     },
     {
       "page": "/admin/guides",
@@ -322,6 +334,12 @@
       "regex": "^/admin/products/new(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/admin/products/new(?:/)?$"
+    },
+    {
+      "page": "/admin/reset-password",
+      "regex": "^/admin/reset\\-password(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/admin/reset\\-password(?:/)?$"
     },
     {
       "page": "/admin/scraper",
