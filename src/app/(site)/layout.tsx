@@ -127,7 +127,7 @@ export default async function SiteLayout({ children }: LayoutProps<"/">) {
       </footer>
       <CompareTray />
       <Suspense fallback={null}>
-        <ConsentAndAnalytics gaId={site.gaMeasurementId} requireConsent={compliance.analyticsRequiresConsent} showBanner={compliance.showCookieBanner} />
+        <ConsentAndAnalytics gaId={site.gaMeasurementId} gtmId={site.gtmContainerId} metaPixelId={site.metaPixelId} clarityId={site.clarityProjectId} requireConsent={compliance.analyticsRequiresConsent} showBanner={compliance.showCookieBanner} />
       </Suspense>
     </>
   );

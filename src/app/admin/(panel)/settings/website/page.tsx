@@ -36,7 +36,7 @@ export default async function WebsiteSettingsPage() {
           <TabsTrigger value="compliance">Compliance</TabsTrigger>
           <TabsTrigger value="homepage">Homepage</TabsTrigger>
           <TabsTrigger value="menus">Menus</TabsTrigger>
-          <TabsTrigger value="integrations">Google & email</TabsTrigger>
+          <TabsTrigger value="integrations">Tracking & email</TabsTrigger>
         </TabsList>
 
         <TabsContent value="general">
@@ -117,7 +117,7 @@ export default async function WebsiteSettingsPage() {
               { type: "textarea", name: "independenceStatement", label: "Independence statement", rows: 2 },
               { type: "textarea", name: "priceDisclaimer", label: "Price & availability disclaimer", rows: 2 },
               { type: "switch", name: "showCookieBanner", label: "Show cookie consent banner" },
-              { type: "switch", name: "analyticsRequiresConsent", label: "Load Google Analytics only after consent" },
+              { type: "switch", name: "analyticsRequiresConsent", label: "Load analytics tags (GA4, Tag Manager, Meta Pixel, Clarity) only after consent" },
               { type: "number", name: "clickRetentionDays", label: "Keep click & page-view records (days)", min: 30, max: 1095 },
             ]}
           />
@@ -136,12 +136,60 @@ export default async function WebsiteSettingsPage() {
         <TabsContent value="integrations" className="space-y-4">
           <SettingsForm
             group="site"
-            title="Google Analytics & Search Console verification"
+            title="Tracking tags & site verification"
+            description="Tags load on public pages only (never in admin). When “Load analytics tags only after consent” is on (Compliance tab), they load after the visitor accepts the cookie banner. Leave a field empty to turn that tag off."
             initial={site}
             fields={[
-              { type: "text", name: "gaMeasurementId", label: "GA4 Measurement ID", placeholder: "G-XXXXXXXXXX" },
-              { type: "text", name: "gscVerification", label: "Search Console HTML-tag verification code", hint: "The content value of the google-site-verification meta tag." },
-              { type: "text", name: "bingVerification", label: "Bing Webmaster Tools verification code", hint: "The content value of the msvalidate.01 meta tag (Bing also powers Yahoo and DuckDuckGo results)." },
+              {
+                type: "text",
+                name: "gtmContainerId",
+                label: "Google Tag Manager container ID",
+                placeholder: "GTM-XXXXXXX",
+                hint: "Tag Manager > your container: the ID at the top, next to Workspace.",
+                helpUrl: "https://tagmanager.google.com/",
+                helpLabel: "Open Tag Manager",
+              },
+              {
+                type: "text",
+                name: "gaMeasurementId",
+                label: "GA4 Measurement ID",
+                placeholder: "G-XXXXXXXXXX",
+                hint: "Admin > Data streams > your web stream. Leave empty if GA4 is already a tag inside Tag Manager, or each visit is counted twice.",
+                helpUrl: "https://support.google.com/analytics/answer/12270356",
+              },
+              {
+                type: "text",
+                name: "metaPixelId",
+                label: "Meta (Facebook) Pixel ID",
+                placeholder: "123456789012345",
+                hint: "Events Manager > Data sources > your pixel. Skip it if the pixel is added through Tag Manager.",
+                helpUrl: "https://www.facebook.com/business/help/952192354843755",
+              },
+              {
+                type: "text",
+                name: "clarityProjectId",
+                label: "Microsoft Clarity project ID",
+                placeholder: "abcd1234ef",
+                hint: "Free heatmaps and session recordings. Settings > Overview > Project ID.",
+                helpUrl: "https://clarity.microsoft.com/",
+                helpLabel: "Open Clarity",
+              },
+              {
+                type: "text",
+                name: "gscVerification",
+                label: "Google Search Console verification code",
+                hint: "Add property > URL prefix > HTML tag: paste the content value (or the whole meta tag).",
+                helpUrl: "https://search.google.com/search-console/welcome",
+                helpLabel: "Open Search Console",
+              },
+              {
+                type: "text",
+                name: "bingVerification",
+                label: "Bing Webmaster Tools verification code",
+                hint: "The content value of the msvalidate.01 meta tag (Bing also powers Yahoo and DuckDuckGo results). You can also import your site from Search Console there.",
+                helpUrl: "https://www.bing.com/webmasters/",
+                helpLabel: "Open Bing Webmaster Tools",
+              },
             ]}
           />
           <SettingsForm

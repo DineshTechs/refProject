@@ -14,7 +14,11 @@ import { Field } from "@/components/admin/form-fields";
 import { saveSettingsAction } from "@/app/admin/(panel)/settings/actions";
 import type { SettingGroup } from "@/lib/settings";
 
-export type SettingField =
+/** Optional "Where to get this" link shown under a field. */
+type Help = { helpUrl?: string; helpLabel?: string };
+
+export type SettingField = Help &
+  (
   | { type: "text" | "url" | "email"; name: string; label: string; hint?: string; placeholder?: string }
   | { type: "textarea"; name: string; label: string; hint?: string; rows?: number }
   | { type: "number"; name: string; label: string; hint?: string; min?: number; max?: number; step?: number }
@@ -28,7 +32,21 @@ export type SettingField =
       hint?: string;
       status: { configured: boolean; source: "database" | "environment" | null; masked: string };
       multiline?: boolean;
-    };
+    }
+  );
+
+function hintOf(f: SettingField, fallback?: string): React.ReactNode {
+  const text = f.hint ?? fallback;
+  if (!f.helpUrl) return text;
+  return (
+    <>
+      {text ? <>{text} </> : null}
+      <a href={f.helpUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">
+        {f.helpLabel ?? "Where to get this"}
+      </a>
+    </>
+  );
+}
 
 function getPath(obj: Record<string, unknown>, path: string): unknown {
   return path.split(".").reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], obj);
@@ -84,19 +102,19 @@ export function SettingsForm({
               case "url":
               case "email":
                 return (
-                  <Field key={f.name} label={f.label} hint={f.hint} htmlFor={id}>
+                  <Field key={f.name} label={f.label} hint={hintOf(f)} htmlFor={id}>
                     <Input id={id} type={f.type} placeholder={f.placeholder} value={(v as string) ?? ""} onChange={(e) => update(e.target.value)} />
                   </Field>
                 );
               case "textarea":
                 return (
-                  <Field key={f.name} label={f.label} hint={f.hint} htmlFor={id} className="md:col-span-2">
+                  <Field key={f.name} label={f.label} hint={hintOf(f)} htmlFor={id} className="md:col-span-2">
                     <Textarea id={id} rows={f.rows ?? 3} value={(v as string) ?? ""} onChange={(e) => update(e.target.value)} />
                   </Field>
                 );
               case "number":
                 return (
-                  <Field key={f.name} label={f.label} hint={f.hint} htmlFor={id}>
+                  <Field key={f.name} label={f.label} hint={hintOf(f)} htmlFor={id}>
                     <Input
                       id={id}
                       type="number"
@@ -110,7 +128,7 @@ export function SettingsForm({
                 );
               case "switch":
                 return (
-                  <Field key={f.name} label={f.label} hint={f.hint}>
+                  <Field key={f.name} label={f.label} hint={hintOf(f)}>
                     <div>
                       <Switch checked={!!v} onCheckedChange={(c) => update(c)} />
                     </div>
@@ -118,7 +136,7 @@ export function SettingsForm({
                 );
               case "select":
                 return (
-                  <Field key={f.name} label={f.label} hint={f.hint} htmlFor={id}>
+                  <Field key={f.name} label={f.label} hint={hintOf(f)} htmlFor={id}>
                     <select id={id} className="h-9 w-full rounded-lg border bg-background px-2 text-sm" value={(v as string) ?? ""} onChange={(e) => update(e.target.value)}>
                       {f.options.map((o) => (
                         <option key={o.value} value={o.value}>
@@ -130,7 +148,7 @@ export function SettingsForm({
                 );
               case "list":
                 return (
-                  <Field key={f.name} label={f.label} hint={f.hint ?? "One per line."} htmlFor={id}>
+                  <Field key={f.name} label={f.label} hint={hintOf(f, "One per line.")} htmlFor={id}>
                     <Textarea
                       id={id}
                       rows={3}

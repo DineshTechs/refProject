@@ -21,6 +21,12 @@ export const siteSettingsSchema = z.object({
   contactEmail: z.union([z.literal(""), z.string().email()]).default(""),
   defaultLanguage: z.enum(["en", "hi"]).default("en"),
   gaMeasurementId: z.union([z.literal(""), z.string().regex(/^G-[A-Z0-9]+$/)]).default(""),
+  /** Google Tag Manager container ID. Loaded with the same consent rules as GA4. */
+  gtmContainerId: z.union([z.literal(""), z.string().trim().toUpperCase().regex(/^GTM-[A-Z0-9]+$/, "Use the form GTM-XXXXXXX")]).default("GTM-MGM9NRD5"),
+  /** Meta (Facebook) Pixel ID: digits only. Same consent rules as GA4. */
+  metaPixelId: z.union([z.literal(""), z.string().trim().regex(/^\d{6,20}$/, "The Pixel ID is a number, e.g. 123456789012345")]).default(""),
+  /** Microsoft Clarity project ID. Same consent rules as GA4. */
+  clarityProjectId: z.union([z.literal(""), z.string().trim().regex(/^[a-z0-9]{6,20}$/i, "Letters and numbers only, e.g. abcd1234ef")]).default(""),
   gscVerification: z.string().max(200).default(""),
   bingVerification: z.string().max(200).default(""),
   social: z
