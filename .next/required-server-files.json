@@ -106,7 +106,7 @@
         "transform": "lodash/{{member}}"
       }
     },
-    "outputFileTracingRoot": "D:\\WebApps\\refProject-affiliate-ids",
+    "outputFileTracingRoot": "D:\\WebApps\\refProject",
     "enablePrerenderSourceMaps": true,
     "cacheComponents": false,
     "cacheLife": {
@@ -345,14 +345,14 @@
     "serverExternalPackages": [
       "@node-rs/argon2"
     ],
-    "repoRoot": "D:\\WebApps\\refProject-affiliate-ids",
+    "repoRoot": "D:\\WebApps\\refProject",
     "turbopack": {
-      "root": "D:\\WebApps\\refProject-affiliate-ids"
+      "root": "D:\\WebApps\\refProject"
     },
     "distDirRoot": ".next",
     "supportsImmutableAssets": false
   },
-  "appDir": "D:\\WebApps\\refProject-affiliate-ids",
+  "appDir": "D:\\WebApps\\refProject",
   "relativeAppDir": "",
   "files": [
     ".next\\package.json",
