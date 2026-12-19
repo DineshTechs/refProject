@@ -157,7 +157,7 @@ export default async function WebsiteSettingsPage() {
           <SettingsForm
             group="smtp"
             title="SMTP (email)"
-            description="Optional. When set, each contact-form message is also emailed to you (messages are always kept in Admin > Pages > Inbox)."
+            description="Optional. When set, each contact-form message is also emailed to you (messages are always kept in Admin > Pages > Inbox), and admin sign-in asks for a 6-digit code emailed to the admin's own address. Send a test email before signing out."
             initial={smtp}
             fields={[
               { type: "text", name: "host", label: "SMTP host" },

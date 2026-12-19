@@ -116,6 +116,7 @@ model Admin {
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
   sessions     Session[]
+  loginChallenges LoginChallenge[]
   auditLogs    AuditLog[]
   importJobs   ImportJob[]
 }
@@ -129,6 +130,27 @@ model Session {
   expiresAt DateTime
   ipAddress String?
   userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([adminId])
+  @@index([expiresAt])
+}
+
+/// Second sign-in step: a one-time code emailed to the admin after a correct password.
+model LoginChallenge {
+  id        String   @id @default(cuid()) @map("_id")
+  /// sha256 of the random token kept in the browser's short-lived 2FA cookie.
+  tokenHash String   @unique
+  adminId   String
+  admin     Admin    @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  /// HMAC of the 6-digit code (never stored in plain text).
+  codeHash  String
+  attempts  Int      @default(0)
+  sends     Int      @default(1)
+  lastSentAt DateTime @default(now())
+  expiresAt DateTime
+  nextPath  String?
+  ipAddress String?
   createdAt DateTime @default(now())
 
   @@index([adminId])

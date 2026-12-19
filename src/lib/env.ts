@@ -16,6 +16,8 @@ const schema = z.object({
     .refine((v) => Buffer.from(v, "base64").length === 32, "ENCRYPTION_KEY must be 32 bytes, base64 encoded"),
   RUN_WORKER_IN_PROCESS: z.enum(["true", "false"]).default("true"),
   TRUST_PROXY_HEADERS: z.enum(["true", "false"]).default("false"),
+  /** "off" turns off the emailed sign-in code (emergency use, e.g. when SMTP is broken). */
+  ADMIN_EMAIL_OTP: z.enum(["on", "off"]).default("on"),
 
   // Optional defaults (can be overridden in Admin > Settings)
   OPENAI_API_KEY: z.string().optional(),
