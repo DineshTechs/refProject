@@ -6,26 +6,30 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { relativeTime } from "@/lib/format";
+import { PERMISSIONS, ROLE_LABELS, ROLE_TEXT, effectivePermissions } from "@/lib/auth/permissions";
 import { AddMemberForm, MemberActions, MemberTags } from "./team-tools";
 
 export const metadata = { title: "Team" };
 
-const ROLE_INFO = {
-  OWNER: { label: "Owner", text: "Everything, including the team." },
-  ADMIN: { label: "Admin", text: "Everything except the team." },
-  EDITOR: { label: "Product editor", text: "Imports and edits products. Cannot delete products, change settings, or see analytics." },
-} as const;
+const PERMISSION_LABELS = new Map<string, string>(PERMISSIONS.map((p) => [p.key, p.label]));
+
+/** "Products, Categories, Settings" for a custom member, or a note when they have nothing. */
+function permissionSummary(role: keyof typeof ROLE_LABELS, stored: string[]) {
+  if (role !== "CUSTOM") return null;
+  const perms = effectivePermissions(role, stored);
+  return perms.length ? perms.map((k) => PERMISSION_LABELS.get(k)).join(", ") : "Dashboard and own account only";
+}
 
 export default async function TeamPage() {
   const me = await requireAdmin();
   if (me.role !== "OWNER") redirect("/admin");
   const members = await db.admin.findMany({
     orderBy: [{ createdAt: "asc" }],
-    select: { id: true, name: true, email: true, role: true, isActive: true, lastLoginAt: true, affiliateTags: true },
+    select: { id: true, name: true, email: true, role: true, permissions: true, isActive: true, lastLoginAt: true, affiliateTags: true },
   });
   return (
     <>
-      <PageHeader title="Team" description="Give other people their own login. Product editors can add and edit products, and nothing else. Add each person's Amazon tracking IDs to see whose affiliate tag each product link carries (only owners and admins can see this)." />
+      <PageHeader title="Team" description="Give other people their own login. Choose a role for each person, or pick Custom and tick exactly which sections they can use. Add each person's Amazon tracking IDs to see whose affiliate tag each product link carries (only owners and admins can see this)." />
       <div className="grid gap-6">
         <Card>
           <CardHeader>
@@ -42,8 +46,8 @@ export default async function TeamPage() {
           <CardHeader>
             <CardTitle className="text-base">People with access</CardTitle>
             <CardDescription>
-              {Object.values(ROLE_INFO)
-                .map((r) => `${r.label}: ${r.text}`)
+              {(Object.keys(ROLE_LABELS) as (keyof typeof ROLE_LABELS)[])
+                .map((r) => `${ROLE_LABELS[r]}: ${ROLE_TEXT[r]}`)
                 .join(" ")}
             </CardDescription>
           </CardHeader>
@@ -68,8 +72,11 @@ export default async function TeamPage() {
                       <div className="text-xs text-muted-foreground">{m.email}</div>
                     </TableCell>
                     <TableCell>
-                      <Badge variant={m.isActive ? "secondary" : "outline"}>{ROLE_INFO[m.role].label}</Badge>
+                      <Badge variant={m.isActive ? "secondary" : "outline"}>{ROLE_LABELS[m.role]}</Badge>
                       {m.isActive ? null : <span className="ml-2 text-xs text-muted-foreground">Deactivated</span>}
+                      {m.role === "CUSTOM" ? (
+                        <div className="mt-1 max-w-56 text-xs text-muted-foreground">{permissionSummary(m.role, m.permissions)}</div>
+                      ) : null}
                     </TableCell>
                     <TableCell>
                       <MemberTags id={m.id} name={m.name} tags={m.affiliateTags} />
@@ -79,7 +86,7 @@ export default async function TeamPage() {
                       {m.role === "OWNER" ? (
                         <span className="text-xs text-muted-foreground">Owner account</span>
                       ) : (
-                        <MemberActions id={m.id} name={m.name} role={m.role} isActive={m.isActive} />
+                        <MemberActions id={m.id} name={m.name} role={m.role} permissions={m.permissions} isActive={m.isActive} />
                       )}
                     </TableCell>
                   </TableRow>

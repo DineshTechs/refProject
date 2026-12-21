@@ -95,7 +95,7 @@ export const POST = adminRoute(async (req, _ctx, admin) => {
   // The background worker picks up the queue every few seconds; this just starts the first ones sooner.
   if (queued) after(() => drainQueue(2).catch(() => undefined));
   return json({ results }, 202);
-});
+}, "products");
 
 /** GET /api/admin/import/bulk?ids=a,b,c — status of many jobs for the progress table. */
 export const GET = adminRoute(async (req) => {
@@ -117,4 +117,4 @@ export const GET = adminRoute(async (req) => {
     },
   });
   return json({ jobs });
-});
+}, "products");

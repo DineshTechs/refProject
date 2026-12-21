@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { randomToken, sha256, safeEqual } from "@/lib/crypto";
 import type { AdminRole } from "@prisma/client";
+import { effectivePermissions, type Permission } from "@/lib/auth/permissions";
 
 const SESSION_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours
 const ROLLING_REFRESH_MS = 1000 * 60 * 60; // extend at most hourly
@@ -16,6 +17,8 @@ export type CurrentAdmin = {
   email: string;
   name: string;
   role: AdminRole;
+  /** What this account may do (see src/lib/auth/permissions.ts). */
+  permissions: Permission[];
   sessionId: string;
   csrfToken: string;
 };
@@ -68,6 +71,7 @@ export const getCurrentAdmin = cache(async (): Promise<CurrentAdmin | null> => {
     email: session.admin.email,
     name: session.admin.name,
     role: session.admin.role,
+    permissions: effectivePermissions(session.admin.role, session.admin.permissions),
     sessionId: session.id,
     csrfToken: session.csrfToken,
   };
@@ -107,15 +111,18 @@ export async function purgeExpiredSessions() {
   await db.session.deleteMany({ where: { expiresAt: { lt: new Date() } } });
 }
 
-/** Roles with full access to the admin. Editors can only import and edit products. */
-export const STAFF_ROLES: AdminRole[] = ["OWNER", "ADMIN"];
-
-/**
- * For admin pages editors may not open: sends them to the products list.
- * Server actions use requireAdmin(STAFF_ROLES), which refuses instead.
- */
-export async function requireStaffPage(): Promise<CurrentAdmin> {
+/** For server actions and route logic: refuses unless the account has the permission. */
+export async function requirePermission(perm: Permission): Promise<CurrentAdmin> {
   const admin = await requireAdmin();
-  if (!STAFF_ROLES.includes(admin.role)) redirect("/admin/products");
+  if (!admin.permissions.includes(perm)) {
+    throw new Error("You do not have permission to perform this action.");
+  }
+  return admin;
+}
+
+/** For admin pages: sends accounts without the permission back to the dashboard. */
+export async function requirePermissionPage(perm: Permission): Promise<CurrentAdmin> {
+  const admin = await requireAdmin();
+  if (!admin.permissions.includes(perm)) redirect("/admin?denied=1");
   return admin;
 }

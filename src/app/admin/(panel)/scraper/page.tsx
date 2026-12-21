@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth/session";
+import { requirePermissionPage } from "@/lib/auth/session";
 import { PageHeader } from "@/components/admin/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ScraperForm } from "./scraper-form";
@@ -7,7 +7,7 @@ import { ScraperForm } from "./scraper-form";
 export const metadata = { title: "Amazon Scraper" };
 
 export default async function ScraperPage() {
-  await requireAdmin();
+  await requirePermissionPage("products");
   const categories = await db.category.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } });
   return (
     <>

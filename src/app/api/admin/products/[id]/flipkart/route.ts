@@ -26,4 +26,4 @@ export const POST = adminRoute<Ctx>(async (_req, { params }, admin) => {
     if (e instanceof FlipkartApiError) return apiError(e.message, e.kind === "NOT_CONFIGURED" ? 412 : e.kind === "NOT_FOUND" ? 404 : 502);
     throw e;
   }
-});
+}, "products");

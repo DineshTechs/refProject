@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getSettings } from "@/lib/settings";
+import { requirePermissionPage } from "@/lib/auth/session";
 import { getCreatorsConfig, missingConfig } from "@/lib/amazon/creators-api";
 import { PageHeader } from "@/components/admin/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -8,6 +9,7 @@ import { BulkImport } from "./bulk-import";
 export const metadata = { title: "Bulk Import" };
 
 export default async function BulkImportPage() {
+  await requirePermissionPage("products");
   const [cfg, publishing] = await Promise.all([getCreatorsConfig(), getSettings("publishing")]);
   const apiMissing = missingConfig(cfg);
   return (

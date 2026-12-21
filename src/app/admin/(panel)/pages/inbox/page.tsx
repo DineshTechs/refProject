@@ -1,7 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { Download } from "lucide-react";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth/session";
+import { requirePermission, requirePermissionPage } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
 import { PageHeader } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ export const metadata = { title: "Inbox" };
 
 async function markRead(fd: FormData) {
   "use server";
-  await requireAdmin();
+  await requirePermission("inbox");
   const id = String(fd.get("id"));
   await db.contactMessage.update({ where: { id }, data: { isRead: fd.get("read") === "1" } });
   revalidatePath("/admin/pages/inbox");
@@ -20,7 +20,7 @@ async function markRead(fd: FormData) {
 
 async function removeMessage(fd: FormData) {
   "use server";
-  const admin = await requireAdmin(["OWNER", "ADMIN"]);
+  const admin = await requirePermission("inbox");
   const id = String(fd.get("id"));
   await db.contactMessage.delete({ where: { id } });
   await audit({ adminId: admin.id, action: "contact.delete", entityType: "ContactMessage", entityId: id });
@@ -28,6 +28,7 @@ async function removeMessage(fd: FormData) {
 }
 
 export default async function InboxPage() {
+  await requirePermissionPage("inbox");
   const [messages, subs] = await Promise.all([
     db.contactMessage.findMany({ orderBy: { createdAt: "desc" }, take: 200 }),
     db.newsletterSubscriber.groupBy({ by: ["status"], _count: { _all: true } }),

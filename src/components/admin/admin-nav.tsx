@@ -28,11 +28,10 @@ import {
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
+import { canOpenPath, type Permission, type Role } from "@/lib/auth/permissions";
 
-export type NavRole = "OWNER" | "ADMIN" | "EDITOR";
-
-// Pages a product editor may open; every other item needs an owner or admin.
-const EDITOR_PAGES = new Set(["/admin", "/admin/import", "/admin/import/bulk", "/admin/scraper", "/admin/products", "/admin/import-history", "/admin/account"]);
+/** Who is looking at the sidebar: links they may not open are hidden. */
+export type NavAccess = { role: Role; permissions: Permission[] };
 
 export const ADMIN_NAV = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
@@ -57,20 +56,17 @@ export const ADMIN_NAV = [
   { href: "/admin/account", label: "My Account", icon: UserCog },
 ] as const;
 
-function visibleFor(role: NavRole) {
-  return ADMIN_NAV.filter((item) => {
-    if (item.href === "/admin/team") return role === "OWNER";
-    return role !== "EDITOR" || EDITOR_PAGES.has(item.href);
-  });
+function visibleFor(access: NavAccess) {
+  return ADMIN_NAV.filter((item) => canOpenPath(access, item.href));
 }
 
-function NavLinks({ role, onNavigate }: { role: NavRole; onNavigate?: () => void }) {
+function NavLinks({ access, onNavigate }: { access: NavAccess; onNavigate?: () => void }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const giftTab = pathname.startsWith("/admin/guides") && searchParams.get("kind") === "gift";
   return (
     <nav className="flex flex-col gap-0.5 p-2">
-      {visibleFor(role).map((item) => {
+      {visibleFor(access).map((item) => {
         const active =
           item.href === "/admin/guides?kind=gift"
             ? giftTab
@@ -99,18 +95,18 @@ function NavLinks({ role, onNavigate }: { role: NavRole; onNavigate?: () => void
   );
 }
 
-export function AdminSidebar({ role }: { role: NavRole }) {
+export function AdminSidebar({ access }: { access: NavAccess }) {
   return (
     <aside className="hidden w-60 shrink-0 border-r bg-background lg:block">
       <div className="sticky top-0 max-h-screen overflow-y-auto">
         <div className="flex h-14 items-center border-b px-5 font-semibold">Affiliate Admin</div>
-        <NavLinks role={role} />
+        <NavLinks access={access} />
       </div>
     </aside>
   );
 }
 
-export function AdminMobileNav({ role }: { role: NavRole }) {
+export function AdminMobileNav({ access }: { access: NavAccess }) {
   return (
     <Sheet>
       <SheetTrigger asChild>
@@ -120,7 +116,7 @@ export function AdminMobileNav({ role }: { role: NavRole }) {
       </SheetTrigger>
       <SheetContent side="left" className="w-64 p-0">
         <SheetTitle className="flex h-14 items-center border-b px-5">Affiliate Admin</SheetTitle>
-        <NavLinks role={role} />
+        <NavLinks access={access} />
       </SheetContent>
     </Sheet>
   );

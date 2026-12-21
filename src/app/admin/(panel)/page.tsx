@@ -6,6 +6,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { formatNumber, relativeTime } from "@/lib/format";
+import { requireAdmin } from "@/lib/auth/session";
+import { canOpenPath } from "@/lib/auth/permissions";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 
 export const metadata = { title: "Dashboard" };
 
@@ -89,34 +92,60 @@ function Stat({ label, value, href, hint }: { label: string; value: number; href
   return href ? <Link href={href}>{body}</Link> : body;
 }
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: PageProps<"/admin">) {
+  const admin = await requireAdmin();
+  const sp = await searchParams;
   const s = await getStats();
+  // Each part of the dashboard shows only when its section is open to this account.
+  const can = (href: string) => canOpenPath(admin, href);
+  const fullAccess = admin.role === "OWNER" || admin.role === "ADMIN";
+  const stats = [
+    { label: "Total products", value: s.total, href: "/admin/products" },
+    { label: "Published", value: s.published, href: "/admin/products?status=PUBLISHED" },
+    { label: "Drafts & in review", value: s.drafts, href: "/admin/products?status=DRAFT" },
+    { label: "Import failures", value: s.importFailures, href: "/admin/import-history?status=FAILED" },
+    { label: "Categories", value: s.categories, href: "/admin/categories" },
+    { label: "Buying guides", value: s.guides, href: "/admin/guides" },
+    { label: "Affiliate clicks (all time)", value: s.clicksAll, href: "/admin/analytics", hint: "Clicks, not purchases" },
+    { label: "Affiliate clicks (30 days)", value: s.clicks30, href: "/admin/analytics", hint: "Clicks, not purchases" },
+  ].filter((st) => can(st.href));
   return (
     <>
       <PageHeader
         title="Dashboard"
         description="Overview of your catalogue, content and affiliate clicks."
         actions={
-          <Button asChild>
-            <Link href="/admin/import">
-              <DownloadCloud /> Import product
-            </Link>
-          </Button>
+          can("/admin/import") ? (
+            <Button asChild>
+              <Link href="/admin/import">
+                <DownloadCloud /> Import product
+              </Link>
+            </Button>
+          ) : null
         }
       />
 
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <Stat label="Total products" value={s.total} href="/admin/products" />
-        <Stat label="Published" value={s.published} href="/admin/products?status=PUBLISHED" />
-        <Stat label="Drafts & in review" value={s.drafts} href="/admin/products?status=DRAFT" />
-        <Stat label="Import failures" value={s.importFailures} href="/admin/import-history?status=FAILED" />
-        <Stat label="Categories" value={s.categories} href="/admin/categories" />
-        <Stat label="Buying guides" value={s.guides} href="/admin/guides" />
-        <Stat label="Affiliate clicks (all time)" value={s.clicksAll} href="/admin/analytics" hint="Clicks, not purchases" />
-        <Stat label="Affiliate clicks (30 days)" value={s.clicks30} href="/admin/analytics" hint="Clicks, not purchases" />
-      </div>
+      {sp.denied ? (
+        <Alert className="mb-4">
+          <AlertDescription>Your account does not have access to that section. Ask the site owner if you need it.</AlertDescription>
+        </Alert>
+      ) : null}
 
-      {s.incomplete > 0 ? (
+      {stats.length ? (
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+          {stats.map((st) => (
+            <Stat key={st.label} {...st} />
+          ))}
+        </div>
+      ) : (
+        <Card>
+          <CardContent className="py-8 text-center text-sm text-muted-foreground">
+            Welcome, {admin.name}. Use the menu to open the sections you have access to.
+          </CardContent>
+        </Card>
+      )}
+
+      {s.incomplete > 0 && can("/admin/products") ? (
         <Card className="mt-4 border-amber-300 bg-amber-50 dark:bg-amber-950/20">
           <CardContent className="flex items-center gap-3 py-4 text-sm">
             <AlertTriangle className="size-5 text-amber-600" />
@@ -132,6 +161,7 @@ export default async function DashboardPage() {
       ) : null}
 
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
+        {can("/admin/analytics") ? (
         <Card className="lg:col-span-1">
           <CardHeader>
             <CardTitle className="text-base">Top products (30 days)</CardTitle>
@@ -155,7 +185,9 @@ export default async function DashboardPage() {
             )}
           </CardContent>
         </Card>
+        ) : null}
 
+        {can("/admin/seo") ? (
         <Card>
           <CardHeader>
             <CardTitle className="text-base">SEO health</CardTitle>
@@ -181,7 +213,9 @@ export default async function DashboardPage() {
             </Button>
           </CardContent>
         </Card>
+        ) : null}
 
+        {fullAccess ? (
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Recent activity</CardTitle>
@@ -204,6 +238,7 @@ export default async function DashboardPage() {
             )}
           </CardContent>
         </Card>
+        ) : null}
       </div>
     </>
   );

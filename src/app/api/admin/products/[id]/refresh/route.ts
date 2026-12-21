@@ -32,4 +32,4 @@ export const POST = adminRoute<Ctx>(async (_req, { params }, admin) => {
     if (e instanceof CreatorsApiError) return apiError(e.message, e.kind === "NOT_CONFIGURED" ? 412 : 502);
     throw e;
   }
-});
+}, "products");

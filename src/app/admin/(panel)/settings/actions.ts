@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireAdmin } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
 import { z } from "zod";
 import { rateLimit } from "@/lib/rate-limit";
@@ -32,7 +32,7 @@ export async function saveSettingsAction(
   values: Record<string, unknown>,
   secrets: Record<string, string | undefined> = {},
 ): Promise<SettingsResult> {
-  const admin = await requireAdmin(["OWNER", "ADMIN"]);
+  const admin = await requirePermission("settings");
   if (!(group in settingSchemas)) return { ok: false, error: "Unknown settings group." };
   const current = await getSettings(group);
   const parsed = settingSchemas[group].safeParse({ ...current, ...values });
@@ -69,7 +69,7 @@ export async function saveAIProvidersAction(
   providers: unknown,
   keys: Record<string, string | undefined> = {},
 ): Promise<SettingsResult> {
-  const admin = await requireAdmin(["OWNER", "ADMIN"]);
+  const admin = await requirePermission("settings");
   const parsed = z.array(aiProviderSchema).max(6).safeParse(providers);
   if (!parsed.success) {
     const i = parsed.error.issues[0];
@@ -112,7 +112,7 @@ export async function listModelsAction(input: {
   baseUrl?: string;
   apiKey?: string;
 }): Promise<{ ok: true; models: ModelOption[] } | { ok: false; error: string }> {
-  const admin = await requireAdmin(["OWNER", "ADMIN"]);
+  const admin = await requirePermission("settings");
   const limit = await rateLimit(`models:${admin.id}`, 30, 300);
   if (!limit.ok) return { ok: false, error: "Too many requests. Try again in a few minutes." };
   if (!AI_PROVIDER_TYPES.includes(input.type)) return { ok: false, error: "Unknown provider." };

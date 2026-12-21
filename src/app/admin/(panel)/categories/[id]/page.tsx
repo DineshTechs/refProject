@@ -2,12 +2,12 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { PageHeader } from "@/components/admin/page-header";
 import { CategoryForm } from "./category-form";
-import { requireStaffPage } from "@/lib/auth/session";
+import { requirePermissionPage } from "@/lib/auth/session";
 
 export const metadata = { title: "Edit category" };
 
 export default async function CategoryEditPage({ params }: PageProps<"/admin/categories/[id]">) {
-  await requireStaffPage();
+  await requirePermissionPage("categories");
   const { id } = await params;
   const isNew = id === "new";
   const cat = isNew

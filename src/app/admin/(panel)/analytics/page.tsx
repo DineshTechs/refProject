@@ -3,7 +3,7 @@ import { Download } from "lucide-react";
 import { db } from "@/lib/db";
 import { breakdowns, clickSeries, parseRange, topProducts, totals, type Granularity } from "@/lib/analytics/report";
 import { checkAffiliateLinks } from "@/lib/amazon/link-check";
-import { requireAdmin, requireStaffPage } from "@/lib/auth/session";
+import { requirePermission, requirePermissionPage } from "@/lib/auth/session";
 import { PageHeader } from "@/components/admin/page-header";
 import { BarChart } from "@/components/admin/bar-chart";
 import { TestButton } from "@/components/admin/test-button";
@@ -17,7 +17,7 @@ export const metadata = { title: "Affiliate Analytics" };
 
 async function runLinkCheck() {
   "use server";
-  await requireAdmin();
+  await requirePermission("analytics");
   const r = await checkAffiliateLinks({ limit: 2000 });
   return { ok: r.BROKEN === 0, message: `Checked ${r.checked} link(s): ${r.ACTIVE} OK, ${r.MISSING_TAG} missing/unknown tag, ${r.BROKEN} broken.` };
 }
@@ -53,7 +53,7 @@ function Breakdown({ title, rows, total, note }: { title: string; rows: { key: s
 }
 
 export default async function AnalyticsPage({ searchParams }: PageProps<"/admin/analytics">) {
-  await requireStaffPage();
+  await requirePermissionPage("analytics");
   const sp = await searchParams;
   const range = parseRange(sp as Record<string, string>);
   const g = (["day", "week", "month"].includes(sp.g as string) ? sp.g : "day") as Granularity;

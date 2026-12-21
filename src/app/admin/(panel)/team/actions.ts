@@ -7,6 +7,7 @@ import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
 import { hashPassword, passwordPolicyError } from "@/lib/auth/password";
 import { PARTNER_TAG_RE } from "@/lib/amazon/url";
+import { cleanPermissions, effectivePermissions, type Permission } from "@/lib/auth/permissions";
 
 /** Only the owner manages the team. */
 const requireOwner = () => requireAdmin(["OWNER"]);
@@ -14,9 +15,12 @@ const requireOwner = () => requireAdmin(["OWNER"]);
 const memberSchema = z.object({
   name: z.string().trim().min(1, "Enter a name").max(100),
   email: z.string().trim().toLowerCase().email("Enter a valid email address").max(200),
-  role: z.enum(["EDITOR", "ADMIN"]),
+  role: z.enum(["EDITOR", "ADMIN", "CUSTOM"]),
   password: z.string().max(200),
 });
+
+type MemberRole = "EDITOR" | "ADMIN" | "CUSTOM";
+const MEMBER_ROLES: MemberRole[] = ["EDITOR", "ADMIN", "CUSTOM"];
 
 export type TeamFormState = { ok?: boolean; error?: string };
 export type TeamResult = { ok: true } | { ok: false; error: string };
@@ -29,10 +33,12 @@ export async function addMember(_prev: TeamFormState, fd: FormData): Promise<Tea
   const policy = passwordPolicyError(d.password);
   if (policy) return { error: policy };
   if (await db.admin.findUnique({ where: { email: d.email } })) return { error: "Someone with this email already has an account." };
+  // A new custom member starts with the ticked sections (none ticked = dashboard and own account only).
+  const permissions = d.role === "CUSTOM" ? cleanPermissions(fd.getAll("perm").map(String)) : [];
   const created = await db.admin.create({
-    data: { name: d.name, email: d.email, role: d.role, passwordHash: await hashPassword(d.password) },
+    data: { name: d.name, email: d.email, role: d.role, permissions, passwordHash: await hashPassword(d.password) },
   });
-  await audit({ adminId: owner.id, action: "team.add", entityType: "Admin", entityId: created.id, details: { email: d.email, role: d.role } });
+  await audit({ adminId: owner.id, action: "team.add", entityType: "Admin", entityId: created.id, details: { email: d.email, role: d.role, permissions } });
   revalidatePath("/admin/team");
   return { ok: true };
 }
@@ -44,12 +50,28 @@ async function editable(id: string) {
   return member;
 }
 
-export async function setMemberRole(id: string, role: "EDITOR" | "ADMIN"): Promise<TeamResult> {
+export async function setMemberRole(id: string, role: MemberRole): Promise<TeamResult> {
   const owner = await requireOwner();
-  if (!["EDITOR", "ADMIN"].includes(role)) return { ok: false, error: "Unknown role." };
-  if (!(await editable(id))) return { ok: false, error: "This account cannot be changed here." };
-  await db.admin.update({ where: { id }, data: { role } });
+  if (!MEMBER_ROLES.includes(role)) return { ok: false, error: "Unknown role." };
+  const member = await editable(id);
+  if (!member) return { ok: false, error: "This account cannot be changed here." };
+  // Switching to Custom starts from what they could already do, so nobody loses access by surprise.
+  const permissions = role === "CUSTOM" ? effectivePermissions(member.role, member.permissions) : member.permissions;
+  await db.admin.update({ where: { id }, data: { role, permissions } });
   await audit({ adminId: owner.id, action: "team.role", entityType: "Admin", entityId: id, details: { role } });
+  revalidatePath("/admin/team");
+  return { ok: true };
+}
+
+/** Sets exactly which sections a member may use, and makes their role Custom. Takes effect on their next click. */
+export async function setMemberPermissions(id: string, perms: string[]): Promise<TeamResult> {
+  const owner = await requireOwner();
+  if (!Array.isArray(perms) || perms.length > 50) return { ok: false, error: "Invalid permissions." };
+  const member = await editable(id);
+  if (!member) return { ok: false, error: "This account cannot be changed here." };
+  const permissions: Permission[] = cleanPermissions(perms.map(String));
+  await db.admin.update({ where: { id }, data: { role: "CUSTOM", permissions } });
+  await audit({ adminId: owner.id, action: "team.permissions", entityType: "Admin", entityId: id, details: { permissions } });
   revalidatePath("/admin/team");
   return { ok: true };
 }

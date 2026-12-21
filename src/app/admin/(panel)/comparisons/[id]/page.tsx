@@ -3,12 +3,12 @@ import { db } from "@/lib/db";
 import { aiConfigured } from "@/lib/ai/client";
 import { comparisonBlockers } from "@/lib/content/editorial";
 import { ComparisonEditor } from "./comparison-editor";
-import { requireStaffPage } from "@/lib/auth/session";
+import { requirePermissionPage } from "@/lib/auth/session";
 
 export const metadata = { title: "Edit comparison" };
 
 export default async function ComparisonEditPage({ params, searchParams }: PageProps<"/admin/comparisons/[id]">) {
-  await requireStaffPage();
+  await requirePermissionPage("comparisons");
   const { id } = await params;
   const sp = await searchParams;
   const isNew = id === "new";

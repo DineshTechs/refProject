@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
 
 const sectionSchema = z.array(
@@ -18,7 +18,7 @@ const sectionSchema = z.array(
 );
 
 export async function saveHomepageSections(input: z.infer<typeof sectionSchema>) {
-  const admin = await requireAdmin(["OWNER", "ADMIN"]);
+  const admin = await requirePermission("settings");
   const data = sectionSchema.parse(input);
   await db.$transaction(
     data.map((s) =>
@@ -47,7 +47,7 @@ const menuSchema = z.array(
 );
 
 export async function saveMenu(input: z.infer<typeof menuSchema>) {
-  const admin = await requireAdmin(["OWNER", "ADMIN"]);
+  const admin = await requirePermission("settings");
   const parsed = menuSchema.safeParse(input);
   if (!parsed.success) return { ok: false as const, error: parsed.error.issues[0].message };
   await db.$transaction([db.menuItem.deleteMany({}), db.menuItem.createMany({ data: parsed.data })]);

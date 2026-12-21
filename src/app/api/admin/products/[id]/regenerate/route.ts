@@ -69,4 +69,4 @@ export const POST = adminRoute<Ctx>(async (req, { params }, admin) => {
     if (e instanceof AIError) return apiError(e.message, 422);
     throw e;
   }
-});
+}, "products");

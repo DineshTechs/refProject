@@ -1,6 +1,6 @@
 "use server";
 
-import { requireAdmin } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { validateCredentials } from "@/lib/amazon/creators-api";
 import { testAIConnection } from "@/lib/ai/client";
 import { refreshStaleProducts } from "@/lib/amazon/sync";
@@ -10,7 +10,7 @@ import { flipkartConfigured, getFlipkartProduct, refreshStaleFlipkartOffers } fr
 import { FLIPKART_PID_RE } from "@/lib/flipkart/url";
 
 export async function testAmazonConnection(testAsin?: string) {
-  const admin = await requireAdmin(["OWNER", "ADMIN"]);
+  const admin = await requirePermission("settings");
   const asin = testAsin?.trim().toUpperCase();
   const res = await validateCredentials(asin && /^[A-Z0-9]{10}$/.test(asin) ? asin : undefined);
   await audit({ adminId: admin.id, action: "amazon.test_connection", details: { ok: res.ok } });
@@ -18,19 +18,19 @@ export async function testAmazonConnection(testAsin?: string) {
 }
 
 export async function runAmazonRefreshNow() {
-  const admin = await requireAdmin(["OWNER", "ADMIN"]);
+  const admin = await requirePermission("settings");
   const res = await refreshStaleProducts(50);
   await audit({ adminId: admin.id, action: "amazon.manual_refresh", details: { checked: res.checked, refreshed: res.refreshed } });
   return res;
 }
 
 export async function testAI() {
-  await requireAdmin(["OWNER", "ADMIN"]);
+  await requirePermission("settings");
   return testAIConnection();
 }
 
 export async function testEmail() {
-  await requireAdmin(["OWNER", "ADMIN"]);
+  await requirePermission("settings");
   try {
     const sent = await sendOwnerNotification("Test email from your affiliate site", "SMTP is working. Contact-form messages will be sent to this address.");
     return sent
@@ -42,7 +42,7 @@ export async function testEmail() {
 }
 
 export async function testFlipkartConnection(testPid?: string) {
-  const admin = await requireAdmin(["OWNER", "ADMIN"]);
+  const admin = await requirePermission("settings");
   const pid = testPid?.trim().toUpperCase() ?? "";
   if (!(await flipkartConfigured())) return { ok: false, message: "Save your affiliate ID and API token first (and keep Flipkart enabled)." };
   if (!FLIPKART_PID_RE.test(pid)) return { ok: false, message: "Enter a Flipkart product id (16 letters/numbers, the pid= part of a Flipkart link)." };
@@ -57,7 +57,7 @@ export async function testFlipkartConnection(testPid?: string) {
 }
 
 export async function runFlipkartRefreshNow() {
-  const admin = await requireAdmin(["OWNER", "ADMIN"]);
+  const admin = await requirePermission("settings");
   const res = await refreshStaleFlipkartOffers(50);
   await audit({ adminId: admin.id, action: "flipkart.manual_refresh", details: { checked: res.checked, refreshed: res.refreshed } });
   return res;

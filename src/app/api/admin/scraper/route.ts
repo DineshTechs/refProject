@@ -90,4 +90,4 @@ export const POST = adminRoute(async (req, _ctx, admin) => {
     suggestedCategoryId: categoryId,
     existingProduct: existing,
   });
-});
+}, "products");

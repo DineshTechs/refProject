@@ -24,4 +24,4 @@ export const GET = adminRoute(async (req, _ctx, admin) => {
   return new Response("\uFEFF" + lines.map((l) => l.map(csvCell).join(",")).join("\n") + "\n", {
     headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${name}"`, "cache-control": "no-store" },
   });
-}, ["OWNER", "ADMIN"]);
+}, "affiliateIds");

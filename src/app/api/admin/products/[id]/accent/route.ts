@@ -27,7 +27,7 @@ export const GET = adminRoute<Ctx>(async (_req, { params }) => {
   const buf = await res.arrayBuffer();
   if (buf.byteLength > MAX_BYTES) return apiError("The product image is too large.", 413);
   return new Response(buf, { headers: { "content-type": type, "cache-control": "private, max-age=600" } });
-});
+}, "products");
 
 const schema = z.object({ color: z.union([z.literal(""), z.string().regex(/^#[0-9a-fA-F]{6}$/)]) });
 
@@ -43,4 +43,4 @@ export const PUT = adminRoute<Ctx>(async (req, { params }) => {
   });
   revalidatePublic(p.slug);
   return json({ ok: true });
-});
+}, "products");

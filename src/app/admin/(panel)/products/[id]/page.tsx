@@ -4,7 +4,7 @@ import type { Faq } from "@/lib/products/schema";
 import { MISSING_FIELD_LABELS } from "@/lib/products/schema";
 import type { SeoReport } from "@/lib/seo/score";
 import { aiConfigured } from "@/lib/ai/client";
-import { requireAdmin, STAFF_ROLES } from "@/lib/auth/session";
+import { requirePermissionPage } from "@/lib/auth/session";
 import { describeTag, getTagOwners } from "@/lib/affiliate/tag-owners";
 import { isFlipkartLink } from "@/lib/flipkart/url";
 import { ProductEditor, type EditorProduct } from "./product-editor";
@@ -13,9 +13,9 @@ export const metadata = { title: "Edit product" };
 
 export default async function EditProductPage({ params }: PageProps<"/admin/products/[id]">) {
   const { id } = await params;
-  const admin = await requireAdmin();
+  const admin = await requirePermissionPage("products");
   // Only owners and admins see affiliate links and whose tag they carry.
-  const canSeeLinks = STAFF_ROLES.includes(admin.role);
+  const canSeeLinks = admin.permissions.includes("products.links");
   const p = await db.product.findUnique({
     where: { id },
     include: {

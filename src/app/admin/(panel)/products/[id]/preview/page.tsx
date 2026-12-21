@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { requirePermissionPage } from "@/lib/auth/session";
 import { getProductView } from "@/lib/public/product";
 import { getSiteConfig } from "@/lib/public/data";
 import { ProductView } from "@/components/site/product-view";
@@ -8,6 +9,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 export const metadata = { title: "Preview", robots: { index: false, follow: false } };
 
 export default async function ProductPreviewPage({ params }: PageProps<"/admin/products/[id]/preview">) {
+  await requirePermissionPage("products");
   const { id } = await params;
   const v = await getProductView({ id });
   if (!v) notFound();

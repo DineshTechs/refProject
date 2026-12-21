@@ -28,7 +28,7 @@ export const GET = adminRoute<Ctx>(async (_req, { params }) => {
     runAfter: job.runAfter,
     product: job.product,
   });
-});
+}, "products");
 
 /** POST /api/admin/import/:id — { action: "retry" | "cancel" } */
 export const POST = adminRoute<Ctx>(async (req, { params }, admin) => {
@@ -47,4 +47,4 @@ export const POST = adminRoute<Ctx>(async (req, { params }, admin) => {
     return json({ ok: true });
   }
   return apiError("Unknown action");
-});
+}, "products");

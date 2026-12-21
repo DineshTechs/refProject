@@ -19,6 +19,8 @@ enum AdminRole {
   OWNER
   ADMIN
   EDITOR
+  /// Only the sections in Admin.permissions (chosen on the Team page).
+  CUSTOM
 }
 
 enum PublishStatus {
@@ -111,6 +113,8 @@ model Admin {
   affiliateTags String[]   @default([])
   /// Flipkart affiliate IDs (affid) that belong to this person.
   flipkartIds   String[]   @default([])
+  /// Sections a CUSTOM account may use (keys from src/lib/auth/permissions.ts). Ignored for other roles.
+  permissions   String[]   @default([])
   isActive     Boolean     @default(true)
   lastLoginAt  DateTime?
   failedLogins Int         @default(0)

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireAdmin, STAFF_ROLES } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { normalizeTag, replaceProductTags } from "@/lib/affiliate/tag-owners";
 import { audit } from "@/lib/audit";
 import { productInput } from "@/lib/products/schema";
@@ -23,7 +23,7 @@ const bulkSchema = z.discriminatedUnion("action", [
 ]);
 
 export async function bulkProductAction(input: z.infer<typeof bulkSchema>): Promise<ActionResult> {
-  const admin = await requireAdmin();
+  const admin = await requirePermission("products");
   const parsed = bulkSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Invalid request." };
   const a = parsed.data;
@@ -48,7 +48,7 @@ export async function bulkProductAction(input: z.infer<typeof bulkSchema>): Prom
         return { ok: true, message: `${results.length} product(s) updated.` };
       }
       case "delete": {
-        if (admin.role === "EDITOR") return { ok: false, error: "Editors cannot delete products." };
+        if (!admin.permissions.includes("products.delete")) return { ok: false, error: "You do not have permission to delete products." };
         const n = await deleteProducts(a.ids, admin.id);
         revalidatePath("/admin/products");
         return { ok: true, message: `${n} product(s) deleted.` };
@@ -86,7 +86,7 @@ export async function bulkProductAction(input: z.infer<typeof bulkSchema>): Prom
 
 /** Admins only: sets one tracking tag on every affiliate link of the selected products. */
 export async function replaceAffiliateTagAction(input: { ids: string[]; tag: string }): Promise<ActionResult> {
-  const admin = await requireAdmin(STAFF_ROLES);
+  const admin = await requirePermission("products.links");
   const parsedIds = ids.safeParse(input.ids);
   if (!parsedIds.success) return { ok: false, error: "Select at least one product." };
   const tag = normalizeTag(input.tag ?? "");
@@ -98,15 +98,15 @@ export async function replaceAffiliateTagAction(input: { ids: string[]; tag: str
 }
 
 export async function saveProductAction(productId: string, raw: unknown): Promise<ActionResult<{ slug: string }>> {
-  const admin = await requireAdmin();
+  const admin = await requirePermission("products");
   const parsed = productInput.safeParse(raw);
   if (!parsed.success) {
     const first = parsed.error.issues[0];
     return { ok: false, error: `${first.path.join(".") || "Form"}: ${first.message}` };
   }
   try {
-    // Product editors cannot see or change affiliate links; existing links are kept as they are.
-    const res = await saveProduct(productId, parsed.data, admin.id, { keepLinks: admin.role === "EDITOR" });
+    // People without the affiliate-links permission cannot see or change links; existing links are kept as they are.
+    const res = await saveProduct(productId, parsed.data, admin.id, { keepLinks: !admin.permissions.includes("products.links") });
     const after = await db.product.findUnique({ where: { id: productId }, select: { status: true, missingFields: true } });
     await audit({ adminId: admin.id, action: "product.update", entityType: "Product", entityId: productId });
     revalidatePath(`/admin/products/${productId}`);

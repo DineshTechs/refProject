@@ -1,6 +1,6 @@
 /**
  * Creates or resets an admin account.
- *   npm run admin:create -- --email you@example.com --name "Your Name" [--role OWNER|ADMIN|EDITOR]
+ *   npm run admin:create -- --email you@example.com --name "Your Name" [--role OWNER|ADMIN|EDITOR] (CUSTOM accounts are set up on the Team page)
  * In a terminal the password is always asked for (twice). ADMIN_PASSWORD from .env
  * is used only when there is no terminal (CI, scripts). Resetting also clears any
  * sign-in lockout for that email.

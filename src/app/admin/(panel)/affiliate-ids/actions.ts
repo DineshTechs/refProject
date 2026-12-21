@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { audit } from "@/lib/audit";
-import { requireAdmin, STAFF_ROLES } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { normalizeAffiliateId, STORE_LABEL, STORES, type Store } from "@/lib/affiliate/ids";
 import { addAffiliateId, findAffiliateId, makeDefaultId, moveLinks, removeAffiliateId } from "@/lib/affiliate/registry";
 import { db } from "@/lib/db";
@@ -25,7 +25,7 @@ const idHint = (store: Store) => (store === "AMAZON" ? "an Amazon tracking ID li
 
 /** Adds an ID for the site or for a team member. Only the owner assigns IDs to team members. */
 export async function addIdAction(input: { store: string; id: string; ownerId: string }): Promise<IdResult> {
-  const admin = await requireAdmin(STAFF_ROLES);
+  const admin = await requirePermission("affiliateIds");
   const store = storeSchema.safeParse(input.store);
   if (!store.success) return fail("Choose a store.");
   const id = normalizeAffiliateId(store.data, input.id ?? "");
@@ -45,7 +45,7 @@ export async function addIdAction(input: { store: string; id: string; ownerId: s
 }
 
 export async function removeIdAction(input: { store: string; id: string }): Promise<IdResult> {
-  const admin = await requireAdmin(STAFF_ROLES);
+  const admin = await requirePermission("affiliateIds");
   const store = storeSchema.safeParse(input.store);
   if (!store.success) return fail("Unknown store.");
   const e = await findAffiliateId(store.data, input.id ?? "");
@@ -58,7 +58,7 @@ export async function removeIdAction(input: { store: string; id: string }): Prom
 }
 
 export async function makeDefaultAction(input: { store: string; id: string }): Promise<IdResult> {
-  const admin = await requireAdmin(STAFF_ROLES);
+  const admin = await requirePermission("affiliateIds");
   const store = storeSchema.safeParse(input.store);
   if (!store.success) return fail("Unknown store.");
   const e = await findAffiliateId(store.data, input.id ?? "");
@@ -71,7 +71,7 @@ export async function makeDefaultAction(input: { store: string; id: string }): P
 
 /** Switches every link of a store from one ID (or from no ID) to another. */
 export async function switchLinksAction(input: { store: string; from: string; to: string }): Promise<IdResult> {
-  const admin = await requireAdmin(STAFF_ROLES);
+  const admin = await requirePermission("affiliateIds");
   const store = storeSchema.safeParse(input.store);
   if (!store.success) return fail("Choose a store.");
   const to = normalizeAffiliateId(store.data, input.to ?? "");

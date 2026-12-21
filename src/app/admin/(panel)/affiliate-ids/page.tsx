@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Download } from "lucide-react";
 import { db } from "@/lib/db";
 import { parseRange } from "@/lib/analytics/report";
-import { requireStaffPage } from "@/lib/auth/session";
+import { requirePermissionPage } from "@/lib/auth/session";
 import { affiliateIdDetail, affiliateIdReport } from "@/lib/affiliate/registry";
 import { STORE_LABEL, type Store } from "@/lib/affiliate/ids";
 import { PageHeader } from "@/components/admin/page-header";
@@ -20,7 +20,7 @@ const NONE = "__none__";
 const KIND_LABEL = { default: "Default", site: "Site", member: "Team member" } as const;
 
 export default async function AffiliateIdsPage({ searchParams }: PageProps<"/admin/affiliate-ids">) {
-  const admin = await requireStaffPage();
+  const admin = await requirePermissionPage("affiliateIds");
   const sp = (await searchParams) as Record<string, string | undefined>;
   const range = parseRange(sp);
   const days = range.days ?? 30;

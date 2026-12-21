@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Prisma } from "@prisma/client";
 import { ProductsTable } from "./products-table";
-import { requireAdmin, STAFF_ROLES } from "@/lib/auth/session";
+import { requirePermissionPage } from "@/lib/auth/session";
 import { describeTag, getTagOwners } from "@/lib/affiliate/tag-owners";
 import { inspectAffiliateUrl } from "@/lib/amazon/url";
 import { BulkAccentButton } from "@/components/admin/accent";
@@ -25,9 +25,9 @@ export default async function ProductsPage({ searchParams }: PageProps<"/admin/p
   const category = typeof sp.category === "string" ? sp.category : undefined;
   const page = Math.max(1, Number(sp.page) || 1);
   const linkProblem = sp.link === "problem";
-  const admin = await requireAdmin();
+  const admin = await requirePermissionPage("products");
   // Whose affiliate tag a product carries is visible to owners and admins only.
-  const staff = STAFF_ROLES.includes(admin.role);
+  const staff = admin.permissions.includes("products.links");
   const owners = staff ? await getTagOwners() : new Map<string, { tag: string; owner: string }>();
   const knownTags = [...owners.values()].map((o) => o.tag);
   const tagFilter = staff && typeof sp.tag === "string" ? sp.tag.trim().slice(0, 64) : "";

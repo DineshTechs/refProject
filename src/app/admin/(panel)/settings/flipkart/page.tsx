@@ -4,14 +4,14 @@ import { PageHeader } from "@/components/admin/page-header";
 import { SettingsForm } from "@/components/admin/settings-form";
 import { TestButton } from "@/components/admin/test-button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { requireStaffPage } from "@/lib/auth/session";
+import { requirePermissionPage } from "@/lib/auth/session";
 import { FLIPKART_MARKETPLACE } from "@/lib/flipkart/url";
 import { runFlipkartRefreshNow, testFlipkartConnection } from "../test-actions";
 
 export const metadata = { title: "Flipkart Settings" };
 
 export default async function FlipkartSettingsPage() {
-  await requireStaffPage();
+  await requirePermissionPage("settings");
   const [flipkart, token, links, priced] = await Promise.all([
     getSettings("flipkart"),
     secretStatus("flipkart", "apiToken"),

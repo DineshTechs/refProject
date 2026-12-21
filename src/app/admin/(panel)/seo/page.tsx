@@ -11,7 +11,7 @@ import { daysAgo, formatDateTime, formatNumber, formatPercent } from "@/lib/form
 import { searchConsoleConfigured, searchConsoleReport, type GscRow } from "@/lib/google/search-console";
 import { fixAllProductSeo, recalculateSeoScores } from "./actions";
 import { RedirectForm, RedirectRowActions } from "./redirect-tools";
-import { requireStaffPage } from "@/lib/auth/session";
+import { requirePermissionPage } from "@/lib/auth/session";
 
 export const metadata = { title: "SEO Manager" };
 
@@ -31,7 +31,7 @@ function issuesOf(v: unknown): Issue[] {
 }
 
 export default async function SeoPage({ searchParams }: PageProps<"/admin/seo">) {
-  await requireStaffPage();
+  await requirePermissionPage("seo");
   const sp = await searchParams;
   const tab = TABS.find(([k]) => k === sp.tab)?.[0] ?? "overview";
   return (

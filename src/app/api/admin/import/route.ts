@@ -46,4 +46,4 @@ export const POST = adminRoute(async (req, _ctx, admin) => {
     if (e instanceof AmazonUrlError) return apiError(e.message, 422);
     throw e;
   }
-});
+}, "products");
