@@ -122,6 +122,14 @@
       "namedRegex": "^/api/admin/import/(?<nxtPid>[^/]+?)(?:/)?$"
     },
     {
+      "page": "/api/admin/products/[id]/accent",
+      "regex": "^/api/admin/products/([^/]+?)/accent(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/api/admin/products/(?<nxtPid>[^/]+?)/accent(?:/)?$"
+    },
+    {
       "page": "/api/admin/products/[id]/flipkart",
       "regex": "^/api/admin/products/([^/]+?)/flipkart(?:/)?$",
       "routeKeys": {

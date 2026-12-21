@@ -1,0 +1,1 @@
+"use strict";exports.id=7370,exports.ids=[7370],exports.modules={4989:(a,b,c)=>{c.d(b,{audit:()=>e});var d=c(66468);async function e(a){try{await d.db.auditLog.create({data:{adminId:a.adminId??null,action:a.action,entityType:a.entityType,entityId:a.entityId,details:a.details,ipAddress:a.ip??null}})}catch(a){console.error("[audit] failed to write audit log",a)}}}};
