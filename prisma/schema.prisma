@@ -249,6 +249,8 @@ model Product {
   faqs               Json?
   relatedSearchTerms String[] @default([])
   editorialNote      String?
+  /// Product page accent color (#rrggbb), picked from the product image or set by an admin.
+  accentColor        String?
 
   isFeatured    Boolean @default(false)
   isTrending    Boolean @default(false)

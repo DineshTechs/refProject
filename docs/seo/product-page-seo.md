@@ -16,6 +16,8 @@ or AI citation.
 | Category CollectionPage + ItemList | `src/app/(site)/category/[slug]/page.tsx` |
 | llms.txt site guide | `src/app/llms.txt/route.ts`, `src/lib/seo/llms.ts` |
 | Admin SEO score and advice | `src/lib/seo/score.ts` |
+| Automatic SEO fixes (editor "Fix SEO automatically", SEO Manager "Fix SEO for all products") | `src/lib/seo/autofix.ts` |
+| Product page accent color (tints only; buy buttons keep store colors) | `src/lib/color.ts`, `src/components/site/product-view.tsx` |
 
 ## Product page rules
 

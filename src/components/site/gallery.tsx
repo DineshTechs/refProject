@@ -16,13 +16,13 @@ export function Gallery({ images, title }: { images: { url: string; alt: string 
   const current = images[Math.min(active, images.length - 1)];
   return (
     <div className="space-y-3">
-      <div className="flex aspect-square items-center justify-center rounded-xl border bg-white p-6">
+      <div className="flex aspect-square items-center justify-center overflow-hidden rounded-2xl bg-white p-6">
         {/* Amazon images are hotlinked from Amazon's CDN as required. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={current.url} alt={current.alt || title} className="max-h-full max-w-full object-contain" fetchPriority="high" />
+        <img src={current.url} alt={current.alt || title} className="max-h-full max-w-full object-contain transition duration-500 hover:scale-105" fetchPriority="high" />
       </div>
       {images.length > 1 ? (
-        <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Product images">
+        <div className="flex gap-2 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Product images">
           {images.map((img, i) => (
             <button
               key={img.url}
@@ -31,7 +31,7 @@ export function Gallery({ images, title }: { images: { url: string; alt: string 
               aria-selected={i === active}
               aria-label={`Show image ${i + 1}`}
               onClick={() => setActive(i)}
-              className={cn("flex size-16 shrink-0 items-center justify-center rounded-lg border bg-white p-1", i === active && "ring-2 ring-primary")}
+              className={cn("flex size-16 shrink-0 items-center justify-center rounded-xl border bg-white p-1 transition hover:border-[var(--pa,var(--primary))]", i === active && "ring-2 ring-[var(--pa,var(--primary))]")}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={img.url} alt="" loading="lazy" className="max-h-full max-w-full object-contain" />

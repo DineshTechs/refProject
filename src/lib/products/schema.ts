@@ -72,6 +72,8 @@ export const productInput = z.object({
   faqs: z.array(faqSchema).max(15).default([]),
   relatedSearchTerms: list(20, 120),
   editorialNote: trimmed(1000).optional().nullable(),
+  /** Product page accent color (#rrggbb); "" uses the site default. */
+  accentColor: z.union([z.literal(""), z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, "Use a #rrggbb color")]).default(""),
   primaryCategoryId: z.string().optional().nullable(),
   categoryIds: z.array(z.string()).max(10).default([]),
   tags: list(20, 50),

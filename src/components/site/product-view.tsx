@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CheckCircle2, MinusCircle, PlusCircle } from "lucide-react";
+import { BadgeCheck, BookOpen, CalendarClock, Check, ChevronRight, Flame, Lightbulb, Minus, Plus, ShieldCheck, Sparkles, Star, ThumbsDown, ThumbsUp, Users } from "lucide-react";
 import type { ProductView as View } from "@/lib/public/product";
 import { Breadcrumbs } from "./breadcrumbs";
 import { Gallery } from "./gallery";
@@ -10,17 +10,24 @@ import { JsonLd } from "./json-ld";
 import { CompareToggle } from "./compare-tray";
 import { guidePath } from "@/lib/content/guide-path";
 import { formatDate } from "@/lib/format";
+import { accentPalette } from "@/lib/color";
+import { StickyBuyBar } from "./sticky-buy-bar";
 
-function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
+/** Page section with an accent-colored eyebrow line. */
+function Section({ id, title, eyebrow, children }: { id: string; title: string; eyebrow?: string; children: React.ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-h`} className="scroll-mt-24">
-      <h2 id={`${id}-h`} className="mb-3 text-xl font-semibold tracking-tight">
+    <section id={id} aria-labelledby={`${id}-h`} className="scroll-mt-28">
+      {eyebrow ? <div className="mb-1 text-xs font-semibold tracking-widest text-[var(--pa-ink)] uppercase">{eyebrow}</div> : null}
+      <h2 id={`${id}-h`} className="mb-4 flex items-center gap-3 text-2xl font-semibold tracking-tight">
+        <span className="h-6 w-1.5 rounded-full bg-[var(--pa)]" aria-hidden />
         {title}
       </h2>
       {children}
     </section>
   );
 }
+
+const card = "rounded-2xl border bg-card shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_24px_-12px_rgba(0,0,0,0.12)]";
 
 export function ProductView({ v, baseUrl, siteName = "", preview = false }: { v: View; baseUrl: string; siteName?: string; preview?: boolean }) {
   const p = v.product;
@@ -107,8 +114,33 @@ export function ProductView({ v, baseUrl, siteName = "", preview = false }: { v:
     ...(offerLd ? { offers: offerLd } : {}),
   };
 
+  const accent = accentPalette(p.accentColor);
+  const accentVars = {
+    "--pa": accent.base,
+    "--pa-ink": accent.ink,
+    "--pa-soft": accent.soft,
+    "--pa-tint": accent.tint,
+    "--pa-border": accent.border,
+  } as React.CSSProperties;
+
+  // Up to four short specs as "at a glance" tiles in the hero.
+  const glance = v.specs.filter((s) => s.value.length <= 28 && s.name.length <= 24).slice(0, 4);
+  const flags = [
+    p.isRecommended ? { icon: BadgeCheck, label: "Editor's pick" } : null,
+    p.isTrending ? { icon: Flame, label: "Trending" } : null,
+    p.isFeatured ? { icon: Star, label: "Featured" } : null,
+  ].filter((x): x is { icon: typeof Star; label: string } => !!x);
+  const sections = [
+    v.specs.length ? ["specs", "Specifications"] : null,
+    p.overview ? ["overview", "Overview"] : null,
+    p.benefits.length || p.useCases.length ? ["benefits", "Who it's for"] : null,
+    p.pros.length || p.cons.length ? ["pros-cons", "Pros & cons"] : null,
+    v.faqs.length ? ["faq", "FAQ"] : null,
+  ].filter((x): x is string[] => !!x);
+  const hasBuy = !!(v.link || v.flipkartLink);
+
   return (
-    <article lang={lang} className="mx-auto max-w-7xl px-4 py-6">
+    <article lang={lang} style={accentVars} className="pb-24 lg:pb-12">
       {!preview ? <JsonLd data={productLd} /> : null}
       {!preview && v.faqs.length >= 2 ? (
         <JsonLd
@@ -119,195 +151,292 @@ export function ProductView({ v, baseUrl, siteName = "", preview = false }: { v:
           }}
         />
       ) : null}
-      <Breadcrumbs
-        baseUrl={baseUrl}
-        items={[...v.trail.map((c) => ({ name: c.name, href: `/category/${c.slug}` })), { name: p.title }]}
-      />
 
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-        <Gallery images={v.images.map((i) => ({ url: i.url, alt: i.alt }))} title={p.title} />
-        <div className="space-y-5">
-          <div className="space-y-2">
-            {p.brand ? <div className="text-sm font-medium text-primary">{p.brand}</div> : null}
-            <h1 className="text-2xl leading-tight font-semibold tracking-tight md:text-3xl">{p.title}</h1>
-            {p.shortDescription ? <p className="text-muted-foreground">{p.shortDescription}</p> : null}
-          </div>
+      {/* HERO: soft band tinted with the product's own color */}
+      <div className="relative overflow-hidden border-b border-[var(--pa-border)]/60 bg-[linear-gradient(180deg,var(--pa-soft),#ffffff_85%)]">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -top-40 left-[10%] size-[36rem] rounded-full bg-[radial-gradient(closest-side,var(--pa-tint),transparent)] opacity-80 blur-2xl"
+        />
+        <div className="relative mx-auto max-w-7xl px-4 pt-5 pb-10">
+          <Breadcrumbs
+            baseUrl={baseUrl}
+            items={[...v.trail.map((c) => ({ name: c.name, href: `/category/${c.slug}` })), { name: p.title }]}
+          />
 
-          {v.highlightsOrFeatures.length ? (
-            <ul className="space-y-1.5">
-              {v.highlightsOrFeatures.slice(0, 6).map((h) => (
-                <li key={h} className="flex gap-2 text-sm">
-                  <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[var(--success)]" aria-hidden /> <span>{h}</span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
+          <div className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-12">
+            <div className="lg:sticky lg:top-24 lg:self-start">
+              <div className="rounded-3xl bg-white/70 p-2 shadow-[0_24px_60px_-30px_var(--pa)] ring-1 ring-[var(--pa-border)]/50 backdrop-blur">
+                <Gallery images={v.images.map((i) => ({ url: i.url, alt: i.alt }))} title={p.title} />
+              </div>
+            </div>
 
-          <div className="space-y-3 rounded-xl border bg-muted/30 p-4">
-            {v.priceComparison ? (
-              <>
-                <PriceComparison rows={v.priceComparison.rows} bothPriced={v.priceComparison.bothPriced} disclaimer={v.compliance.priceDisclaimer} placement="hero" />
-                <InlineDisclosure text={[v.link ? v.compliance.associateStatement : "", v.compliance.flipkartStatement, v.compliance.disclosureText].filter(Boolean).join(" ")} />
-              </>
-            ) : (
-              <>
-                {v.offer ? <PriceBlock display={v.offer.display} at={v.offer.at} availability={v.offer.availability} disclaimer={v.compliance.priceDisclaimer} /> : null}
-                {v.link ? (
+            <div className="space-y-6">
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  {p.brand ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--pa-border)] bg-white/80 px-3 py-1 text-xs font-semibold tracking-wide text-[var(--pa-ink)] uppercase">
+                      <span className="size-2 rounded-full bg-[var(--pa)]" aria-hidden />
+                      {p.brand}
+                    </span>
+                  ) : null}
+                  {flags.map((f) => (
+                    <span key={f.label} className="inline-flex items-center gap-1 rounded-full bg-[var(--pa-tint)] px-2.5 py-1 text-xs font-medium text-[var(--pa-ink)]">
+                      <f.icon className="size-3.5" aria-hidden /> {f.label}
+                    </span>
+                  ))}
+                </div>
+                <h1 className="text-3xl leading-[1.15] font-bold tracking-tight text-balance md:text-4xl">{p.title}</h1>
+                {p.shortDescription ? <p className="text-lg leading-relaxed text-pretty text-muted-foreground">{p.shortDescription}</p> : null}
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                  <span className="inline-flex items-center gap-1">
+                    <CalendarClock className="size-3.5" aria-hidden /> Updated {formatDate(p.updatedAt)}
+                  </span>
+                  <Link href="/how-we-research" className="inline-flex items-center gap-1 hover:text-foreground">
+                    <BookOpen className="size-3.5" aria-hidden /> How we research
+                  </Link>
+                </div>
+              </div>
+
+              {glance.length ? (
+                <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {glance.map((s) => (
+                    <div key={s.id} className="rounded-xl border border-[var(--pa-border)]/70 bg-white/80 p-3">
+                      <dt className="truncate text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{s.name}</dt>
+                      <dd className="mt-0.5 truncate text-sm font-semibold">{s.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : null}
+
+              {v.highlightsOrFeatures.length ? (
+                <ul className="grid gap-2 sm:grid-cols-2">
+                  {v.highlightsOrFeatures.slice(0, 6).map((h) => (
+                    <li key={h} className="flex gap-2.5 text-sm leading-snug">
+                      <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-[var(--pa-tint)] text-[var(--pa-ink)]">
+                        <Check className="size-3.5" strokeWidth={3} aria-hidden />
+                      </span>
+                      <span>{h}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+
+              <div id="buy-box" className={`${card} space-y-3 p-5`}>
+                {v.priceComparison ? (
                   <>
-                    <BuyButton linkId={v.link.id} placement="hero" storeLabel={v.storeLabel} className="w-full sm:w-auto" />
-                    <InlineDisclosure text={`${v.compliance.associateStatement} ${v.compliance.disclosureText}`} />
+                    <PriceComparison rows={v.priceComparison.rows} bothPriced={v.priceComparison.bothPriced} disclaimer={v.compliance.priceDisclaimer} placement="hero" />
+                    <InlineDisclosure text={[v.link ? v.compliance.associateStatement : "", v.compliance.flipkartStatement, v.compliance.disclosureText].filter(Boolean).join(" ")} />
                   </>
                 ) : (
-                  <p className="text-sm text-muted-foreground">A purchase link is not available for this product right now.</p>
+                  <>
+                    {v.offer ? <PriceBlock display={v.offer.display} at={v.offer.at} availability={v.offer.availability} disclaimer={v.compliance.priceDisclaimer} /> : null}
+                    {v.link ? (
+                      <>
+                        <BuyButton linkId={v.link.id} placement="hero" storeLabel={v.storeLabel} className="w-full" />
+                        <InlineDisclosure text={`${v.compliance.associateStatement} ${v.compliance.disclosureText}`} />
+                      </>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">A purchase link is not available for this product right now.</p>
+                    )}
+                  </>
                 )}
-              </>
-            )}
-            <div className="pt-1">
-              <CompareToggle id={p.id} title={p.title} />
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+                  <CompareToggle id={p.id} title={p.title} />
+                  {hasBuy ? (
+                    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                      <ShieldCheck className="size-3.5 text-emerald-600" aria-hidden /> You buy on the store&apos;s own site
+                    </span>
+                  ) : null}
+                </div>
+              </div>
             </div>
           </div>
-          <nav aria-label="On this page" className="flex flex-wrap gap-2 text-sm">
-            {[
-              v.specs.length ? ["specs", "Specifications"] : null,
-              p.overview ? ["overview", "Overview"] : null,
-              p.pros.length || p.cons.length ? ["pros-cons", "Pros & cons"] : null,
-              v.faqs.length ? ["faq", "FAQ"] : null,
-            ]
-              .filter((x): x is string[] => !!x)
-              .map(([id, label]) => (
-                <a key={id} href={`#${id}`} className="rounded-full border px-3 py-1 hover:bg-muted">
-                  {label}
-                </a>
-              ))}
-          </nav>
         </div>
       </div>
 
-      <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="min-w-0 space-y-10">
+      {/* Sticky "on this page" navigation */}
+      {sections.length > 1 ? (
+        <nav aria-label="On this page" className="sticky top-16 z-30 border-b bg-background/85 backdrop-blur">
+          <div className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 py-2 text-sm">
+            {sections.map(([id, label]) => (
+              <a
+                key={id}
+                href={`#${id}`}
+                className="shrink-0 rounded-full px-3 py-1.5 font-medium text-muted-foreground transition hover:bg-[var(--pa-soft)] hover:text-[var(--pa-ink)]"
+              >
+                {label}
+              </a>
+            ))}
+          </div>
+        </nav>
+      ) : null}
+
+      <div className="mx-auto mt-10 grid max-w-7xl gap-10 px-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0 space-y-14">
           {v.specs.length ? (
-            <Section id="specs" title="Key specifications">
-              <div className="space-y-4">
+            <Section id="specs" title="Key specifications" eyebrow="The details">
+              <div className="grid gap-4 md:grid-cols-2">
                 {[...groups.entries()].map(([g, rows]) => (
-                  <div key={g} className="overflow-hidden rounded-xl border">
-                    {groups.size > 1 ? <div className="bg-muted/50 px-4 py-2 text-sm font-medium">{g}</div> : null}
+                  <div key={g} className={`${card} overflow-hidden ${groups.size === 1 ? "md:col-span-2" : ""}`}>
+                    {groups.size > 1 ? <div className="border-b bg-[var(--pa-soft)] px-4 py-2.5 text-sm font-semibold text-[var(--pa-ink)]">{g}</div> : null}
                     <table className="w-full text-sm">
                       <tbody>
                         {rows.map((s) => (
-                          <tr key={s.id} className="border-t first:border-t-0">
-                            <th scope="row" className="w-2/5 bg-muted/20 px-4 py-2 text-left font-medium text-muted-foreground">
+                          <tr key={s.id} className="border-t first:border-t-0 even:bg-muted/30">
+                            <th scope="row" className="w-2/5 px-4 py-2.5 text-left align-top font-medium text-muted-foreground">
                               {s.name}
                             </th>
-                            <td className="px-4 py-2">{s.value}</td>
+                            <td className="px-4 py-2.5 font-medium">{s.value}</td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
                 ))}
-                <p className="text-xs text-muted-foreground">
-                  Specifications from{" "}
-                  {p.dataSource === "CREATORS_API" ? "Amazon product data" : p.marketplace === "FLIPKART" ? "Flipkart product data" : "the manufacturer's published information"}. Check the
-                  listing before buying.
-                </p>
               </div>
+              <p className="mt-3 text-xs text-muted-foreground">
+                Specifications from{" "}
+                {p.dataSource === "CREATORS_API" ? "Amazon product data" : p.marketplace === "FLIPKART" ? "Flipkart product data" : "the manufacturer's published information"}. Check the
+                listing before buying.
+              </p>
             </Section>
           ) : null}
 
           {p.overview ? (
-            <Section id="overview" title="Overview">
-              <Markdown>{p.overview}</Markdown>
+            <Section id="overview" title="Overview" eyebrow="What you should know">
+              <div className="leading-relaxed">
+                <Markdown>{p.overview}</Markdown>
+              </div>
             </Section>
           ) : null}
 
           {p.benefits.length || p.useCases.length ? (
-            <div className="grid gap-6 md:grid-cols-2">
-              {p.benefits.length ? (
-                <Section id="benefits" title="Benefits">
-                  <ul className="list-disc space-y-1.5 pl-5 text-sm">
-                    {p.benefits.map((b) => (
-                      <li key={b}>{b}</li>
-                    ))}
-                  </ul>
-                </Section>
-              ) : null}
-              {p.useCases.length ? (
-                <Section id="use-cases" title="Best suited for">
-                  <ul className="list-disc space-y-1.5 pl-5 text-sm">
-                    {p.useCases.map((b) => (
-                      <li key={b}>{b}</li>
-                    ))}
-                  </ul>
-                </Section>
-              ) : null}
-            </div>
+            <Section id="benefits" title="Who it's for" eyebrow="Benefits and best uses">
+              <div className="grid gap-4 md:grid-cols-2">
+                {p.benefits.length ? (
+                  <div className={`${card} p-5`}>
+                    <h3 className="mb-3 flex items-center gap-2 font-semibold">
+                      <span className="flex size-8 items-center justify-center rounded-lg bg-[var(--pa-tint)] text-[var(--pa-ink)]">
+                        <Sparkles className="size-4" aria-hidden />
+                      </span>
+                      Benefits
+                    </h3>
+                    <ul className="space-y-2 text-sm">
+                      {p.benefits.map((b) => (
+                        <li key={b} className="flex gap-2">
+                          <ChevronRight className="mt-0.5 size-4 shrink-0 text-[var(--pa-ink)]" aria-hidden /> {b}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+                {p.useCases.length ? (
+                  <div className={`${card} p-5`}>
+                    <h3 className="mb-3 flex items-center gap-2 font-semibold">
+                      <span className="flex size-8 items-center justify-center rounded-lg bg-[var(--pa-tint)] text-[var(--pa-ink)]">
+                        <Users className="size-4" aria-hidden />
+                      </span>
+                      Best suited for
+                    </h3>
+                    <ul className="space-y-2 text-sm">
+                      {p.useCases.map((b) => (
+                        <li key={b} className="flex gap-2">
+                          <ChevronRight className="mt-0.5 size-4 shrink-0 text-[var(--pa-ink)]" aria-hidden /> {b}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </div>
+            </Section>
           ) : null}
 
           {p.pros.length || p.cons.length ? (
-            <Section id="pros-cons" title="Pros and cons">
+            <Section id="pros-cons" title="Pros and cons" eyebrow="Our honest take">
               <div className="grid gap-4 md:grid-cols-2">
-                <div className="rounded-xl border p-4">
-                  <div className="mb-2 font-medium text-emerald-700">Pros</div>
-                  <ul className="space-y-1.5 text-sm">
+                <div className="rounded-2xl border border-emerald-200 bg-gradient-to-b from-emerald-50 to-white p-5">
+                  <h3 className="mb-3 flex items-center gap-2 font-semibold text-emerald-800">
+                    <ThumbsUp className="size-4" aria-hidden /> What we like
+                  </h3>
+                  <ul className="space-y-2 text-sm">
                     {p.pros.map((x) => (
                       <li key={x} className="flex gap-2">
-                        <PlusCircle className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden /> {x}
+                        <Plus className="mt-0.5 size-4 shrink-0 text-emerald-600" strokeWidth={3} aria-hidden /> {x}
                       </li>
                     ))}
                   </ul>
                 </div>
-                <div className="rounded-xl border p-4">
-                  <div className="mb-2 font-medium text-red-700">Cons</div>
-                  <ul className="space-y-1.5 text-sm">
+                <div className="rounded-2xl border border-rose-200 bg-gradient-to-b from-rose-50 to-white p-5">
+                  <h3 className="mb-3 flex items-center gap-2 font-semibold text-rose-800">
+                    <ThumbsDown className="size-4" aria-hidden /> Worth knowing
+                  </h3>
+                  <ul className="space-y-2 text-sm">
                     {p.cons.map((x) => (
                       <li key={x} className="flex gap-2">
-                        <MinusCircle className="mt-0.5 size-4 shrink-0 text-red-600" aria-hidden /> {x}
+                        <Minus className="mt-0.5 size-4 shrink-0 text-rose-600" strokeWidth={3} aria-hidden /> {x}
                       </li>
                     ))}
                   </ul>
                 </div>
               </div>
-              <p className="mt-2 text-xs text-muted-foreground">Editorial assessment based on the published specifications, not hands-on testing.</p>
+              <p className="mt-3 text-xs text-muted-foreground">Editorial assessment based on the published specifications, not hands-on testing.</p>
             </Section>
           ) : null}
 
           {p.editorialNote ? (
-            <aside className="rounded-xl border-l-4 border-primary bg-muted/30 p-4 text-sm">
-              <div className="mb-1 font-medium">Editor&apos;s note (opinion)</div>
+            <aside className="relative overflow-hidden rounded-2xl border border-[var(--pa-border)] bg-[var(--pa-soft)] p-5 text-sm">
+              <div className="mb-2 flex items-center gap-2 font-semibold text-[var(--pa-ink)]">
+                <Lightbulb className="size-4" aria-hidden /> Editor&apos;s note (opinion)
+              </div>
               <Markdown>{p.editorialNote}</Markdown>
             </aside>
           ) : null}
 
           {v.faqs.length ? (
-            <Section id="faq" title="Frequently asked questions">
-              <div className="divide-y rounded-xl border">
+            <Section id="faq" title="Frequently asked questions" eyebrow="Quick answers">
+              <div className="space-y-3">
                 {v.faqs.map((f) => (
-                  <details key={f.question} className="group p-4">
-                    <summary className="cursor-pointer list-none font-medium marker:hidden">
+                  <details key={f.question} className={`group ${card} px-5 py-4 open:ring-1 open:ring-[var(--pa-border)]`}>
+                    <summary className="cursor-pointer list-none font-semibold marker:hidden [&::-webkit-details-marker]:hidden">
                       <span className="flex items-center justify-between gap-4">
                         {f.question}
-                        <span className="text-muted-foreground transition group-open:rotate-45" aria-hidden>
-                          +
+                        <span
+                          className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[var(--pa-tint)] text-[var(--pa-ink)] transition group-open:rotate-45"
+                          aria-hidden
+                        >
+                          <Plus className="size-4" />
                         </span>
                       </span>
                     </summary>
-                    <p className="mt-2 text-sm leading-6 text-foreground/90">{f.answer}</p>
+                    <p className="mt-3 text-sm leading-6 text-foreground/85">{f.answer}</p>
                   </details>
                 ))}
               </div>
             </Section>
           ) : null}
 
-          {v.link || v.flipkartLink ? (
-            <div className="flex flex-col items-start gap-2 rounded-xl border p-5">
-              <div className="font-medium">
-                {v.link && v.flipkartLink ? "Compare the latest price on Amazon and Flipkart" : "Ready to check the latest price and availability?"}
+          {hasBuy ? (
+            <div
+              id="final-cta"
+              className="relative overflow-hidden rounded-3xl border border-[var(--pa-border)] bg-[linear-gradient(135deg,var(--pa-tint),var(--pa-soft)_55%,#ffffff)] p-6 md:p-8"
+            >
+              <div aria-hidden className="pointer-events-none absolute -right-16 -bottom-20 size-64 rounded-full bg-[var(--pa)] opacity-10 blur-2xl" />
+              <div className="relative flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+                <div>
+                  <div className="text-xl font-semibold tracking-tight">
+                    {v.link && v.flipkartLink ? "Compare the latest price on Amazon and Flipkart" : "Ready to check the latest price and availability?"}
+                  </div>
+                  <p className="mt-1 text-sm text-muted-foreground">Prices and offers change often. The store page always has today&apos;s price.</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {v.link ? <BuyButton linkId={v.link.id} placement="bottom" storeLabel={v.storeLabel} /> : null}
+                  {v.flipkartLink ? <BuyButton linkId={v.flipkartLink.id} placement="bottom-flipkart" storeLabel="Flipkart" store="flipkart" /> : null}
+                </div>
               </div>
-              <div className="flex flex-wrap gap-2">
-                {v.link ? <BuyButton linkId={v.link.id} placement="bottom" storeLabel={v.storeLabel} /> : null}
-                {v.flipkartLink ? <BuyButton linkId={v.flipkartLink.id} placement="bottom-flipkart" storeLabel="Flipkart" store="flipkart" /> : null}
+              <div className="relative mt-4">
+                <InlineDisclosure text={[v.link ? v.compliance.associateStatement : "", v.flipkartLink ? v.compliance.flipkartStatement : ""].filter(Boolean).join(" ")} />
               </div>
-              <InlineDisclosure text={[v.link ? v.compliance.associateStatement : "", v.flipkartLink ? v.compliance.flipkartStatement : ""].filter(Boolean).join(" ")} />
             </div>
           ) : null}
 
@@ -320,15 +449,16 @@ export function ProductView({ v, baseUrl, siteName = "", preview = false }: { v:
           </p>
         </div>
 
-        <aside className="space-y-6">
+        <aside className="space-y-4 lg:sticky lg:top-32 lg:self-start">
           {v.guides.length ? (
-            <div className="rounded-xl border p-4">
-              <div className="mb-2 font-medium">Related guides and gift ideas</div>
-              <ul className="space-y-2 text-sm">
+            <div className={`${card} p-5`}>
+              <div className="mb-3 text-sm font-semibold">Related guides and gift ideas</div>
+              <ul className="space-y-2.5 text-sm">
                 {v.guides.map((g) => (
                   <li key={g.slug}>
-                    <Link href={guidePath(g)} className="text-primary hover:underline">
-                      {g.title}
+                    <Link href={guidePath(g)} className="group flex items-start gap-2 hover:text-[var(--pa-ink)]">
+                      <ChevronRight className="mt-0.5 size-4 shrink-0 text-[var(--pa-ink)] transition group-hover:translate-x-0.5" aria-hidden />
+                      <span className="group-hover:underline">{g.title}</span>
                     </Link>
                   </li>
                 ))}
@@ -336,13 +466,14 @@ export function ProductView({ v, baseUrl, siteName = "", preview = false }: { v:
             </div>
           ) : null}
           {v.comparisons.length ? (
-            <div className="rounded-xl border p-4">
-              <div className="mb-2 font-medium">Compare</div>
-              <ul className="space-y-2 text-sm">
+            <div className={`${card} p-5`}>
+              <div className="mb-3 text-sm font-semibold">Compare</div>
+              <ul className="space-y-2.5 text-sm">
                 {v.comparisons.map((c) => (
                   <li key={c.slug}>
-                    <Link href={`/compare/${c.slug}`} className="text-primary hover:underline">
-                      {c.title}
+                    <Link href={`/compare/${c.slug}`} className="group flex items-start gap-2 hover:text-[var(--pa-ink)]">
+                      <ChevronRight className="mt-0.5 size-4 shrink-0 text-[var(--pa-ink)] transition group-hover:translate-x-0.5" aria-hidden />
+                      <span className="group-hover:underline">{c.title}</span>
                     </Link>
                   </li>
                 ))}
@@ -350,23 +481,32 @@ export function ProductView({ v, baseUrl, siteName = "", preview = false }: { v:
             </div>
           ) : null}
           {p.primaryCategory ? (
-            <div className="rounded-xl border p-4 text-sm">
-              More in{" "}
-              <Link href={`/category/${p.primaryCategory.slug}`} className="text-primary hover:underline">
-                {p.primaryCategory.name}
-              </Link>
-            </div>
+            <Link
+              href={`/category/${p.primaryCategory.slug}`}
+              className="flex items-center justify-between rounded-2xl border border-[var(--pa-border)] bg-[var(--pa-soft)] p-5 text-sm font-medium text-[var(--pa-ink)] transition hover:bg-[var(--pa-tint)]"
+            >
+              More in {p.primaryCategory.name}
+              <ChevronRight className="size-4" aria-hidden />
+            </Link>
           ) : null}
         </aside>
       </div>
 
       {v.related.length ? (
-        <section className="mt-12" aria-labelledby="related-h">
-          <h2 id="related-h" className="mb-4 text-xl font-semibold tracking-tight">
+        <section className="mx-auto mt-16 max-w-7xl px-4" aria-labelledby="related-h">
+          <div className="mb-1 text-xs font-semibold tracking-widest text-[var(--pa-ink)] uppercase">Keep exploring</div>
+          <h2 id="related-h" className="mb-5 text-2xl font-semibold tracking-tight">
             Related products
           </h2>
           <ProductGrid products={v.related} />
         </section>
+      ) : null}
+
+      {hasBuy && !preview ? (
+        <StickyBuyBar watchId="buy-box" endId="final-cta" title={p.title} image={v.images[0]?.url}>
+          {v.link ? <BuyButton linkId={v.link.id} placement="sticky" storeLabel={v.link && v.flipkartLink ? "Amazon" : v.storeLabel} size="sm" /> : null}
+          {v.flipkartLink ? <BuyButton linkId={v.flipkartLink.id} placement="sticky-flipkart" storeLabel="Flipkart" store="flipkart" size="sm" /> : null}
+        </StickyBuyBar>
       ) : null}
     </article>
   );

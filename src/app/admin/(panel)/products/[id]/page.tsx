@@ -94,6 +94,7 @@ export default async function EditProductPage({ params }: PageProps<"/admin/prod
       faqs: (p.faqs as Faq[] | null) ?? [],
       relatedSearchTerms: p.relatedSearchTerms,
       editorialNote: p.editorialNote ?? "",
+      accentColor: p.accentColor ?? "",
       primaryCategoryId: p.primaryCategoryId ?? "",
       categoryIds: p.categories.map((c) => c.categoryId),
       tags: p.tags.map((t) => t.name),

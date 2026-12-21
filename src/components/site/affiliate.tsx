@@ -96,7 +96,7 @@ export function PriceComparison({
       <ul className="divide-y overflow-hidden rounded-lg border bg-background">
         {rows.map((r) => (
           <li key={r.store} className={cn("flex flex-wrap items-center gap-3 p-3", r.lowest && "bg-emerald-50")}>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-[10rem] flex-1">
               <div className="flex items-center gap-2 font-medium">
                 {r.label}
                 {r.lowest ? <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-semibold text-white">Lower price</span> : null}
@@ -113,7 +113,7 @@ export function PriceComparison({
                 <div className="text-sm text-muted-foreground">See today&apos;s price on {r.label}</div>
               )}
             </div>
-            <BuyButton linkId={r.linkId} placement={`${placement}-${r.store}`} storeLabel={r.label} store={r.store} size="sm" />
+            <BuyButton linkId={r.linkId} placement={`${placement}-${r.store}`} storeLabel={r.label} store={r.store} size="sm" className="w-full sm:w-auto" />
           </li>
         ))}
       </ul>

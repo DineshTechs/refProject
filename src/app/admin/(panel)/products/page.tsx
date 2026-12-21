@@ -10,6 +10,7 @@ import { ProductsTable } from "./products-table";
 import { requireAdmin, STAFF_ROLES } from "@/lib/auth/session";
 import { describeTag, getTagOwners } from "@/lib/affiliate/tag-owners";
 import { inspectAffiliateUrl } from "@/lib/amazon/url";
+import { BulkAccentButton } from "@/components/admin/accent";
 
 export const metadata = { title: "All Products" };
 
@@ -64,7 +65,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/admin/p
       : {}),
   };
 
-  const [total, products, categories] = await Promise.all([
+  const [total, products, categories, noAccent] = await Promise.all([
     db.product.count({ where }),
     db.product.findMany({
       where,
@@ -96,6 +97,12 @@ export default async function ProductsPage({ searchParams }: PageProps<"/admin/p
       },
     }),
     db.category.findMany({ orderBy: [{ parentId: "asc" }, { position: "asc" }], select: { id: true, name: true } }),
+    // Products whose page still uses the default accent color.
+    db.product.findMany({
+      where: { status: { not: "ARCHIVED" }, OR: [{ accentColor: null }, { accentColor: { isSet: false } }], images: { some: {} } },
+      select: { id: true },
+      take: 500,
+    }),
   ]);
   const team = staff ? await db.admin.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }) : [];
 
@@ -108,6 +115,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/admin/p
         description={`${total} product${total === 1 ? "" : "s"}`}
         actions={
           <>
+            <BulkAccentButton ids={noAccent.map((p) => p.id)} />
             <Button variant="outline" asChild>
               <Link href="/admin/products/new">
                 <Plus /> Add manually

@@ -11,11 +11,13 @@ import {
   CheckCircle2,
   ExternalLink,
   Loader2,
+  Palette,
   Plus,
   RefreshCw,
   Save,
   Sparkles,
   Trash2,
+  Wand2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -34,6 +36,9 @@ import type { ProductInput } from "@/lib/products/schema";
 import type { SeoReport } from "@/lib/seo/score";
 import { formatDateTime } from "@/lib/format";
 import { saveProductAction } from "../actions";
+import { planSeoFixes, type AutofixResult } from "@/lib/seo/autofix";
+import { accentPalette, NEUTRAL_ACCENT } from "@/lib/color";
+import { pickAccentFromImage } from "@/components/admin/accent";
 
 type FormState = Omit<ProductInput, "images" | "specifications"> & {
   images: { id?: string; url: string; alt: string; isPrimary: boolean; source: "AMAZON_API" | "MANUAL_URL" | "UPLOAD" }[];
@@ -101,6 +106,8 @@ export function ProductEditor({
   const [regenerating, setRegenerating] = useState<Section | "all" | null>(null);
   const router = useRouter();
   const adminFetch = useAdminFetch();
+  const [fixResult, setFixResult] = useState<AutofixResult | null>(null);
+  const [pickingAccent, setPickingAccent] = useState(false);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
   const setSeo = <K extends keyof FormState["seo"]>(key: K, value: FormState["seo"][K]) =>
@@ -169,6 +176,59 @@ export function ProductEditor({
     ) : null;
 
   const report = product.seoReport;
+
+  /** Applies the safe SEO fixes to the form. Nothing is saved until the admin clicks Save. */
+  const fixSeo = () => {
+    const result = planSeoFixes({
+      title: form.title,
+      slug: form.slug,
+      brand: form.brand || null,
+      model: form.model || null,
+      categoryName: categories.find((c) => c.id === form.primaryCategoryId)?.name ?? null,
+      shortDescription: form.shortDescription || null,
+      overview: form.overview || null,
+      specs: form.specifications.filter((x) => x.verified),
+      images: form.images.map((i) => ({ url: i.url, alt: i.alt })),
+      faqsCount: form.faqs.length,
+      highlightsCount: form.highlights.length,
+      prosCount: form.pros.length,
+      consCount: form.cons.length,
+      seo: {
+        metaTitle: form.seo.metaTitle || null,
+        metaDescription: form.seo.metaDescription || null,
+        ogTitle: form.seo.ogTitle || null,
+        ogDescription: form.seo.ogDescription || null,
+      },
+    });
+    const { patch } = result;
+    setForm((f) => ({
+      ...f,
+      ...(patch.slug ? { slug: patch.slug } : {}),
+      ...(patch.overview ? { overview: patch.overview } : {}),
+      images: patch.images ? f.images.map((img, i) => ({ ...img, alt: patch.images![i]?.alt ?? img.alt })) : f.images,
+      seo: {
+        ...f.seo,
+        ...Object.fromEntries(Object.entries(patch.seo).filter(([, v]) => v != null)),
+      },
+    }));
+    setFixResult(result);
+    if (result.changes.length) toast.success(`${result.changes.length} SEO fix(es) applied. Review them, then click Save.`);
+    else toast.info("No automatic fixes needed. See the content suggestions below.");
+  };
+
+  const pickAccent = async () => {
+    setPickingAccent(true);
+    try {
+      const color = await pickAccentFromImage(product.id);
+      set("accentColor", color ?? NEUTRAL_ACCENT);
+      toast.success(color ? "Accent color picked from the product image. Save to keep it." : "The product is black, white or grey, so a neutral slate accent was used. Save to keep it.");
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setPickingAccent(false);
+    }
+  };
+  const accent = accentPalette(form.accentColor);
 
   return (
     <div className="space-y-4">
@@ -439,6 +499,46 @@ export function ProductEditor({
 
           {/* IMAGES */}
           <TabsContent value="media" className="space-y-4">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Page accent color</CardTitle>
+                <CardDescription>
+                  Tints the product page (hero background, headings, highlights) to match the product. Buy buttons keep their store colors on every page.
+                  Save the product images first, then pick.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="color"
+                    aria-label="Accent color"
+                    value={form.accentColor || accent.base}
+                    onChange={(e) => set("accentColor", e.target.value)}
+                    className="h-9 w-14 cursor-pointer rounded border bg-transparent p-0.5"
+                  />
+                  <Input className="w-28 font-mono" value={form.accentColor} placeholder="Default" onChange={(e) => set("accentColor", e.target.value.trim())} />
+                  <Button type="button" size="sm" variant="outline" disabled={pickingAccent || form.images.length === 0} onClick={pickAccent}>
+                    {pickingAccent ? <Loader2 className="animate-spin" /> : <Palette />} Pick from product image
+                  </Button>
+                  {form.accentColor ? (
+                    <Button type="button" size="sm" variant="ghost" onClick={() => set("accentColor", "")}>
+                      Use site default
+                    </Button>
+                  ) : null}
+                </div>
+                <div className="overflow-hidden rounded-lg border" style={{ background: `linear-gradient(135deg, ${accent.soft}, #ffffff 70%)`, borderColor: accent.border }}>
+                  <div className="flex items-center gap-3 p-3">
+                    <span className="size-3 rounded-full" style={{ background: accent.base }} />
+                    <span className="text-sm font-semibold" style={{ color: accent.ink }}>
+                      Preview: {form.brand || "Brand"} heading
+                    </span>
+                    <span className="ml-auto rounded-full px-2 py-0.5 text-xs" style={{ background: accent.tint, color: accent.ink }}>
+                      Highlight chip
+                    </span>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
             <Card>
               <CardHeader className="flex-row items-center justify-between">
                 <div>
@@ -790,6 +890,55 @@ export function ProductEditor({
                   ))}
                 </ul>
               )}
+              <Button type="button" size="sm" className="mt-2 w-full" onClick={fixSeo}>
+                <Wand2 /> Fix SEO automatically
+              </Button>
+              {fixResult ? (
+                <div className="space-y-2 rounded-md border bg-muted/30 p-2 text-xs">
+                  {fixResult.changes.length ? (
+                    <>
+                      <div className="font-medium">Applied (not saved yet):</div>
+                      <ul className="list-disc space-y-0.5 pl-4">
+                        {fixResult.changes.map((c) => (
+                          <li key={c}>{c}</li>
+                        ))}
+                      </ul>
+                    </>
+                  ) : (
+                    <div>No metadata, alt text, heading or slug fixes were needed.</div>
+                  )}
+                  {fixResult.advice.length ? (
+                    <>
+                      <div className="pt-1 font-medium">Needs writing:</div>
+                      <ul className="space-y-1">
+                        {fixResult.advice.map((a) => (
+                          <li key={a.code} className="flex items-center justify-between gap-2">
+                            <span>{a.message}</span>
+                            {a.section && aiConfigured ? (
+                              <Button type="button" size="xs" variant="ghost" disabled={!!regenerating} onClick={() => regenerate([a.section!])}>
+                                {regenerating === a.section ? <Loader2 className="animate-spin" /> : <Sparkles />} Write
+                              </Button>
+                            ) : null}
+                          </li>
+                        ))}
+                      </ul>
+                      {aiConfigured && fixResult.advice.filter((a) => a.section).length > 1 ? (
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="outline"
+                          className="w-full"
+                          disabled={!!regenerating}
+                          onClick={() => regenerate([...new Set(fixResult.advice.flatMap((a) => (a.section ? [a.section] : [])))])}
+                        >
+                          <Sparkles /> Write all missing content with AI
+                        </Button>
+                      ) : null}
+                    </>
+                  ) : null}
+                  <div className="text-muted-foreground">Click Save to store the fixes and update the score.</div>
+                </div>
+              ) : null}
               <p className="pt-2 text-xs text-muted-foreground">Scores guide editing quality. They do not guarantee indexing or rankings.</p>
             </CardContent>
           </Card>

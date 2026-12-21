@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { daysAgo, formatDateTime, formatNumber, formatPercent } from "@/lib/format";
 import { searchConsoleConfigured, searchConsoleReport, type GscRow } from "@/lib/google/search-console";
-import { recalculateSeoScores } from "./actions";
+import { fixAllProductSeo, recalculateSeoScores } from "./actions";
 import { RedirectForm, RedirectRowActions } from "./redirect-tools";
 import { requireStaffPage } from "@/lib/auth/session";
 
@@ -39,7 +39,12 @@ export default async function SeoPage({ searchParams }: PageProps<"/admin/seo">)
       <PageHeader
         title="SEO Manager"
         description="Scores and checks are guidance for page quality. They do not guarantee indexing or rankings."
-        actions={<TestButton label="Recalculate scores" run={recalculateSeoScores} />}
+        actions={
+          <div className="flex flex-wrap items-start gap-2">
+            <TestButton label="Fix SEO for all products" run={fixAllProductSeo} />
+            <TestButton label="Recalculate scores" run={recalculateSeoScores} />
+          </div>
+        }
       />
       <nav className="mb-4 flex gap-1 border-b text-sm">
         {TABS.map(([k, label]) => (

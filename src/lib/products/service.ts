@@ -222,6 +222,7 @@ export async function saveProduct(productId: string, input: ProductInput, adminI
         faqs: input.faqs,
         relatedSearchTerms: input.relatedSearchTerms,
         editorialNote: input.editorialNote || null,
+        accentColor: input.accentColor ? input.accentColor.toLowerCase() : null,
         primaryCategoryId: input.primaryCategoryId || null,
         isFeatured: input.isFeatured,
         isTrending: input.isTrending,
