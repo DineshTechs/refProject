@@ -12,6 +12,8 @@ export async function purgeOldAnalytics() {
     db.searchQuery.deleteMany({ where: { createdAt: { lt: cutoff } } }),
   ]);
   const logCutoff = new Date(Date.now() - 90 * 86400_000);
-  await db.aPIRequestLog.deleteMany({ where: { createdAt: { lt: logCutoff } } });
+  await db.aPIRequestLog.deleteMany({ where: { provider: { not: "AI" }, createdAt: { lt: logCutoff } } });
+  // AI calls are kept longer: the AI Usage page reports up to a year.
+  await db.aPIRequestLog.deleteMany({ where: { provider: "AI", createdAt: { lt: new Date(Date.now() - 400 * 86400_000) } } });
   return { clicks: clicks.count, views: views.count, searches: searches.count };
 }

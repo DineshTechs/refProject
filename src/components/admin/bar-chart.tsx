@@ -6,7 +6,7 @@ import { useState } from "react";
  * Single-series bar chart (one measure, one axis). Thin bars with rounded
  * data-ends, recessive grid, hover tooltip with hit targets wider than bars.
  */
-export function BarChart({ data, label, height = 180 }: { data: { x: string; y: number; sub?: string }[]; label: string; height?: number }) {
+export function BarChart({ data, label, height = 180, compact = false }: { data: { x: string; y: number; sub?: string }[]; label: string; height?: number; /** Short axis numbers (12K, 3.4M) for large values. */ compact?: boolean }) {
   const [hover, setHover] = useState<number | null>(null);
   if (!data.length) return <p className="py-10 text-center text-sm text-muted-foreground">No data for this period.</p>;
   const max = Math.max(1, ...data.map((d) => d.y));
@@ -30,7 +30,7 @@ export function BarChart({ data, label, height = 180 }: { data: { x: string; y: 
             <g key={t}>
               <line x1={padL} x2={W - 8} y1={y} y2={y} stroke="currentColor" className="text-border" strokeWidth={1} />
               <text x={padL - 6} y={y + 4} textAnchor="end" className="fill-muted-foreground text-[10px]">
-                {Number.isInteger(t) ? t : t.toFixed(1)}
+                {compact ? short(t) : Number.isInteger(t) ? t : t.toFixed(1)}
               </text>
             </g>
           );
@@ -65,7 +65,7 @@ export function BarChart({ data, label, height = 180 }: { data: { x: string; y: 
         >
           <div className="font-medium">{data[hover].x}</div>
           <div>
-            {data[hover].y} {label.toLowerCase()}
+            {compact ? data[hover].y.toLocaleString("en-IN") : data[hover].y} {label.toLowerCase()}
           </div>
           {data[hover].sub ? <div className="text-muted-foreground">{data[hover].sub}</div> : null}
         </div>
@@ -73,6 +73,8 @@ export function BarChart({ data, label, height = 180 }: { data: { x: string; y: 
     </div>
   );
 }
+
+const short = (n: number) => new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(n);
 
 function niceMax(n: number) {
   const p = Math.pow(10, Math.floor(Math.log10(n)));

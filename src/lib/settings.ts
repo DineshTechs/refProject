@@ -155,6 +155,24 @@ export const telegramSettingsSchema = z.object({
   botUsername: z.string().max(64).default(""),
 });
 
+/** AI usage page: what is left on each AI account (counted down from recorded use) and prices typed in by hand. */
+export const aiUsageSettingsSchema = z.object({
+  /** By account: "anthropic", "openai", "gemini", or the provider id of an OpenAI-compatible service. */
+  budgets: z
+    .record(
+      z.string().max(40),
+      z.object({
+        /** credit: a prepaid balance, counted from `since`. monthly: a limit that starts again on the 1st (IST). */
+        mode: z.enum(["credit", "monthly"]),
+        amount: z.number().min(0).max(1_000_000),
+        since: z.string().datetime(),
+      }),
+    )
+    .default({}),
+  /** US dollars per million tokens; replaces the list price of a model. */
+  prices: z.array(z.object({ model: z.string().trim().min(1).max(100), input: z.number().min(0).max(10_000), output: z.number().min(0).max(10_000) })).max(50).default([]),
+});
+
 export const settingSchemas = {
   site: siteSettingsSchema,
   amazon: amazonSettingsSchema,
@@ -166,6 +184,7 @@ export const settingSchemas = {
   smtp: smtpSettingsSchema,
   google: googleSettingsSchema,
   telegram: telegramSettingsSchema,
+  aiUsage: aiUsageSettingsSchema,
 } as const;
 
 export type SettingGroup = keyof typeof settingSchemas;
