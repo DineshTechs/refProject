@@ -6,7 +6,8 @@ import { db } from "@/lib/db";
 import { requirePermission } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
 import { runProductSeo } from "@/lib/products/service";
-import { applySeoFixesToAll } from "@/lib/seo/apply-autofix";
+import { after } from "next/server";
+import { fixAllSeo } from "@/lib/seo/fix-now";
 import { scoreGuide } from "@/lib/content/editorial";
 
 export async function recalculateSeoScores(): Promise<{ ok: boolean; message: string }> {
@@ -31,7 +32,8 @@ export async function recalculateSeoScores(): Promise<{ ok: boolean; message: st
  */
 export async function fixAllProductSeo(): Promise<{ ok: boolean; message: string }> {
   const admin = await requirePermission("seo");
-  const { message } = await applySeoFixesToAll(admin.id);
+  const { message, background } = await fixAllSeo(admin.id);
+  after(background);
   revalidatePath("/admin/seo");
   return { ok: true, message };
 }

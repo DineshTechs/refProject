@@ -13,3 +13,12 @@ describe("Fix SEO message", () => {
     expect(m).toBe("SEO score 40 → 81. Fixed: Overview written; FAQs written.");
   });
 });
+
+import { sectionsToWrite } from "@/lib/seo/complete";
+
+describe("what the AI writer fills", () => {
+  it("writes empty benefits, use cases and related searches too", () => {
+    expect(sectionsToWrite([], [], { benefits: true, useCases: true, relatedSearchTerms: true }).sort()).toEqual(["benefits", "relatedSearchTerms", "useCases"]);
+    expect(sectionsToWrite([], [])).toEqual([]);
+  });
+});

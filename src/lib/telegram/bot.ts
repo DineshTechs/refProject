@@ -15,8 +15,8 @@ import { rateLimit } from "@/lib/rate-limit";
 import { FindLimitError, findProducts, importFoundProducts } from "@/lib/scraper/find-products";
 import { listItemSchema, storeQuerySchema } from "@/lib/scraper/query-schema";
 import { STORES } from "@/lib/scraper/stores";
-import { applySeoFixes, applySeoFixesToAll } from "@/lib/seo/apply-autofix";
-import { describeFix, fixProductSeoNow } from "@/lib/seo/fix-now";
+import { applySeoFixes } from "@/lib/seo/apply-autofix";
+import { describeFix, fixAllSeo, fixProductSeoNow } from "@/lib/seo/fix-now";
 import { appButton, botToken, callTelegram, editMessage, esc, sendMessage, siteBase, type Keyboard } from "@/lib/telegram/api";
 import { MENU_ROW, productCard, shorten, STATUS_ICON, type Screen } from "@/lib/telegram/cards";
 import { adminForTelegram, redeemLinkCode, type BotAdmin } from "@/lib/telegram/link";
@@ -519,8 +519,11 @@ const BUTTONS: Record<string, { perm?: Permission; run: (ctx: Ctx, args: string[
     run: async (ctx) => {
       if (!(await rateLimit("telegram:seo-all", 1, 60)).ok) return ctx.show(await seoScreen(ctx, "This was just started. Try again in a minute."));
       await ctx.show({ text: "🛠 Fixing SEO for all products. This can take a few minutes; I'll update this message.", keyboard: [] });
-      const { message } = await applySeoFixesToAll(ctx.admin.id);
-      await ctx.show(await seoScreen(ctx, `✅ ${esc(message)}`));
+      const { message, background } = await fixAllSeo(ctx.admin.id);
+      await ctx.show(await seoScreen(ctx, `⏳ ${esc(message)}`));
+      // This already runs after the webhook answered, so the writing can simply be awaited here.
+      await background();
+      await ctx.show(await seoScreen(ctx, "✅ SEO fixes and AI writing finished. Scores are updated."));
     },
   },
   stats: { run: async (ctx) => ctx.show(await statsScreen(ctx)) },

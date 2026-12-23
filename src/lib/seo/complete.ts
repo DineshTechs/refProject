@@ -15,14 +15,25 @@ const SECTION_LABEL: Partial<Record<ProductSection, string>> = {
   faqs: "FAQs",
   prosCons: "Pros and cons",
   seo: "Search title and description",
+  benefits: "Benefits",
+  useCases: "Best suited for",
+  relatedSearchTerms: "Related searches",
 };
 
 /** Overview problems that only new text solves. */
 const REWRITE = new Set(["near_duplicate", "copied_source", "partly_copied", "prohibited_claim"]);
 
 /** Which parts the AI writer should write (again) for a product, given what the fixes could not solve. */
-export function sectionsToWrite(advice: AutofixAdvice[], issues: Pick<SeoIssue, "code">[]): ProductSection[] {
+export function sectionsToWrite(
+  advice: AutofixAdvice[],
+  issues: Pick<SeoIssue, "code">[],
+  empty: { benefits?: boolean; useCases?: boolean; relatedSearchTerms?: boolean } = {},
+): ProductSection[] {
   const sections = new Set<ProductSection>(advice.flatMap((a) => (a.section ? [a.section] : [])));
+  // Lists the page shows but the score does not count: written when empty, so nothing on the page is left blank.
+  if (empty.benefits) sections.add("benefits");
+  if (empty.useCases) sections.add("useCases");
+  if (empty.relatedSearchTerms) sections.add("relatedSearchTerms");
   if (issues.some((i) => REWRITE.has(i.code))) sections.add("overview");
   // Without a short description the search description was only made from the product's name.
   if (sections.has("shortDescription")) sections.add("seo");
@@ -39,7 +50,12 @@ export async function completeProductSeo(productId: string, mayWrite: () => Prom
   const { changes, advice } = await applySeoFixes(productId);
   const fixed = [...changes];
   const { issues } = await runProductSeo(productId);
-  const sections = sectionsToWrite(advice, issues);
+  const lists = await db.product.findUniqueOrThrow({ where: { id: productId }, select: { benefits: true, useCases: true, relatedSearchTerms: true } });
+  const sections = sectionsToWrite(advice, issues, {
+    benefits: !lists.benefits.length,
+    useCases: !lists.useCases.length,
+    relatedSearchTerms: !lists.relatedSearchTerms.length,
+  });
   if (!sections.length) return { fixed, problem: null };
   try {
     await mayWrite();
@@ -49,7 +65,11 @@ export async function completeProductSeo(productId: string, mayWrite: () => Prom
     const words = (s?: string | null) => wordCount(stripMarkdown(s ?? ""));
     // A new text that is no longer than the thin one it replaces is no gain.
     if (values.overview !== undefined && words(values.overview) <= (rewrite ? 0 : words(old.overview))) delete values.overview;
-    for (const k of ["highlights", "pros", "cons", "faqs"] as const) if (!values[k]?.length) delete values[k];
+    for (const k of ["highlights", "pros", "cons", "faqs", "benefits", "useCases", "relatedSearchTerms"] as const) if (!values[k]?.length) delete values[k];
+    // Lists that already had entries are kept as the person or an earlier import wrote them.
+    if (lists.benefits.length) delete values.benefits;
+    if (lists.useCases.length) delete values.useCases;
+    if (lists.relatedSearchTerms.length) delete values.relatedSearchTerms;
     // Only the missing one of the two lists is filled in.
     if (old.pros.length) delete values.pros;
     if (old.cons.length) delete values.cons;
@@ -57,7 +77,7 @@ export async function completeProductSeo(productId: string, mayWrite: () => Prom
     await db.aIContentJob.create({
       data: { kind: "product_sections", sections, status: "COMPLETED", productId, model, promptTokens: usage.prompt, completionTokens: usage.completion, validation: { warnings } as Prisma.InputJsonValue, finishedAt: new Date() },
     });
-    const has = { shortDescription: values.shortDescription, overview: values.overview, highlights: values.highlights, faqs: values.faqs, prosCons: values.pros ?? values.cons, seo: values.metaDescription } as Partial<Record<ProductSection, unknown>>;
+    const has = { shortDescription: values.shortDescription, overview: values.overview, highlights: values.highlights, faqs: values.faqs, prosCons: values.pros ?? values.cons, seo: values.metaDescription, benefits: values.benefits, useCases: values.useCases, relatedSearchTerms: values.relatedSearchTerms } as Partial<Record<ProductSection, unknown>>;
     fixed.push(...sections.filter((s) => has[s]).map((s) => `${SECTION_LABEL[s] ?? s} written`));
     // The new texts can need the same small fixes. This also gives the final score.
     fixed.push(...(await applySeoFixes(productId)).changes);
