@@ -9,7 +9,7 @@
  */
 import { parse, type HTMLElement } from "node-html-parser";
 import { flipkartPageUrl, inspectFlipkartUrl } from "@/lib/flipkart/url";
-import type { ListItem } from "@/lib/scraper/amazon-list";
+import type { ListItem, PriceRange } from "@/lib/scraper/amazon-list";
 import { cleanText, flipkartImage, NOT_A_FACT } from "@/lib/scraper/flipkart-page";
 
 export const FLIPKART_SORTS = [
@@ -41,7 +41,7 @@ export const FLIPKART_DEPARTMENTS = [
 export type FlipkartDepartment = (typeof FLIPKART_DEPARTMENTS)[number]["key"];
 
 export type FlipkartListQuery =
-  | { kind: "search"; keyword: string; sort: FlipkartSort }
+  | { kind: "search"; keyword: string; sort: FlipkartSort; price?: PriceRange }
   | { kind: "trend"; trend: FlipkartTrend; department: FlipkartDepartment };
 
 /** The words a query searches Flipkart for. */
@@ -54,6 +54,10 @@ export function flipkartListUrl(q: FlipkartListQuery, page = 1): string {
   const params = new URLSearchParams({ q: flipkartKeyword(q) });
   const sort = q.kind === "search" ? FLIPKART_SORTS.find((s) => s.key === q.sort)?.param : FLIPKART_TRENDS.find((t) => t.key === q.trend)?.param;
   if (sort) params.set("sort", sort);
+  if (q.kind === "search" && q.price) {
+    params.append("p[]", `facets.price_range.from=${q.price.min}`);
+    params.append("p[]", `facets.price_range.to=${q.price.max}`);
+  }
   if (page > 1) params.set("page", String(page));
   return `https://www.flipkart.com/search?${params}`;
 }

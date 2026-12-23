@@ -50,8 +50,11 @@ export const DEPARTMENTS = [
 ] as const;
 export type Department = (typeof DEPARTMENTS)[number]["key"];
 
+/** Whole rupees. The store itself applies it to its list. */
+export type PriceRange = { min: number; max: number };
+
 export type ListQuery =
-  | { kind: "search"; keyword: string; sort: SearchSort }
+  | { kind: "search"; keyword: string; sort: SearchSort; price?: PriceRange }
   | { kind: "trend"; trend: Trend; department: Department };
 
 /** The Amazon page that lists the products for a query. */
@@ -60,6 +63,8 @@ export function listPageUrl(host: string, q: ListQuery, page = 1): string {
     const params = new URLSearchParams({ k: q.keyword.trim() });
     const sort = SEARCH_SORTS.find((s) => s.key === q.sort)?.param;
     if (sort) params.set("s", sort);
+    // Amazon counts this filter in paise.
+    if (q.price) params.set("rh", `p_36:${q.price.min * 100}-${q.price.max * 100}`);
     if (page > 1) params.set("page", String(page));
     return `https://${host}/s?${params}`;
   }

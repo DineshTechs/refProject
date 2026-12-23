@@ -8,10 +8,11 @@ import { FLIPKART_MARKETPLACE } from "@/lib/flipkart/url";
 import type { ImportItem } from "@/lib/import/types";
 import { enqueueImport } from "@/lib/jobs/queue";
 import { rateLimit } from "@/lib/rate-limit";
-import type { ListItem } from "@/lib/scraper/amazon-list";
+import type { ListItem, PriceRange } from "@/lib/scraper/amazon-list";
 import { fetchAmazonListHtml, ScrapeBlockedError } from "@/lib/scraper/amazon-page";
 import { flipkartKeyword } from "@/lib/scraper/flipkart-list";
 import { fetchFlipkartHtml } from "@/lib/scraper/flipkart-page";
+import { withinBudget } from "@/lib/scraper/list-prices";
 import type { listItemSchema } from "@/lib/scraper/query-schema";
 import { STORES, storeListUrl, type StoreQuery } from "@/lib/scraper/stores";
 import { getSettings } from "@/lib/settings";
@@ -35,17 +36,19 @@ async function onSite(marketplace: string, ids: string[]): Promise<Set<string>> 
 }
 
 /** Flipkart's official search, for when its pages are blocked. Empty when the API is not set up or fails. */
-async function flipkartApiSearch(keyword: string): Promise<ListItem[]> {
+async function flipkartApiSearch(keyword: string, price?: PriceRange): Promise<ListItem[]> {
   if (!(await flipkartConfigured())) return [];
-  return searchFlipkartApi(keyword).catch(() => []);
+  return searchFlipkartApi(keyword, price).catch(() => []);
 }
 
 /**
  * Products for a category, keyword or trend from the store's own list pages,
- * leaving out those already on the site. `pasted` holds products read in the
- * browser from a copied store page, for when the store blocks the server.
+ * leaving out those already on the site unless `keepExisting` is set. `pasted`
+ * holds products read in the browser from a copied store page, for when the
+ * store blocks the server.
  */
-export async function findProducts(search: StoreQuery, limit: number, adminId: string, pasted?: ListItem[]): Promise<FindResult> {
+export async function findProducts(search: StoreQuery, limit: number, adminId: string, pasted?: ListItem[], opts: { keepExisting?: boolean } = {}): Promise<FindResult> {
+  const price = search.query.kind === "search" ? search.query.price : undefined;
   const marketplace = getMarketplace((await getSettings("amazon")).marketplace);
   const { label, parseList } = STORES[search.store];
   const url = storeListUrl(search, marketplace.host);
@@ -58,7 +61,7 @@ export async function findProducts(search: StoreQuery, limit: number, adminId: s
     const fresh = list.filter((i) => !seen.has(i.asin) && seen.add(i.asin));
     const known = await onSite(search.store === "flipkart" ? FLIPKART_MARKETPLACE : marketplace.code, fresh.map((i) => i.asin));
     existing += known.size;
-    items.push(...fresh.filter((i) => !known.has(i.asin)));
+    items.push(...fresh.filter((i) => opts.keepExisting || !known.has(i.asin)));
     return fresh.length;
   };
 
@@ -73,10 +76,11 @@ export async function findProducts(search: StoreQuery, limit: number, adminId: s
       for (let page = 1; page <= MAX_PAGES && items.length < limit; page++) {
         const pageUrl = storeListUrl(search, marketplace.host, page);
         const html = await (search.store === "flipkart" ? fetchFlipkartHtml(pageUrl) : fetchAmazonListHtml(pageUrl));
-        if (!(await collect(parseList(html)))) break;
+        const list = parseList(html);
+        if (!(await collect(price ? withinBudget(list, html, price.max) : list))) break;
       }
     } catch (e) {
-      if (search.store === "flipkart" && !seen.size) await collect(await flipkartApiSearch(flipkartKeyword(search.query)));
+      if (search.store === "flipkart" && !seen.size) await collect(await flipkartApiSearch(flipkartKeyword(search.query), price));
       // Products from earlier pages (or the API) are still good.
       if (!seen.size) return { blocked: e instanceof ScrapeBlockedError, error: (e as Error).message, url };
     }

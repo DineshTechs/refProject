@@ -4,9 +4,10 @@ import OpenAI from "openai";
 import { getAIContext, logAiRequest, providerName, type ResolvedProvider } from "@/lib/ai/client";
 
 /**
- * Looks up a product's specifications on the web with the provider's own search
- * tool, for products whose store page cannot be read. The answer counts only
- * when the provider reports the pages it was based on.
+ * Web research with the AI provider's own search tool: a product's
+ * specifications when its store page cannot be read, and topics and models for
+ * buying guides. An answer counts only when the provider reports the pages it
+ * was based on.
  *
  * Claude and OpenAI only. Gemini is left out on purpose: Google's terms for
  * search grounding do not allow collecting its results into a database.
@@ -14,7 +15,16 @@ import { getAIContext, logAiRequest, providerName, type ResolvedProvider } from 
 
 export type WebFacts = { brand: string | null; features: string[]; specs: { name: string; value: string }[]; sources: string[] };
 
-type SearchAnswer = { text: string; sources: string[]; model: string; usage: { prompt: number; completion: number } };
+export type SearchAnswer = { text: string; sources: string[]; /** Page titles by URL, where the provider gives them. */ titles: Record<string, string>; model: string; usage: { prompt: number; completion: number } };
+
+type Research = {
+  /** Name in the request log. */
+  operation: string;
+  system: string;
+  user: string;
+  /** Most searches Claude may run (each one is paid). */
+  searches: number;
+};
 
 const canSearch = (p: Pick<ResolvedProvider, "type">) => p.type === "anthropic" || p.type === "openai";
 
@@ -43,40 +53,44 @@ const prompt = (title: string) =>
     "At most 10 features and 20 specs. Set found to false, with empty lists, if no page clearly covers this exact model.",
   ].join("\n");
 
-async function searchWithClaude(p: ResolvedProvider, user: string): Promise<SearchAnswer> {
+async function searchWithClaude(p: ResolvedProvider, { system, user, searches }: Research): Promise<SearchAnswer> {
   const client = new Anthropic({ apiKey: p.apiKey, timeout: 120_000, maxRetries: 1 });
   const messages: Anthropic.MessageParam[] = [{ role: "user", content: user }];
   const sources = new Set<string>();
+  const titles: Record<string, string> = {};
   const usage = { prompt: 0, completion: 0 };
   // A long search can pause; sending the turn back unchanged continues it.
   for (let turn = 0; turn < 4; turn++) {
     const res = await client.messages.create({
       model: p.model,
       max_tokens: 16000,
-      system: SYSTEM,
+      system,
       messages,
-      tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 3, user_location: { type: "approximate", country: "IN" } }],
+      tools: [{ type: "web_search_20250305", name: "web_search", max_uses: searches, user_location: { type: "approximate", country: "IN" } }],
     });
     usage.prompt += res.usage.input_tokens;
     usage.completion += res.usage.output_tokens;
     for (const b of res.content) {
-      if (b.type === "web_search_tool_result" && Array.isArray(b.content)) for (const r of b.content) sources.add(r.url);
+      if (b.type === "web_search_tool_result" && Array.isArray(b.content)) for (const r of b.content) {
+        sources.add(r.url);
+        if (r.title) titles[r.url] = r.title;
+      }
     }
     if (res.stop_reason === "pause_turn") {
       messages.push({ role: "assistant", content: res.content });
       continue;
     }
     if (res.stop_reason !== "end_turn") throw new Error(`stopped early (${res.stop_reason})`);
-    return { text: res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join(""), sources: [...sources], model: res.model, usage };
+    return { text: res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join(""), sources: [...sources], titles, model: res.model, usage };
   }
   throw new Error("the web search did not finish");
 }
 
-async function searchWithOpenAI(p: ResolvedProvider, user: string): Promise<SearchAnswer> {
+async function searchWithOpenAI(p: ResolvedProvider, { system, user }: Research): Promise<SearchAnswer> {
   const client = new OpenAI({ apiKey: p.apiKey, timeout: 120_000, maxRetries: 1 });
   const res = await client.responses.create({
     model: p.model,
-    instructions: SYSTEM,
+    instructions: system,
     input: user,
     max_output_tokens: 16000,
     tools: [{ type: "web_search", search_context_size: "low", user_location: { type: "approximate", country: "IN" } }],
@@ -84,15 +98,20 @@ async function searchWithOpenAI(p: ResolvedProvider, user: string): Promise<Sear
   });
   if (res.status !== "completed") throw new Error(`stopped early (${res.incomplete_details?.reason ?? res.status})`);
   const sources = new Set<string>();
+  const titles: Record<string, string> = {};
   for (const item of res.output) {
     if (item.type === "web_search_call" && item.action.type === "search") for (const s of item.action.sources ?? []) if (s.type === "url") sources.add(s.url);
     if (item.type === "message") {
-      for (const c of item.content) if (c.type === "output_text") for (const a of c.annotations) if (a.type === "url_citation") sources.add(a.url);
+      for (const c of item.content) if (c.type === "output_text") for (const a of c.annotations) if (a.type === "url_citation") {
+        sources.add(a.url);
+        if (a.title) titles[a.url] = a.title;
+      }
     }
   }
   return {
     text: res.output_text,
     sources: [...sources],
+    titles,
     model: res.model,
     usage: { prompt: res.usage?.input_tokens ?? 0, completion: res.usage?.output_tokens ?? 0 },
   };
@@ -101,18 +120,22 @@ async function searchWithOpenAI(p: ResolvedProvider, user: string): Promise<Sear
 const PRICE_LIKE = /₹|\brs\.?\s*\d|\binr\b|\bprice\b|\bmrp\b|\bdiscount\b|\bout of 5\b/i;
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim().slice(0, max) : "");
 
-/** Reads the model's JSON answer. Null when nothing was found or no source backs it. */
-export function parseWebFacts(text: string, sources: string[]): WebFacts | null {
+/** The JSON object in an answer that may have other text around it. */
+export function readJsonAnswer(text: string): Record<string, unknown> | null {
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
-  if (start < 0 || end <= start || !sources.length) return null;
-  let raw: { found?: unknown; brand?: unknown; features?: unknown; specs?: unknown };
+  if (start < 0 || end <= start) return null;
   try {
-    raw = JSON.parse(text.slice(start, end + 1));
+    return JSON.parse(text.slice(start, end + 1)) as Record<string, unknown>;
   } catch {
     return null;
   }
-  if (raw.found !== true) return null;
+}
+
+/** Reads the model's product facts. Null when nothing was found or no source backs it. */
+export function parseWebFacts(text: string, sources: string[]): WebFacts | null {
+  const raw = readJsonAnswer(text);
+  if (raw?.found !== true || !sources.length) return null;
   const features = (Array.isArray(raw.features) ? raw.features : []).map((f) => str(f, 300)).filter((f) => f && !PRICE_LIKE.test(f)).slice(0, 10);
   const specs = (Array.isArray(raw.specs) ? raw.specs : [])
     .map((s: { name?: unknown; value?: unknown } | null) => ({ name: str(s?.name, 80), value: str(s?.value, 400) }))
@@ -122,27 +145,27 @@ export function parseWebFacts(text: string, sources: string[]): WebFacts | null 
   return { brand: str(raw.brand, 120) || null, features, specs, sources: sources.slice(0, 10) };
 }
 
-export async function researchProduct(title: string): Promise<WebFacts | null> {
+/** Asks the providers that can search the web, in priority order, until one answers. */
+export async function searchWeb(research: Research): Promise<SearchAnswer> {
   const providers = (await getAIContext()).providers.filter(canSearch);
   const failures: string[] = [];
   for (const p of providers) {
     const started = Date.now();
     try {
-      const user = prompt(title);
-      const res = p.type === "anthropic" ? await searchWithClaude(p, user) : await searchWithOpenAI(p, user);
+      const res = p.type === "anthropic" ? await searchWithClaude(p, research) : await searchWithOpenAI(p, research);
       await logAiRequest({
-        operation: "product_research",
+        operation: research.operation,
         success: true,
         durationMs: Date.now() - started,
         statusCode: 200,
         meta: { provider: p.type, providerId: p.id, model: res.model, ...res.usage },
       });
-      return parseWebFacts(res.text, res.sources);
+      return res;
     } catch (e) {
       const message = (e as Error).message;
       failures.push(`${providerName(p)}: ${message}`);
       await logAiRequest({
-        operation: "product_research",
+        operation: research.operation,
         success: false,
         durationMs: Date.now() - started,
         statusCode: (e as { status?: number }).status,
@@ -152,4 +175,9 @@ export async function researchProduct(title: string): Promise<WebFacts | null> {
     }
   }
   throw new Error(failures.join(" | ") || "No AI provider with web search");
+}
+
+export async function researchProduct(title: string): Promise<WebFacts | null> {
+  const res = await searchWeb({ operation: "product_research", system: SYSTEM, user: prompt(title), searches: 3 });
+  return parseWebFacts(res.text, res.sources);
 }

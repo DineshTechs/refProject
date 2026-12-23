@@ -45,5 +45,8 @@ const flipkartItemSchema = z
   })
   .refine((i) => inspectFlipkartUrl(i.url).pid === i.asin, "The Flipkart link does not match the product.");
 
+/** A product picture on either store's image server. */
+export const storeImageSchema = z.string().max(500).regex(/^https:\/\/([a-z0-9-]+\.)*(?:(?:media-amazon|ssl-images-amazon)\.com|flixcart\.com)\//i);
+
 /** One product found on a store's list page. Only Flipkart items carry a link. */
 export const listItemSchema = z.union([flipkartItemSchema, amazonItemSchema]);

@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { getSecret, getSettings } from "@/lib/settings";
-import type { ListItem } from "@/lib/scraper/amazon-list";
+import type { ListItem, PriceRange } from "@/lib/scraper/amazon-list";
 import { flipkartImage } from "@/lib/scraper/flipkart-page";
 import { FLIPKART_MARKETPLACE, flipkartPageUrl, inspectFlipkartUrl } from "./url";
 
@@ -102,12 +102,15 @@ export async function fetchFlipkartProduct(pid: string): Promise<unknown> {
 }
 
 /** The Search API gives at most 10 products, in Flipkart's own order. */
-export async function searchFlipkartApi(query: string): Promise<ListItem[]> {
-  return mapFlipkartSearch(await callApi(`search.json?${new URLSearchParams({ query, resultCount: "10" })}`));
+export async function searchFlipkartApi(query: string, price?: PriceRange): Promise<ListItem[]> {
+  return mapFlipkartSearch(await callApi(`search.json?${new URLSearchParams({ query, resultCount: "10" })}`), price);
 }
 
-/** Maps a Search API response. The list is documented as productInfoList, but is also seen as products. */
-export function mapFlipkartSearch(body: unknown): ListItem[] {
+/**
+ * Maps a Search API response. The list is documented as productInfoList, but is also seen as products.
+ * With a price range, only products whose API price is inside it are kept.
+ */
+export function mapFlipkartSearch(body: unknown, price?: PriceRange): ListItem[] {
   const b = (body ?? {}) as { productInfoList?: unknown; products?: unknown };
   const rows = Array.isArray(b.productInfoList) ? b.productInfoList : Array.isArray(b.products) ? b.products : [];
   const items: ListItem[] = [];
@@ -118,6 +121,10 @@ export function mapFlipkartSearch(body: unknown): ListItem[] {
     const url = link ? flipkartPageUrl(link) : null;
     const { title, images, keySpecs } = mapFlipkartDetails(row);
     if (!pid || !url || !title || items.some((i) => i.asin === pid)) continue;
+    if (price) {
+      const amount = mapFlipkartProduct(pid, row)?.priceAmount;
+      if (amount == null || amount < price.min || amount > price.max) continue;
+    }
     const image = flipkartImage(images[0]);
     items.push({ asin: pid, title: title.slice(0, 250), image, url, features: keySpecs.map((k) => k.slice(0, 300)).slice(0, 10) });
   }

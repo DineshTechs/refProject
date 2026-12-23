@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Plus, Sparkles } from "lucide-react";
 import { db } from "@/lib/db";
 import { PageHeader, EmptyState } from "@/components/admin/page-header";
 import { ScoreBadge, StatusBadge } from "@/components/admin/status-badge";
@@ -32,11 +32,20 @@ export default async function GuidesPage({ searchParams }: PageProps<"/admin/gui
             : "Editorial guides built from your imported products' verified data."
         }
         actions={
-          <Button asChild>
-            <Link href={gift ? "/admin/guides/new?kind=gift" : "/admin/guides/new"}>
-              <Plus /> {gift ? "New gift page" : "New guide"}
-            </Link>
-          </Button>
+          <>
+            <Button asChild variant={gift ? "default" : "outline"}>
+              <Link href={gift ? "/admin/guides/new?kind=gift" : "/admin/guides/new"}>
+                <Plus /> {gift ? "New gift page" : "New guide"}
+              </Link>
+            </Button>
+            {gift ? null : (
+              <Button asChild>
+                <Link href="/admin/guides/auto">
+                  <Sparkles /> Auto-create guides
+                </Link>
+              </Button>
+            )}
+          </>
         }
       />
       <div className="mb-4 flex gap-2">

@@ -4,6 +4,7 @@ import { AIError, generateJson, getAIContext } from "@/lib/ai/client";
 import { buildFacts } from "@/lib/ai/product-content";
 import { cleanList, cleanProse, filterLinks } from "@/lib/ai/validate";
 import { truncate } from "@/lib/seo/text";
+import { budgetMask, budgetOf, formatBudget } from "@/lib/guides/topic";
 import type { Faq } from "@/lib/products/schema";
 
 /**
@@ -66,6 +67,8 @@ export async function generateGuideContent(opts: {
     throw new AIError(`A ${gift ? "gift page" : "buying guide"} needs at least 2 products with verified information (Amazon API data or verified specifications).`);
   }
   const category = opts.categoryId ? await db.category.findUnique({ where: { id: opts.categoryId }, select: { name: true, slug: true } }) : null;
+  const budget = budgetOf(opts.title);
+  const mask = budgetMask(budget);
   const allFacts = products.map((p) => p.facts).join("\n");
   const links = [
     ...products.map((p) => ({ title: p.title, url: `/product/${p.slug}` })),
@@ -79,7 +82,12 @@ export async function generateGuideContent(opts: {
     `Writing style: ${ctx.settings.writingStyle}`,
     `Write in ${LANG(opts.language ?? ctx.settings.language)}.`,
     RULES,
-  ].join("\n");
+    budget
+      ? `Exception to rule 3: name the guide's budget, always as "under ${formatBudget(budget)}", in the intro and the meta description. Never say that a particular product costs less than it, because prices change; remind readers once to check the current price.`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   const giftAngle =
     opts.giftType === "OCCASION" ? "an occasion" : opts.giftType === "INTEREST" ? "people with a particular interest" : "a type of recipient";
@@ -146,8 +154,12 @@ export async function generateGuideContent(opts: {
 
   const warnings: string[] = [];
   const allowed = new Set(links.map((l) => l.url));
+  const clean = (text: string) => {
+    const c = cleanProse(mask.hide(text), allFacts);
+    return { ...c, text: mask.show(c.text) };
+  };
   const prose = (label: string, text: string) => {
-    const c = cleanProse(text.replace(/^#\s/gm, "## "), allFacts);
+    const c = clean(text.replace(/^#\s/gm, "## "));
     if (c.removed.length) warnings.push(`${label}: removed ${c.removed.length} unverifiable or non-compliant statement(s).`);
     const l = filterLinks(c.text, allowed);
     if (l.dropped.length) warnings.push(`${label}: dropped ${l.dropped.length} link(s) to unknown pages.`);
@@ -158,10 +170,10 @@ export async function generateGuideContent(opts: {
     .filter((it) => known.has(it.productId))
     .map((it) => {
       const label = cleanList([it.label], allFacts, 1).items[0] ?? "";
-      return { productId: it.productId, label: truncate(label, 40), summary: cleanProse(it.summary, allFacts).text };
+      return { productId: it.productId, label: truncate(label, 40), summary: clean(it.summary).text };
     });
   const faqs = data.faqs
-    .map((q) => ({ question: q.question.trim(), answer: cleanProse(q.answer, allFacts).text }))
+    .map((q) => ({ question: q.question.trim(), answer: clean(q.answer).text }))
     .filter((q) => q.question && q.answer.length > 10);
   if (faqs.length < data.faqs.length) warnings.push("FAQs: removed answers with unverifiable claims.");
 
@@ -172,8 +184,9 @@ export async function generateGuideContent(opts: {
       body: prose("Product sections", data.body),
       items,
       faqs: faqs.slice(0, 8),
-      metaTitle: truncate(data.metaTitle.trim(), 65),
-      metaDescription: truncate(cleanProse(data.metaDescription, allFacts).text, 160),
+      // People search for the budget, so a budget guide's title keeps it.
+      metaTitle: truncate(budget && budgetOf(data.metaTitle) !== budget ? opts.title : data.metaTitle.trim(), 65),
+      metaDescription: truncate(clean(data.metaDescription).text, 160),
     },
     warnings,
     usage,

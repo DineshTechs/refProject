@@ -1,4 +1,5 @@
 import "server-only";
+import { drainGuideJobs } from "@/lib/guides/auto";
 import { drainQueue, recoverStaleJobs } from "@/lib/jobs/queue";
 import { refreshStaleProducts } from "@/lib/amazon/sync";
 import { refreshStaleFlipkartOffers } from "@/lib/flipkart/api";
@@ -34,6 +35,21 @@ export function startWorker(opts: { label: string }) {
     }
   };
   setInterval(tick, 4000).unref?.();
+
+  // Separate from the import queue: a guide waits for its imports, so it must not hold them up.
+  let writing = false;
+  const guides = async () => {
+    if (writing) return;
+    writing = true;
+    try {
+      await drainGuideJobs();
+    } catch (e) {
+      console.error("[worker] guides error", e);
+    } finally {
+      writing = false;
+    }
+  };
+  setInterval(guides, 5000).unref?.();
 
   const refresh = async () => {
     try {

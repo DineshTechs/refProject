@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { ImageOff } from "lucide-react";
 import { db } from "@/lib/db";
-import { AMAZON_LINKS } from "@/lib/flipkart/url";
+import { isFlipkartLink } from "@/lib/flipkart/url";
+import { budgetOf, formatBudget } from "@/lib/guides/topic";
 import { categoryTrail, getSiteConfig, toCard, productCardSelect } from "@/lib/public/data";
 import { guidePath } from "@/lib/content/guide-path";
 import { buildMetadata } from "@/lib/seo/metadata";
@@ -26,7 +27,7 @@ export async function loadGuide(slug: string, kind: "BUYING" | "GIFT") {
           product: {
             select: {
               ...productCardSelect,
-              affiliateLinks: { where: { status: { not: "BROKEN" }, ...AMAZON_LINKS }, orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }], take: 1, select: { id: true } },
+              affiliateLinks: { where: { status: { not: "BROKEN" } }, orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }], select: { id: true, marketplace: true } },
             },
           },
         },
@@ -53,9 +54,15 @@ export async function GuideArticle({ g }: { g: NonNullable<Awaited<ReturnType<ty
   const gift = g.kind === "GIFT";
   const [{ baseUrl, site, compliance }, trail, publisher] = await Promise.all([getSiteConfig(), categoryTrail(g.categoryId), publisherRef()]);
   const intro = g.seo?.metaDescription || g.intro?.replace(/[#*_>`[\]]/g, "").replace(/\s+/g, " ").trim().slice(0, 200);
-  const items = await Promise.all(g.items.map(async (it) => ({ ...it, card: await toCard(it.product), linkId: it.product.affiliateLinks[0]?.id ?? null })));
+  const items = await Promise.all(g.items.map(async (it) => ({
+    ...it,
+    card: await toCard(it.product),
+    linkId: it.product.affiliateLinks.find((l) => !isFlipkartLink(l))?.id ?? null,
+    flipkartLinkId: it.product.affiliateLinks.find(isFlipkartLink)?.id ?? null,
+  })));
   const faqs = ((g.faqs as Faq[] | null) ?? []).filter((f) => f.question && f.answer);
   const url = `${baseUrl}${guidePath(g)}`;
+  const budget = budgetOf(g.title);
 
   return (
     <article lang={g.language === "hi" ? "hi" : "en"} className="mx-auto max-w-4xl px-4 py-6">
@@ -104,7 +111,12 @@ export async function GuideArticle({ g }: { g: NonNullable<Awaited<ReturnType<ty
         <p className="text-sm text-muted-foreground">
           Updated {formatDate(g.updatedAt)} · {site.name} editorial team
         </p>
-        <InlineDisclosure text={`${compliance.associateStatement} ${compliance.disclosureText}`} />
+        <InlineDisclosure text={[compliance.associateStatement, compliance.disclosureText, items.some((i) => i.flipkartLinkId) ? compliance.flipkartStatement : ""].filter(Boolean).join(" ")} />
+        {budget ? (
+          <p className="rounded-lg border bg-muted/30 px-3 py-2 text-sm">
+            Prices change often, so a product here can cost more than {formatBudget(budget)} today. Check the current price in the store before you buy.
+          </p>
+        ) : null}
       </header>
       {g.heroImage ? (
         // eslint-disable-next-line @next/next/no-img-element
@@ -162,6 +174,7 @@ export async function GuideArticle({ g }: { g: NonNullable<Awaited<ReturnType<ty
               {it.summary ? <p className="text-sm text-foreground/90">{it.summary}</p> : null}
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 {it.linkId ? <BuyButton linkId={it.linkId} placement={gift ? "gift" : "guide"} size="sm" /> : null}
+                {it.flipkartLinkId ? <BuyButton linkId={it.flipkartLinkId} placement={gift ? "gift-flipkart" : "guide-flipkart"} storeLabel="Flipkart" store="flipkart" size="sm" /> : null}
                 <Link href={`/product/${it.card.slug}`} className="text-sm text-primary hover:underline">
                   Full details
                 </Link>
@@ -189,7 +202,7 @@ export async function GuideArticle({ g }: { g: NonNullable<Awaited<ReturnType<ty
         </section>
       ) : null}
       <p className="mt-8 text-xs text-muted-foreground">
-        {gift ? "These gift ideas are" : "This guide is"} based on manufacturer and Amazon product information, not hands-on testing. {compliance.independenceStatement}
+        {gift ? "These gift ideas are" : "This guide is"} based on manufacturer and store product information, not hands-on testing. {compliance.independenceStatement}
       </p>
     </article>
   );
