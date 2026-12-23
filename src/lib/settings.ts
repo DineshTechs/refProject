@@ -173,6 +173,30 @@ export const aiUsageSettingsSchema = z.object({
   prices: z.array(z.object({ model: z.string().trim().min(1).max(100), input: z.number().min(0).max(10_000), output: z.number().min(0).max(10_000) })).max(50).default([]),
 });
 
+/** Autopilot: adds products on a schedule without anyone starting it. Saved only by the Autopilot page. */
+export const autopilotSettingsSchema = z.object({
+  enabled: z.boolean().default(false),
+  /** Who saved it last: the products are added in this person's name. */
+  adminId: z.string().max(60).default(""),
+  /** The schedule counts from this moment. */
+  since: z.string().datetime().default("2026-01-01T00:00:00.000Z"),
+  everyHours: z.union([z.literal(6), z.literal(12), z.literal(24), z.literal(72), z.literal(168)]).default(24),
+  /** Hour of the day in India. */
+  hour: z.number().int().min(0).max(23).default(9),
+  perRun: z.number().int().min(1).max(20).default(5),
+  stores: z.array(z.enum(["amazon", "flipkart"])).min(1, "Choose at least one store.").max(2).default(["amazon", "flipkart"]),
+  keywords: z.array(z.string().trim().min(2).max(100)).max(50).default([]),
+  trends: z.boolean().default(true),
+  season: z.boolean().default(true),
+  audience: z.boolean().default(false),
+  publish: z.boolean().default(false),
+  /** Paid web search when a store blocks the server. */
+  webSearch: z.boolean().default(true),
+  telegram: z.boolean().default(true),
+  /** No run while the site's estimated AI cost this month (US dollars) is at or above this. */
+  monthlyLimit: z.number().min(1).max(10_000).default(10),
+});
+
 export const settingSchemas = {
   site: siteSettingsSchema,
   amazon: amazonSettingsSchema,
@@ -185,6 +209,7 @@ export const settingSchemas = {
   google: googleSettingsSchema,
   telegram: telegramSettingsSchema,
   aiUsage: aiUsageSettingsSchema,
+  autopilot: autopilotSettingsSchema,
 } as const;
 
 export type SettingGroup = keyof typeof settingSchemas;

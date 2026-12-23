@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import { permissionForPath } from "@/lib/auth/permissions";
+import { lastSlot, MAX_SEARCHES, nextSlot, planSearches } from "@/lib/autopilot/plan";
+import { storeQuerySchema } from "@/lib/scraper/query-schema";
+import { autopilotSettingsSchema } from "@/lib/settings";
+
+const at = (ist: string) => new Date(`${ist}:00+05:30`);
+const schedule = (since: string, everyHours: number, hour: number) => ({ since: at(since).toISOString(), everyHours, hour });
+
+describe("schedule", () => {
+  it("waits for the first planned time after it was switched on", () => {
+    const s = schedule("2026-12-23T16:00", 24, 9);
+    expect(lastSlot(s, at("2026-12-23T23:00"))).toBeNull();
+    expect(nextSlot(s, at("2026-12-23T23:00"))).toEqual(at("2026-12-24T09:00"));
+    expect(lastSlot(s, at("2026-12-24T09:00"))).toEqual(at("2026-12-24T09:00"));
+    expect(nextSlot(s, at("2026-12-24T09:00"))).toEqual(at("2026-12-25T09:00"));
+  });
+
+  it("keeps the hour in India for early mornings, which are the day before in UTC", () => {
+    expect(nextSlot(schedule("2026-12-23T01:00", 24, 2), at("2026-12-23T01:30"))).toEqual(at("2026-12-23T02:00"));
+  });
+
+  it("starts short intervals the same day and long ones on the first possible day", () => {
+    expect(nextSlot(schedule("2026-12-23T16:00", 6, 9), at("2026-12-23T16:01"))).toEqual(at("2026-12-23T21:00"));
+    const weekly = schedule("2026-12-23T16:00", 168, 9);
+    expect(nextSlot(weekly, at("2026-12-23T17:00"))).toEqual(at("2026-12-24T09:00"));
+    expect(nextSlot(weekly, at("2026-12-25T00:00"))).toEqual(at("2026-12-31T09:00"));
+  });
+
+  it("makes up for a long sleep with the latest time only", () => {
+    expect(lastSlot(schedule("2026-12-01T00:00", 24, 9), at("2026-12-23T16:00"))).toEqual(at("2026-12-23T09:00"));
+  });
+});
+
+describe("planned searches", () => {
+  const none = { keywords: [], season: [], audience: [], trends: false };
+
+  it("moves through the keywords from run to run", () => {
+    const keywords = ["a1", "b1", "c1"];
+    expect([0, 1, 2].map((t) => planSearches({ ...none, keywords }, t).map((s) => s.words))).toEqual([["a1", "b1"], ["c1", "a1"], ["b1", "c1"]]);
+  });
+
+  it("gives every source a place and removes repeats", () => {
+    const plan = planSearches({ keywords: ["air fryer", "tv"], audience: ["Air Fryer", "kettle"], season: ["room heater", "geyser"], trends: true }, 0);
+    expect(plan.map((s) => s.from)).toEqual(["keyword", "trend", "season", "keyword", "audience"]);
+    expect(plan.length).toBeLessThanOrEqual(MAX_SEARCHES);
+    expect(planSearches(none, 3)).toEqual([]);
+  });
+
+  it("asks only for charts the stores have, and covers all of them", () => {
+    const seen = new Set<string>();
+    for (let t = 0; t < 27; t++) {
+      const [s] = planSearches({ ...none, trends: true }, t);
+      expect(storeQuerySchema.safeParse(s.queries.amazon).success && storeQuerySchema.safeParse(s.queries.flipkart).success).toBe(true);
+      seen.add(JSON.stringify(s.queries.amazon));
+    }
+    expect(seen.size).toBe(27);
+  });
+});
+
+it("is off, saves drafts and has a cost limit unless someone changes it", () => {
+  expect(autopilotSettingsSchema.parse({})).toMatchObject({ enabled: false, publish: false, monthlyLimit: 10 });
+});
+it("the page needs the products permission", () => expect(permissionForPath("/admin/autopilot")).toBe("products"));

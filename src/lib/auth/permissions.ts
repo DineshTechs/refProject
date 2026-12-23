@@ -78,6 +78,7 @@ const PAGE_PERMISSIONS: [prefix: string, perm: Permission][] = [
   ["/admin/import", "products"],
   ["/admin/scraper", "products"],
   ["/admin/ai-scraper", "products"],
+  ["/admin/autopilot", "products"],
   ["/admin/products", "products"],
   ["/admin/import-history", "products"],
   ["/admin/categories", "categories"],
