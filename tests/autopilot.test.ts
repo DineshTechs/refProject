@@ -1,8 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { permissionForPath } from "@/lib/auth/permissions";
+import { BAD_SEO, MAX_REPAIRS, MAX_SEO_TRIES, pickRepairs } from "@/lib/autopilot/repair";
 import { lastSlot, MAX_SEARCHES, nextSlot, planSearches } from "@/lib/autopilot/plan";
 import { storeQuerySchema } from "@/lib/scraper/query-schema";
 import { autopilotSettingsSchema } from "@/lib/settings";
+
+vi.mock("@/lib/db", () => ({ db: {} }));
+const { sectionsToWrite } = await import("@/lib/seo/complete");
 
 const at = (ist: string) => new Date(`${ist}:00+05:30`);
 const schedule = (since: string, everyHours: number, hour: number) => ({ since: at(since).toISOString(), everyHours, hour });
@@ -62,3 +66,32 @@ it("is off, saves drafts and has a cost limit unless someone changes it", () => 
   expect(autopilotSettingsSchema.parse({})).toMatchObject({ enabled: false, publish: false, monthlyLimit: 10 });
 });
 it("the page needs the products permission", () => expect(permissionForPath("/admin/autopilot")).toBe("products"));
+
+describe("SEO of the added products", () => {
+  it("writes what is thin or missing, and leaves alone what only a person can add", () => {
+    expect(sectionsToWrite([{ code: "faqs", message: "", section: "faqs" }, { code: "images", message: "" }], [{ code: "no_images" }])).toEqual(["faqs"]);
+    expect(sectionsToWrite([], [{ code: "overview_brief" }])).toEqual([]);
+  });
+  it("writes a new overview when it repeats another page, and the search texts when there was no description", () => {
+    expect(sectionsToWrite([], [{ code: "near_duplicate" }])).toEqual(["overview"]);
+    expect(sectionsToWrite([{ code: "short_description", message: "", section: "shortDescription" }], [])).toEqual(["shortDescription", "seo"]);
+  });
+});
+
+describe("bad SEO of products already on the site", () => {
+  const now = at("2026-12-23T09:00");
+  const p = (id: string, seoScore: number | null, status = "PUBLISHED") => ({ id, seoScore, status });
+  const tried = (count: number, last: string) => new Map([["a", { count, last: at(last) }]]);
+
+  it("takes only products below the limit, live and worst first", () => {
+    const list = [p("draft", 10, "DRAFT"), p("ok", BAD_SEO), p("mid", 60), p("worst", 30), p("unscored", null)];
+    expect(pickRepairs(list, new Map(), now).map((x) => x.id)).toEqual(["worst", "mid", "draft"]);
+    expect(pickRepairs(Array.from({ length: 30 }, (_, i) => p(`p${i}`, i)), new Map(), now)).toHaveLength(MAX_REPAIRS);
+  });
+
+  it("never tries a product more often than allowed, and not twice in a row", () => {
+    expect(pickRepairs([p("a", 30)], tried(MAX_SEO_TRIES, "2026-01-01T09:00"), now)).toEqual([]);
+    expect(pickRepairs([p("a", 30)], tried(1, "2026-12-23T03:00"), now)).toEqual([]);
+    expect(pickRepairs([p("a", 30)], tried(1, "2026-12-22T09:00"), now)).toHaveLength(1);
+  });
+});
