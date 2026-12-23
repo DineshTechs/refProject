@@ -574,6 +574,12 @@
       "namedRegex": "^/api/admin/subscribers/export(?:/)?$"
     },
     {
+      "page": "/api/admin/telegram/favicon",
+      "regex": "^/api/admin/telegram/favicon(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/admin/telegram/favicon(?:/)?$"
+    },
+    {
       "page": "/api/health",
       "regex": "^/api/health(?:/)?$",
       "routeKeys": {},
