@@ -153,6 +153,8 @@ export const googleSettingsSchema = z.object({
 export const telegramSettingsSchema = z.object({
   /** Username of the connected bot, without @. Empty when no bot is connected. */
   botUsername: z.string().max(64).default(""),
+  /** What the button next to the message box does: open the mini app, or list the bot's commands. */
+  menuButton: z.enum(["app", "commands"]).default("app"),
 });
 
 /** AI usage page: what is left on each AI account (counted down from recorded use) and prices typed in by hand. */

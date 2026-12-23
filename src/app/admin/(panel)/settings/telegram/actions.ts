@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
-import { BOT_NAME_MAX, botStatus, connectBot, disconnectBot, setBotName, setBotPhoto } from "@/lib/telegram/setup";
+import { BOT_NAME_MAX, botStatus, connectBot, disconnectBot, setBotName, setBotPhoto, setMenuButton } from "@/lib/telegram/setup";
 
 type Result = { ok: boolean; message: string };
 
@@ -75,4 +75,17 @@ export async function setBotPhotoAction(fd: FormData): Promise<Result> {
   }
   await audit({ adminId: owner.id, action: "telegram.bot_photo", entityType: "Settings", entityId: "telegram" });
   return { ok: true, message: "The bot's profile picture is updated. Telegram can take a few minutes to show it." };
+}
+
+export async function setMenuButtonAction(button: "app" | "commands"): Promise<Result> {
+  const owner = await requireOwner();
+  if (button !== "app" && button !== "commands") return { ok: false, message: "Unknown choice." };
+  try {
+    await setMenuButton(button);
+  } catch (e) {
+    return profileError(e);
+  }
+  await audit({ adminId: owner.id, action: "telegram.menu_button", entityType: "Settings", entityId: "telegram", details: { button } });
+  revalidatePath("/admin/settings/telegram");
+  return { ok: true, message: `The bot now shows the ${button === "app" ? "Open app" : "Menu"} button. Reopen the chat if you still see the old one.` };
 }

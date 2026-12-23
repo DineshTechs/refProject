@@ -9,6 +9,7 @@ import { getSettings, secretStatus } from "@/lib/settings";
 import { botName } from "@/lib/telegram/setup";
 import { BotForm } from "./bot-form";
 import { BotProfile } from "./bot-profile";
+import { MenuButtonChoice } from "./menu-button-choice";
 
 export const metadata = { title: "Telegram Bot" };
 
@@ -23,7 +24,7 @@ async function Profile({ faviconUrl }: { faviconUrl: string }) {
 export default async function TelegramSettingsPage() {
   const me = await requireAdmin();
   if (me.role !== "OWNER") redirect("/admin?denied=1");
-  const [{ botUsername }, token, admins, site] = await Promise.all([
+  const [{ botUsername, menuButton }, token, admins, site] = await Promise.all([
     getSettings("telegram"),
     secretStatus("telegram", "botToken"),
     db.admin.findMany({ where: { isActive: true }, select: { id: true, name: true, telegramId: true, telegramName: true } }),
@@ -78,6 +79,17 @@ export default async function TelegramSettingsPage() {
               <Suspense fallback={<p className="text-sm text-muted-foreground">Loading from Telegram…</p>}>
                 <Profile faviconUrl={site.faviconUrl} />
               </Suspense>
+            </CardContent>
+          </Card>
+        ) : null}
+        {connected ? (
+          <Card className="xl:col-span-2">
+            <CardHeader>
+              <CardTitle className="text-base">Button next to the message box</CardTitle>
+              <CardDescription>Telegram shows one button there. The other stays within reach: /app opens the app, and typing / lists the commands.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <MenuButtonChoice current={menuButton} />
             </CardContent>
           </Card>
         ) : null}

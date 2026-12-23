@@ -1,6 +1,6 @@
 import "server-only";
 import { hmac } from "@/lib/crypto";
-import { saveSettings, setSecret } from "@/lib/settings";
+import { getSettings, saveSettings, setSecret, type Settings } from "@/lib/settings";
 import { appUrl, botToken, callTelegram, siteBase, TelegramError } from "@/lib/telegram/api";
 
 export const BOT_COMMANDS = [
@@ -18,6 +18,20 @@ export const BOT_COMMANDS = [
 /** Secret Telegram sends with every update, so nobody else can call the webhook. Changes with the bot. */
 export const webhookSecret = (token: string) => hmac(`telegram-webhook:${token}`);
 
+type MenuButton = Settings<"telegram">["menuButton"];
+
+/** Sets the button next to the message box, for everyone who uses the bot. */
+async function applyMenuButton(token: string, button: MenuButton, base: string) {
+  await callTelegram(token, "setChatMenuButton", {
+    menu_button: button === "app" ? { type: "web_app", text: "Open app", web_app: { url: appUrl(base) } } : { type: "commands" },
+  });
+}
+
+export async function setMenuButton(menuButton: MenuButton) {
+  await applyMenuButton(await botToken(), menuButton, await siteBase());
+  await saveSettings("telegram", { ...(await getSettings("telegram")), menuButton });
+}
+
 /** Points the bot at this site: webhook, command list and the mini app button. Saves the bot when all of it worked. */
 export async function connectBot(token: string): Promise<string> {
   const base = await siteBase();
@@ -31,9 +45,10 @@ export async function connectBot(token: string): Promise<string> {
     max_connections: 5,
   });
   await callTelegram(token, "setMyCommands", { commands: BOT_COMMANDS });
-  await callTelegram(token, "setChatMenuButton", { menu_button: { type: "web_app", text: "Open app", web_app: { url: appUrl(base) } } });
+  const settings = await getSettings("telegram");
+  await applyMenuButton(token, settings.menuButton, base);
   await setSecret("telegram", "botToken", token);
-  await saveSettings("telegram", { botUsername: me.username });
+  await saveSettings("telegram", { ...settings, botUsername: me.username });
   return me.username;
 }
 
@@ -43,7 +58,7 @@ export async function disconnectBot() {
   // The bot may already be deleted in BotFather; forget it here all the same.
   if (token) await callTelegram(token, "deleteWebhook", { drop_pending_updates: true }).catch(() => undefined);
   await setSecret("telegram", "botToken", "");
-  await saveSettings("telegram", { botUsername: "" });
+  await saveSettings("telegram", { ...(await getSettings("telegram")), botUsername: "" });
 }
 
 /** Whether Telegram can deliver messages to this site right now. */

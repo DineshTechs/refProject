@@ -95,7 +95,7 @@ Admin > Import Product: paste an Amazon.in URL, short link (`amzn.to`, `amzn.in`
 2. Admin > Telegram Bot: paste the token and click **Save and connect**. This sets the webhook (`/api/telegram/webhook`), the commands and the **Open app** button. The site address in Website Settings must be the public `https://` one; save the token again if the address changes.
 3. Admin > My Account > **Connect Telegram**, then tap Start in the bot. Each team member connects their own account and gets their own permissions.
 
-The same page can rename the bot and set its profile picture to the site's favicon (Website Settings > General > Favicon URL; use a square image of 512 pixels or more).
+The same page can choose the button next to the message box (**Open app** or the command **Menu**), rename the bot and set its profile picture to the site's favicon (Website Settings > General > Favicon URL; use a square image of 512 pixels or more).
 
 In the chat: send or share a product link to add it, type words to search products, or use the menu (find products, publish, SEO fixes, AI rewrite, stats, imports, inbox). **Open app** shows Quick Controls and every admin section. The app works in the phone and desktop Telegram apps, not in Telegram Web, because the admin refuses to be shown inside another website.
 
