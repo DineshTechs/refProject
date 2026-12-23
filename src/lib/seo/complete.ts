@@ -4,6 +4,7 @@ import { applyGeneratedContent, generateProductContent, type ProductSection } fr
 import { db } from "@/lib/db";
 import { revalidatePublic, runProductSeo } from "@/lib/products/service";
 import { applySeoFixes } from "@/lib/seo/apply-autofix";
+import { verifyCategory } from "@/lib/categories/verify";
 import type { AutofixAdvice } from "@/lib/seo/autofix";
 import type { SeoIssue } from "@/lib/seo/score";
 import { stripMarkdown, wordCount } from "@/lib/seo/text";
@@ -47,8 +48,9 @@ export function sectionsToWrite(
  * the AI is used. Returns what changed; what stays open is in the SEO report.
  */
 export async function completeProductSeo(productId: string, mayWrite: () => Promise<void>): Promise<{ fixed: string[]; problem: string | null }> {
+  const category = await verifyCategory(productId).catch(() => null);
   const { changes, advice } = await applySeoFixes(productId);
-  const fixed = [...changes];
+  const fixed = [...(category ? [category] : []), ...changes];
   const { issues } = await runProductSeo(productId);
   const lists = await db.product.findUniqueOrThrow({ where: { id: productId }, select: { benefits: true, useCases: true, relatedSearchTerms: true } });
   const sections = sectionsToWrite(advice, issues, {

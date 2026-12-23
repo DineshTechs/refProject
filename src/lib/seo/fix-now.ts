@@ -7,6 +7,8 @@ import { applySeoFixes } from "@/lib/seo/apply-autofix";
 import { BAD_SEO } from "@/lib/autopilot/repair";
 import { audit } from "@/lib/audit";
 import { completeProductSeo } from "@/lib/seo/complete";
+import { verifyCategory } from "@/lib/categories/verify";
+import { updateInternalLinks } from "@/lib/seo/related";
 import type { SeoReport } from "@/lib/seo/score";
 import { slugify, uniqueSlug } from "@/lib/slug";
 
@@ -102,6 +104,17 @@ export async function fixAllSeo(adminId: string): Promise<{ message: string; bac
   });
   const ai = await aiConfigured();
   await audit({ adminId, action: "seo.autofix", details: { products: products.length, fixes, writing: weak.length } });
+  // Categories picked by matching words at import are checked for the rest too (the weak ones are checked in their fix).
+  const unchecked = await db.product.findMany({
+    where: {
+      status: { not: "ARCHIVED" },
+      id: { notIn: weak.map((w) => w.id) },
+      categoryByPerson: { not: true },
+      OR: [{ categoryCheckedAt: null }, { categoryCheckedAt: { isSet: false } }],
+    },
+    select: { id: true, slug: true, status: true },
+    take: 100,
+  });
   const background = async () => {
     for (const { id } of weak) {
       try {
@@ -110,16 +123,26 @@ export async function fixAllSeo(adminId: string): Promise<{ message: string; bac
         console.error(`[seo] fix ${id}`, e);
       }
     }
+    for (const p of unchecked) {
+      try {
+        if ((await verifyCategory(p.id)) && p.status === "PUBLISHED") {
+          await updateInternalLinks(p.id);
+          revalidatePublic(p.slug);
+        }
+      } catch (e) {
+        console.error(`[category] ${p.id}`, e);
+      }
+    }
   };
   return {
     message:
       `Checked ${products.length} product(s) and applied ${fixes} quick fix(es).` +
       (weak.length
         ? ai
-          ? ` Now writing missing texts with AI for the ${weak.length} weakest in the background (about a minute each); scores update as each one finishes.` +
+          ? ` Now writing missing texts with AI for the ${weak.length} weakest and checking ${unchecked.length} product categories in the background (about a minute each); scores update as each one finishes.` +
             (weak.length === BACKGROUND_LIMIT ? " Click again later for the next batch." : "")
           : ` ${weak.length} still score under ${BAD_SEO} and need texts written, but AI writing is off: add an AI key in AI Settings.`
-        : " All products score " + BAD_SEO + " or more."),
+        : ` All products score ${BAD_SEO} or more.` + (ai && unchecked.length ? ` Checking ${unchecked.length} product categories in the background.` : "")),
     background: ai ? background : async () => {},
   };
 }

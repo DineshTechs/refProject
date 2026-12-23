@@ -224,6 +224,10 @@ export async function saveProduct(productId: string, input: ProductInput, adminI
         editorialNote: input.editorialNote || null,
         accentColor: input.accentColor ? input.accentColor.toLowerCase() : null,
         primaryCategoryId: input.primaryCategoryId || null,
+        // A category a person picks in the editor is trusted over the automatic check.
+        ...((input.primaryCategoryId || null) !== existing.primaryCategoryId
+          ? { categoryByPerson: !!input.primaryCategoryId, categoryCheckedAt: input.primaryCategoryId ? new Date() : null }
+          : {}),
         isFeatured: input.isFeatured,
         isTrending: input.isTrending,
         isRecommended: input.isRecommended,

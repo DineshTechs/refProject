@@ -1,6 +1,6 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
-import { chooseCategory } from "@/lib/ai/autopilot-picks";
+import { verifyCategory } from "@/lib/categories/verify";
 import { getCreatorsConfig, getItems, missingConfig } from "@/lib/amazon/creators-api";
 import { mapCreatorsItem } from "@/lib/amazon/mapper";
 import { getMarketplace } from "@/lib/amazon/marketplaces";
@@ -145,17 +145,15 @@ async function addDetails(p: Loaded, opts: { webSearch: boolean; maySpend: () =>
 
 async function addCategory(p: Loaded, maySpend: () => Promise<void>): Promise<string | null> {
   if (NO_NAME.test(p.title)) return null;
-  const categories = await db.category.findMany({ where: { isActive: true }, select: { id: true, name: true } });
-  if (!categories.length) return null;
   // Words in the name are free to compare; AI is asked only when they say nothing.
-  let id = await suggestCategoryId({ text: p.title });
-  if (!id) {
-    await maySpend();
-    const name = await chooseCategory({ title: p.title, facts: [p.shortDescription ?? "", ...p.sourceFeatures], categories: categories.map((c) => c.name) });
-    id = categories.find((c) => c.name === name)?.id ?? null;
+  const id = await suggestCategoryId({ text: p.title });
+  if (id) {
+    await db.product.update({ where: { id: p.id }, data: { primaryCategoryId: id } });
+    await db.productCategory.upsert({ where: { productId_categoryId: { productId: p.id, categoryId: id } }, create: { productId: p.id, categoryId: id }, update: {} });
+    return (await db.category.findUnique({ where: { id }, select: { name: true } }))?.name ?? null;
   }
-  if (!id) return null;
-  await db.product.update({ where: { id: p.id }, data: { primaryCategoryId: id } });
-  await db.productCategory.upsert({ where: { productId_categoryId: { productId: p.id, categoryId: id } }, create: { productId: p.id, categoryId: id }, update: {} });
-  return categories.find((c) => c.id === id)?.name ?? null;
+  await maySpend();
+  // Picks the best category, or creates one when none fits.
+  const said = await verifyCategory(p.id);
+  return said ? said.replace(/^Category set to /, "") : null;
 }

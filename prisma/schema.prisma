@@ -261,6 +261,10 @@ model Product {
   editorialNote      String?
   /// Product page accent color (#rrggbb), picked from the product image or set by an admin.
   accentColor        String?
+  /// When the category was last checked by AI (imports and SEO fixes); null = not checked yet.
+  categoryCheckedAt  DateTime?
+  /// A person chose the category in the editor: automatic checks leave it alone.
+  categoryByPerson   Boolean   @default(false)
 
   isFeatured    Boolean @default(false)
   isTrending    Boolean @default(false)

@@ -309,6 +309,8 @@ export async function generateProductContent(productId: string, sections: Produc
 }
 
 /** Persists generated content onto a product (used by the import pipeline). */
+import { verifyCategory } from "@/lib/categories/verify";
+
 export async function applyGeneratedContent(productId: string, g: Partial<GeneratedFull>) {
   const p = await db.product.findUniqueOrThrow({ where: { id: productId }, include: { images: { orderBy: { position: "asc" } } } });
   let primaryCategoryId = p.primaryCategoryId;
@@ -368,6 +370,8 @@ export async function applyGeneratedContent(productId: string, g: Partial<Genera
       await tx.productSeo.upsert({ where: { productId }, create: { productId, ...seo }, update: seo });
     }
   });
+  // Every import that writes content passes here: check the category the import picked by matching words.
+  await verifyCategory(productId).catch((e) => console.error(`[category] ${productId}`, e));
 }
 
 /** Converts generated values into product-editor form fields (for section regeneration). */
