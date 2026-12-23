@@ -410,6 +410,12 @@
       "namedRegex": "^/api/admin/affiliate\\-ids/export(?:/)?$"
     },
     {
+      "page": "/api/admin/ai-scraper/audience",
+      "regex": "^/api/admin/ai\\-scraper/audience(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/admin/ai\\-scraper/audience(?:/)?$"
+    },
+    {
       "page": "/api/admin/ai-scraper/find",
       "regex": "^/api/admin/ai\\-scraper/find(?:/)?$",
       "routeKeys": {},
