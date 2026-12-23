@@ -16,6 +16,7 @@ import { FindLimitError, findProducts, importFoundProducts } from "@/lib/scraper
 import { listItemSchema, storeQuerySchema } from "@/lib/scraper/query-schema";
 import { STORES } from "@/lib/scraper/stores";
 import { applySeoFixes, applySeoFixesToAll } from "@/lib/seo/apply-autofix";
+import { describeFix, fixProductSeoNow } from "@/lib/seo/fix-now";
 import { appButton, botToken, callTelegram, editMessage, esc, sendMessage, siteBase, type Keyboard } from "@/lib/telegram/api";
 import { MENU_ROW, productCard, shorten, STATUS_ICON, type Screen } from "@/lib/telegram/cards";
 import { adminForTelegram, redeemLinkCode, type BotAdmin } from "@/lib/telegram/link";
@@ -456,13 +457,11 @@ const BUTTONS: Record<string, { perm?: Permission; run: (ctx: Ctx, args: string[
   seo: {
     perm: "products",
     run: async (ctx, [id]) => {
-      const { changes, advice, published, slug } = await applySeoFixes(id);
-      if (published && changes.length) revalidatePublic(slug);
-      await audit({ adminId: ctx.admin.id, action: "seo.autofix", entityType: "Product", entityId: id, details: { fixes: changes.length } });
-      const note = [
-        changes.length ? `🛠 <b>Fixed ${changes.length}:</b> ${esc(changes.join("; "))}` : "🛠 <b>Nothing left to fix automatically.</b>",
-        ...(advice.length ? [`Still to improve: ${esc(shorten(advice.map((a) => a.message).join(" "), 500))}`] : []),
-      ].join("\n");
+      if (!(await rateLimit(`ai:${ctx.admin.id}`, 30, 300)).ok) return ctx.show(await productCard(id, ctx.base, "⚠️ Too many fixes at once. Try again in a few minutes."));
+      await ctx.show({ text: "🛠 Fixing SEO… filling missing details and writing thin texts can take a minute or two.", keyboard: [] });
+      const r = await fixProductSeoNow(id);
+      await audit({ adminId: ctx.admin.id, action: "seo.autofix", entityType: "Product", entityId: id, details: { fixes: r.fixed.length, before: r.before, after: r.after } });
+      const note = `🛠 ${esc(shorten(describeFix(r, 3), 900))}`;
       await ctx.show(await productCard(id, ctx.base, note));
     },
   },
