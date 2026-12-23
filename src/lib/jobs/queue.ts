@@ -6,7 +6,8 @@ import { FLIPKART_MARKETPLACE, inspectFlipkartUrl, isFlipkartHost } from "@/lib/
 import { getMarketplace } from "@/lib/amazon/marketplaces";
 import { getSettings } from "@/lib/settings";
 import { initialStages } from "@/lib/import/stages";
-import { RetryableError, runImportJob, type ManualDetails } from "@/lib/import/pipeline";
+import { RetryableError } from "@/lib/import/errors";
+import { runImportJob, type ManualDetails } from "@/lib/import/pipeline";
 import type { ImportJob, Prisma, PublishMode } from "@prisma/client";
 
 const WORKER_ID = `${os.hostname()}:${process.pid}`;

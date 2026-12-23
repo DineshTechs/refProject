@@ -3,7 +3,7 @@ import { generateJson, getAIContext } from "@/lib/ai/client";
 
 /**
  * Search phrases likely to be in demand in India at this time of year. These are
- * the model's suggestions, not live data; the products still come from Amazon.
+ * the model's suggestions, not live data; the products still come from the store.
  */
 export async function suggestTrendIdeas(categories: string[]): Promise<string[]> {
   const ctx = await getAIContext();
@@ -15,7 +15,7 @@ export async function suggestTrendIdeas(categories: string[]): Promise<string[]>
     user: [
       `Today is ${today}.`,
       "Suggest 12 product searches that shoppers in India are likely to make in the next few weeks, given the season, upcoming festivals and events, and lasting demand.",
-      "Each is 2 to 4 words, as typed into Amazon India, naming a type of product (for example 'room heater'), with no brand names, prices or years.",
+      "Each is 2 to 4 words, as typed into Amazon India or Flipkart, naming a type of product (for example 'room heater'), with no brand names, prices or years.",
       `Prefer ones that fit these site categories: ${categories.join(", ")}`,
     ].join("\n"),
     schemaName: "trend_ideas",

@@ -30,7 +30,8 @@ type ScrapeResult =
       asin: string;
       marketplace: string;
       productUrl: string;
-      source: "fetched" | "pasted";
+      store: "Amazon" | "Flipkart";
+      source: "fetched" | "pasted" | "api";
       product: Scraped;
       suggestedCategoryId: string | null;
       existingProduct: { id: string; title: string } | null;
@@ -76,7 +77,7 @@ export function ScraperForm({ categories }: { categories: { id: string; name: st
 
   const scrape = async () => {
     if (!input.trim() && !html.trim()) {
-      toast.error("Paste an Amazon India product link (or the page source).");
+      toast.error("Paste an Amazon India or Flipkart product link (or the page source).");
       return;
     }
     setScraping(true);
@@ -161,7 +162,7 @@ export function ScraperForm({ categories }: { categories: { id: string; name: st
       <Card>
         <CardContent className="space-y-4 pt-6">
           <label htmlFor="scrape-input" className="text-sm font-medium">
-            Amazon India product link or ASIN
+            Amazon India or Flipkart product link
           </label>
           <Input
             id="scrape-input"
@@ -170,13 +171,13 @@ export function ScraperForm({ categories }: { categories: { id: string; name: st
             onKeyDown={(e) => {
               if (e.key === "Enter" && !scraping) scrape();
             }}
-            placeholder="https://www.amazon.in/dp/B0XXXXXXXX?tag=yourtag-21  or  amzn.to/...  or  B0XXXXXXXX"
+            placeholder="https://www.amazon.in/dp/B0XXXXXXXX  or  B0XXXXXXXX  or  https://www.flipkart.com/...?pid=..."
             className="h-12 text-base"
             autoFocus
           />
           <div>
             <button type="button" className="flex items-center gap-1 text-sm text-primary" onClick={() => setShowSource((v) => !v)}>
-              <ChevronDown className={`size-4 transition-transform ${showSource ? "rotate-180" : ""}`} /> Page source (if Amazon blocks the server)
+              <ChevronDown className={`size-4 transition-transform ${showSource ? "rotate-180" : ""}`} /> Page source (if the store blocks the server)
             </button>
             {showSource ? (
               <div className="mt-2 space-y-1">
@@ -184,7 +185,7 @@ export function ScraperForm({ categories }: { categories: { id: string; name: st
                   rows={5}
                   value={html}
                   onChange={(e) => setHtml(e.target.value)}
-                  placeholder="Open the product on amazon.in in your browser, press Ctrl+U, then Ctrl+A, Ctrl+C, and paste here."
+                  placeholder="Open the product on amazon.in or flipkart.com in your browser, press Ctrl+U, then Ctrl+A, Ctrl+C, and paste here."
                   className="font-mono text-xs"
                 />
                 <p className="text-xs text-muted-foreground">
@@ -207,9 +208,9 @@ export function ScraperForm({ categories }: { categories: { id: string; name: st
       {result && draft ? (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Review details · ASIN {result.asin}</CardTitle>
+            <CardTitle className="text-base">Review details · {result.store} {result.asin}</CardTitle>
             <CardDescription>
-              {result.source === "pasted" ? "Read from the pasted page source." : "Downloaded from Amazon."} Edit anything before importing.
+              {result.source === "pasted" ? "Read from the pasted page source." : result.source === "api" ? "From the Flipkart API." : `Downloaded from ${result.store}.`} Edit anything before importing.
               {result.existingProduct ? (
                 <>
                   {" "}
@@ -229,7 +230,7 @@ export function ScraperForm({ categories }: { categories: { id: string; name: st
             <Field label="Brand">
               <Input value={draft.brand} onChange={(e) => setDraft({ ...draft, brand: e.target.value })} />
             </Field>
-            <Field label="Category" hint={result.product.breadcrumb.length ? `Amazon: ${result.product.breadcrumb.join(" › ")}` : undefined}>
+            <Field label="Category" hint={result.product.breadcrumb.length ? `${result.store}: ${result.product.breadcrumb.join(" › ")}` : undefined}>
               <select
                 className="h-9 w-full rounded-lg border bg-background px-2 text-sm"
                 value={draft.categoryId}

@@ -9,12 +9,17 @@ import { productSlugBase, uniqueSlug } from "@/lib/slug";
 import { productSlugExists, publishBlockers, refreshCompleteness, runProductSeo, setProductStatus } from "@/lib/products/service";
 import { updateInternalLinks } from "@/lib/seo/related";
 import type { StageKey, StageStatus } from "@/lib/import/stages";
-import type { ImportJob, Product } from "@prisma/client";
+import { RetryableError } from "@/lib/import/errors";
+import { autoFillDetails } from "@/lib/import/auto-details";
+import { applyManualMedia } from "@/lib/import/manual-media";
+import type { ManualDetails } from "@/lib/import/pipeline";
+import { applySeoFixes } from "@/lib/seo/apply-autofix";
+import { fetchFlipkartHtml, parseFlipkartProductHtml } from "@/lib/scraper/flipkart-page";
+import type { ImportJob, Prisma, Product } from "@prisma/client";
 import { fetchFlipkartProduct, FlipkartApiError, flipkartConfigured, mapFlipkartDetails, mapFlipkartProduct } from "./api";
-import { FLIPKART_HOSTS, FLIPKART_MARKETPLACE, FLIPKART_SHORT_HOSTS, inspectFlipkartUrl, withAffid } from "./url";
+import { FLIPKART_HOSTS, FLIPKART_MARKETPLACE, FLIPKART_SHORT_HOSTS, flipkartPageUrl, inspectFlipkartUrl, withAffid } from "./url";
 
 type Tracker = { warnings: string[]; set: (key: StageKey, status: StageStatus, message?: string) => Promise<void> };
-type Manual = { title?: string; brand?: string; description?: string; features?: string[]; categoryId?: string; imageUrl?: string; imageAlt?: string };
 
 export class FlipkartImportError extends Error {}
 
@@ -38,11 +43,12 @@ export async function resolveFlipkartShortUrl(raw: string): Promise<string> {
 /**
  * Imports a product from a Flipkart link with the Flipkart Affiliate API:
  * title, brand, description, image, specifications, category and the
- * Flipkart price. Without API credentials it saves what the admin entered.
+ * Flipkart price. Without API credentials it saves what the admin entered
+ * or the scraper read (for the AI Bulk Scraper, it collects the details itself).
  * A Flipkart product that is already attached to an Amazon product only gets
  * its price refreshed.
  */
-export async function runFlipkartImport(job: ImportJob, t: Tracker, input: string, manual?: Manual): Promise<{ status: "COMPLETED" | "PARTIAL"; productId: string }> {
+export async function runFlipkartImport(job: ImportJob, t: Tracker, input: string, manual?: ManualDetails): Promise<{ status: "COMPLETED" | "PARTIAL"; productId: string }> {
   const publishing = await getSettings("publishing");
   const fk = await getSettings("flipkart");
 
@@ -81,14 +87,16 @@ export async function runFlipkartImport(job: ImportJob, t: Tracker, input: strin
     const owner = await db.affiliateLink.findFirst({ where: { marketplace: FLIPKART_MARKETPLACE, externalId: pid }, select: { product: true } });
     product = owner?.product ?? null;
   }
-  const isExisting = !!product;
+  // On a retry the product may be the one this job made, which still needs its content.
+  const isExisting = !!product && !(job.productId === product.id && product.createdAt >= job.createdAt);
   await t.set("duplicate", isExisting ? "warning" : "done", isExisting ? "This product already exists; refreshing its Flipkart data instead of creating a duplicate." : "New product");
 
   // 4. Flipkart Affiliate API
   await t.set("api", "running");
   let body: unknown = null;
+  let apiNote = "";
   if (!(await flipkartConfigured())) {
-    await t.set("api", "skipped", "Flipkart API not set up (Flipkart Settings). Product saved with the details you entered.");
+    await t.set("api", "skipped", manual?.auto ? "Flipkart API not set up (Flipkart Settings)." : "Flipkart API not set up (Flipkart Settings). Product saved with the details you entered.");
   } else {
     try {
       body = await fetchFlipkartProduct(pid);
@@ -98,11 +106,35 @@ export async function runFlipkartImport(job: ImportJob, t: Tracker, input: strin
         await t.set("api", "failed", e.message);
         throw new FlipkartImportError(e.message);
       }
-      await t.set("api", "warning", `${e.message} Complete the product by hand.`);
+      apiNote = `${e.message} `;
+      if (!manual?.auto) await t.set("api", "warning", `${e.message} Complete the product by hand.`);
     }
   }
   const d = body ? mapFlipkartDetails(body) : null;
   const offer = body ? mapFlipkartProduct(pid, body) : null;
+
+  // AI Bulk Scraper: without API data, find the details first, so the product is created from them.
+  if (manual?.auto && !body) {
+    if (!manual.auto.source && !product) {
+      const page = flipkartPageUrl(url);
+      const filled = await autoFillDetails(
+        {
+          store: "Flipkart",
+          id: pid,
+          read: async () => {
+            if (!page) throw new Error("The link does not lead to a product page.");
+            return parseFlipkartProductHtml(await fetchFlipkartHtml(page), pid);
+          },
+        },
+        manual,
+      );
+      manual = filled.manual;
+      apiNote += filled.note;
+      await db.importJob.update({ where: { id: job.id }, data: { manualData: manual as Prisma.InputJsonValue } });
+    }
+    const source = manual.auto?.source;
+    await t.set("api", source === "flipkart" ? "done" : "warning", apiNote.trim() || `Details already collected (${source ?? "none"}).`);
+  }
 
   if (!product) {
     const title = (d?.title || manual?.title?.trim() || `Flipkart product ${pid}`).slice(0, 200);
@@ -129,10 +161,9 @@ export async function runFlipkartImport(job: ImportJob, t: Tracker, input: strin
       },
     });
     if (categoryId) await db.productCategory.create({ data: { productId: product.id, categoryId } }).catch(() => undefined);
-    const images = d?.images.length ? d.images : manual?.imageUrl?.startsWith("https://") ? [manual.imageUrl] : [];
-    if (images.length) {
+    if (d?.images.length) {
       await db.productImage.createMany({
-        data: images.map((u, i) => ({ productId: product!.id, url: u, alt: i === 0 ? manual?.imageAlt || title : title, source: "MANUAL_URL" as const, position: i, isPrimary: i === 0 })),
+        data: d.images.map((u, i) => ({ productId: product!.id, url: u, alt: i === 0 ? manual?.imageAlt || title : title, source: "MANUAL_URL" as const, position: i, isPrimary: i === 0 })),
       });
     }
     if (d?.specs.length) {
@@ -141,6 +172,8 @@ export async function runFlipkartImport(job: ImportJob, t: Tracker, input: strin
       });
     }
   }
+  // Images and specs the admin entered or the scraper read, where the API gave none.
+  await applyManualMedia(product.id, manual);
   await db.importJob.update({ where: { id: job.id }, data: { productId: product.id } });
 
   // Flipkart link with the fresh price (one per product).
@@ -200,7 +233,7 @@ export async function runFlipkartImport(job: ImportJob, t: Tracker, input: strin
     await t.set("ai", "skipped", "Existing product: content kept.");
   } else if (!(await aiConfigured())) {
     await t.set("ai", "skipped", "AI not configured (add an API key in AI Settings).");
-  } else if (!aiSettings.autoGenerateOnImport) {
+  } else if (!aiSettings.autoGenerateOnImport && !manual?.auto) {
     await t.set("ai", "skipped", "Automatic generation is turned off in AI Settings.");
   } else {
     try {
@@ -228,7 +261,11 @@ export async function runFlipkartImport(job: ImportJob, t: Tracker, input: strin
       await t.set("ai", gen.warnings.length ? "warning" : "done", gen.warnings.length ? gen.warnings.join(" ") : `Generated with ${gen.model}`);
     } catch (e) {
       await db.aIContentJob.create({ data: { kind: "product_full", status: "FAILED", productId: product.id, error: (e as Error).message, finishedAt: new Date() } });
-      await t.set("ai", "warning", e instanceof AIError ? e.message : (e as Error).message);
+      if (e instanceof AIError && e.retryable && job.attempts < job.maxAttempts) {
+        await t.set("ai", "failed", `${e.message} Will retry.`);
+        throw new RetryableError(e.message, 90);
+      }
+      await t.set("ai", "warning", (e as Error).message);
     }
   }
 
@@ -244,7 +281,8 @@ export async function runFlipkartImport(job: ImportJob, t: Tracker, input: strin
       update: { metaTitle: p2.seo?.metaTitle || title, metaDescription: p2.seo?.metaDescription || desc },
     });
   }
-  await t.set("seo", "done", "Metadata, canonical URL and social tags prepared");
+  const fixed = manual?.auto ? (await applySeoFixes(product.id)).changes : [];
+  await t.set("seo", "done", `Metadata, canonical URL and social tags prepared${fixed.length ? `. Fixed: ${fixed.join("; ")}` : ""}`);
 
   // 8. Internal links
   await t.set("links", "running");
@@ -263,7 +301,9 @@ export async function runFlipkartImport(job: ImportJob, t: Tracker, input: strin
   const final = await db.product.findUniqueOrThrow({ where: { id: product.id } });
   if (job.publishMode === "PUBLISH" && final.status !== "PUBLISHED") {
     const blockers = await publishBlockers(product.id);
-    if (blockers.length) {
+    if (manual?.auto && !body && manual.auto.source !== "flipkart") {
+      await t.set("publish", "warning", "Saved as draft: the Flipkart page could not be read, so check the details before publishing.");
+    } else if (blockers.length) {
       await t.set("publish", "warning", `Saved as draft: ${blockers.join(" ")}`);
     } else {
       await setProductStatus([product.id], "PUBLISHED", job.createdById, { skipAudit: true });

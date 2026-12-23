@@ -32,7 +32,7 @@ Logins are rate-limited and accounts lock briefly after repeated failures.
 
 ## 3. Amazon Creators API (Admin > Amazon API Settings)
 
-The platform uses only the official Creators API. It does not scrape Amazon pages and does not use the retired PA-API 5.0.
+Prices come only from the official Creators API. The platform never scrapes prices and does not use the retired PA-API 5.0.
 
 1. Sign in to **Amazon Associates Central for India** (affiliate-program.amazon.in).
 2. Open the **Creators API** section under Tools and create credentials. Note the **Credential ID**, **Credential Secret** and **version** (India uses the EU region). Amazon may require your Associates account to meet its eligibility rules before the API returns data.

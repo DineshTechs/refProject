@@ -15,7 +15,10 @@ import { productSlugBase, uniqueSlug } from "@/lib/slug";
 import { productSlugExists, refreshCompleteness, runProductSeo, setProductStatus, publishBlockers } from "@/lib/products/service";
 import { updateInternalLinks } from "@/lib/seo/related";
 import { autoFillDetails, type DetailsSource } from "@/lib/import/auto-details";
+import { fetchAmazonProductHtml, parseAmazonProductHtml } from "@/lib/scraper/amazon-page";
 import { applySeoFixes } from "@/lib/seo/apply-autofix";
+import { RetryableError } from "@/lib/import/errors";
+import { applyManualMedia } from "@/lib/import/manual-media";
 import { initialStages, type StageKey, type StageState, type StageStatus } from "@/lib/import/stages";
 import type { ImportJob, Prisma } from "@prisma/client";
 
@@ -27,48 +30,13 @@ export type ManualDetails = {
   categoryId?: string;
   imageUrl?: string;
   imageAlt?: string;
-  /** Extra image URLs (from the Amazon scraper); the first is the main image. */
+  /** Extra image URLs (from the product scraper); the first is the main image. */
   images?: string[];
-  /** Specifications (from the Amazon scraper), saved unverified. */
+  /** Specifications (from the product scraper), saved unverified. */
   specs?: { name: string; value: string }[];
   /** Set by the AI Bulk Scraper: find the details, write the content and fix the SEO without an editor. */
   auto?: { research?: boolean; source?: DetailsSource };
 };
-
-/** Adds manual/scraped images and specs to a product that has none yet. */
-async function applyManualMedia(productId: string, manual: ManualDetails | undefined) {
-  if (!manual) return;
-  const images = [...new Set([...(manual.images ?? []), ...(manual.imageUrl ? [manual.imageUrl] : [])])].filter((u) => u.startsWith("https://"));
-  if (images.length && !(await db.productImage.count({ where: { productId } }))) {
-    await db.productImage.createMany({
-      data: images.slice(0, 10).map((url, i) => ({
-        productId,
-        url,
-        alt: manual.imageAlt || manual.title || null,
-        source: "MANUAL_URL" as const,
-        position: i,
-        isPrimary: i === 0,
-      })),
-    });
-  }
-  const specs = (manual.specs ?? []).filter((s) => s.name.trim() && s.value.trim());
-  if (specs.length && !(await db.productSpecification.count({ where: { productId } }))) {
-    const seen = new Set<string>();
-    await db.productSpecification.createMany({
-      data: specs
-        .filter((s) => !seen.has(s.name.toLowerCase()) && seen.add(s.name.toLowerCase()))
-        .slice(0, 40)
-        .map((s, i) => ({ productId, name: s.name.trim(), value: s.value.trim(), source: "MANUAL" as const, verified: false, position: i })),
-    });
-  }
-}
-
-/** Errors that should be retried later (network, rate limit, transient AI). */
-export class RetryableError extends Error {
-  constructor(message: string, public delaySeconds = 60) {
-    super(message);
-  }
-}
 
 export class StageTracker {
   stages: StageState[];
@@ -164,7 +132,10 @@ export async function runImportJob(job: ImportJob): Promise<{ status: "COMPLETED
   let autoNote: string | null = null;
   if (manual?.auto && !manual.auto.source && missing.length) {
     await t.set("api", "running");
-    const filled = await autoFillDetails(asin, marketplace, manual);
+    const filled = await autoFillDetails(
+      { store: "Amazon", id: asin, read: async () => parseAmazonProductHtml(await fetchAmazonProductHtml(marketplace.host, asin)) },
+      manual,
+    );
     manual = filled.manual;
     autoNote = filled.note;
     await db.importJob.update({ where: { id: job.id }, data: { manualData: manual as Prisma.InputJsonValue } });

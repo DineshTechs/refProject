@@ -5,7 +5,7 @@ import { getAIContext, logAiRequest, providerName, type ResolvedProvider } from 
 
 /**
  * Looks up a product's specifications on the web with the provider's own search
- * tool, for products whose Amazon page cannot be read. The answer counts only
+ * tool, for products whose store page cannot be read. The answer counts only
  * when the provider reports the pages it was based on.
  *
  * Claude and OpenAI only. Gemini is left out on purpose: Google's terms for
@@ -36,7 +36,7 @@ const SYSTEM = [
 
 const prompt = (title: string) =>
   [
-    `Product (title of its Amazon India listing): ${JSON.stringify(title)}`,
+    `Product (title of its listing on an Indian shopping site): ${JSON.stringify(title)}`,
     "",
     "Reply with only this JSON object, no other text:",
     '{"found": true or false, "brand": "brand name or empty", "features": ["short factual feature, in your own words"], "specs": [{"name": "Battery life", "value": "40 hours"}]}',

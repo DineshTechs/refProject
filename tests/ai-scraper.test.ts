@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { factsFromTitle, listPageUrl, parseAmazonList } from "@/lib/scraper/amazon-list";
 import { fetchAmazonListHtml, ScrapeBlockedError } from "@/lib/scraper/amazon-page";
-import { listItemSchema, listQuerySchema } from "@/lib/scraper/query-schema";
+import { listItemSchema, storeQuerySchema } from "@/lib/scraper/query-schema";
 import { permissionForPath } from "@/lib/auth/permissions";
 
 vi.mock("@/lib/db", () => ({ db: {} }));
@@ -52,7 +52,7 @@ describe("Amazon list pages", () => {
     expect(listPageUrl(host, { kind: "search", keyword: "a&b=c", sort: "featured" }, 2)).toBe("https://www.amazon.in/s?k=a%26b%3Dc&page=2");
     expect(listPageUrl(host, { kind: "trend", trend: "trending", department: "" })).toBe("https://www.amazon.in/gp/movers-and-shakers");
     expect(listPageUrl(host, { kind: "trend", trend: "bestsellers", department: "kitchen" }, 2)).toBe("https://www.amazon.in/gp/bestsellers/kitchen?pg=2");
-    expect(listQuerySchema.safeParse({ kind: "trend", trend: "trending", department: "../x" }).success).toBe(false);
+    expect(storeQuerySchema.safeParse({ store: "amazon", query: { kind: "trend", trend: "trending", department: "../x" } }).success).toBe(false);
   });
 
   it("reports a robot check", async () => {

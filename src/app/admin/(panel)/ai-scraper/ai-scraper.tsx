@@ -12,7 +12,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { DEPARTMENTS, parseAmazonList, SEARCH_SORTS, TRENDS, type Department, type ListItem, type ListQuery, type SearchSort, type Trend } from "@/lib/scraper/amazon-list";
+import type { ListItem } from "@/lib/scraper/amazon-list";
+import { STORES, type Store } from "@/lib/scraper/stores";
 
 const MAX = 50;
 const STORAGE_KEY = "ai-scraper:last";
@@ -22,12 +23,13 @@ type FindResult = { items: ListItem[]; found: number; existing: number; url: str
 
 export function AiScraper({ categories, aiReady, canResearch }: { categories: { id: string; name: string }[]; aiReady: boolean; canResearch: boolean }) {
   const adminFetch = useAdminFetch();
+  const [store, setStore] = useState<Store>("amazon");
   const [by, setBy] = useState<"search" | "trend">("search");
   const [categoryId, setCategoryId] = useState("");
   const [keyword, setKeyword] = useState("");
-  const [sort, setSort] = useState<SearchSort>("best");
-  const [trend, setTrend] = useState<Trend>("trending");
-  const [department, setDepartment] = useState<Department>("");
+  const [sort, setSort] = useState("best");
+  const [trend, setTrend] = useState("trending");
+  const [department, setDepartment] = useState("");
   const [count, setCount] = useState("10");
   const [mode, setMode] = useState<"DRAFT" | "PUBLISH">("DRAFT");
   const [research, setResearch] = useState(canResearch);
@@ -38,6 +40,18 @@ export function AiScraper({ categories, aiReady, canResearch }: { categories: { 
   const [picks, setPicks] = useState<(ListItem & { keep: boolean })[]>([]);
   const [batch, setBatch] = useState<ImportItem[]>([]);
 
+  const { label, sorts, trends, departments, parseList } = STORES[store];
+  const changeStore = (next: Store) => {
+    // The stores offer different lists, so go back to what the new one has.
+    const has = (options: readonly { key: string }[], key: string) => options.some((o) => o.key === key);
+    if (!has(STORES[next].sorts, sort)) setSort("best");
+    if (!has(STORES[next].trends, trend)) setTrend(STORES[next].trends[0].key);
+    if (!has(STORES[next].departments, department)) setDepartment(STORES[next].departments[0].key);
+    setStore(next);
+    setBlocked(null);
+    setPicks([]);
+  };
+
   const limit = Math.min(MAX, Math.max(1, Math.round(Number(count)) || 1));
   const term = keyword.trim() || (categories.find((c) => c.id === categoryId)?.name ?? "");
 
@@ -47,7 +61,7 @@ export function AiScraper({ categories, aiReady, canResearch }: { categories: { 
       const res = await adminFetch<{ results: ImportItem[] }>("/api/admin/ai-scraper/import", {
         method: "POST",
         json: {
-          items: items.map(({ asin, title, image }) => ({ asin, title, image })),
+          items,
           mode,
           categoryId: (by === "search" && categoryId) || undefined,
           research: canResearch && research,
@@ -68,13 +82,13 @@ export function AiScraper({ categories, aiReady, canResearch }: { categories: { 
       toast.error("Choose a category or type a keyword.");
       return;
     }
-    const query: ListQuery = by === "search" ? { kind: "search", keyword: term, sort } : { kind: "trend", trend, department };
+    const query = by === "search" ? { kind: "search", keyword: term, sort } : { kind: "trend", trend, department };
     setBusy("find");
     setBlocked(null);
     setPicks([]);
     let items: ListItem[] = [];
     try {
-      const r = await adminFetch<FindResult>("/api/admin/ai-scraper/find", { method: "POST", json: { query, limit, pasted } });
+      const r = await adminFetch<FindResult>("/api/admin/ai-scraper/find", { method: "POST", json: { search: { store, query }, limit, pasted } });
       if (!r.items) {
         setBlocked({ error: r.error, url: r.url });
         return;
@@ -96,10 +110,10 @@ export function AiScraper({ categories, aiReady, canResearch }: { categories: { 
   const onPaste = (e: React.ClipboardEvent) => {
     e.preventDefault();
     // A copied page arrives as HTML; copied page source (Ctrl+U) arrives as text.
-    let items = parseAmazonList(e.clipboardData.getData("text/html"));
-    if (!items.length) items = parseAmazonList(e.clipboardData.getData("text/plain"));
+    let items = parseList(e.clipboardData.getData("text/html"));
+    if (!items.length) items = parseList(e.clipboardData.getData("text/plain"));
     if (!items.length) {
-      toast.error("No products found in what you pasted. Copy the whole Amazon page with Ctrl+A, then Ctrl+C.");
+      toast.error(`No products found in what you pasted. Copy the whole ${label} page with Ctrl+A, then Ctrl+C.`);
       return;
     }
     void find(items.slice(0, 300));
@@ -126,6 +140,16 @@ export function AiScraper({ categories, aiReady, canResearch }: { categories: { 
           <CardDescription>Products already on the site and paid ads are left out.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          <Field label="Store" htmlFor="ai-store" className="md:max-w-xs">
+            <select id="ai-store" className={SELECT} value={store} onChange={(e) => changeStore(e.target.value as Store)} disabled={!!busy}>
+              {Object.entries(STORES).map(([key, s]) => (
+                <option key={key} value={key}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+
           <Tabs value={by} onValueChange={(v) => setBy(v as typeof by)}>
             <TabsList>
               <TabsTrigger value="search">Category or keyword</TabsTrigger>
@@ -150,8 +174,8 @@ export function AiScraper({ categories, aiReady, canResearch }: { categories: { 
                   <Input id="ai-keyword" value={keyword} maxLength={100} onChange={(e) => setKeyword(e.target.value)} placeholder="e.g. room heater" />
                 </Field>
                 <Field label="Order" htmlFor="ai-sort">
-                  <select id="ai-sort" className={SELECT} value={sort} onChange={(e) => setSort(e.target.value as SearchSort)}>
-                    {SEARCH_SORTS.map((s) => (
+                  <select id="ai-sort" className={SELECT} value={sort} onChange={(e) => setSort(e.target.value)}>
+                    {sorts.map((s) => (
                       <option key={s.key} value={s.key}>
                         {s.label}
                       </option>
@@ -174,18 +198,18 @@ export function AiScraper({ categories, aiReady, canResearch }: { categories: { 
             </div>
           ) : (
             <div className="grid gap-4 md:grid-cols-3">
-              <Field label="Trend" htmlFor="ai-trend" hint={TRENDS.find((t) => t.key === trend)?.hint}>
-                <select id="ai-trend" className={SELECT} value={trend} onChange={(e) => setTrend(e.target.value as Trend)}>
-                  {TRENDS.map((t) => (
+              <Field label="Trend" htmlFor="ai-trend" hint={trends.find((t) => t.key === trend)?.hint}>
+                <select id="ai-trend" className={SELECT} value={trend} onChange={(e) => setTrend(e.target.value)}>
+                  {trends.map((t) => (
                     <option key={t.key} value={t.key}>
                       {t.label}
                     </option>
                   ))}
                 </select>
               </Field>
-              <Field label="Amazon department" htmlFor="ai-department" hint="Your site's category is chosen for each product.">
-                <select id="ai-department" className={SELECT} value={department} onChange={(e) => setDepartment(e.target.value as Department)}>
-                  {DEPARTMENTS.map((d) => (
+              <Field label={store === "flipkart" ? "Type of product" : "Amazon department"} htmlFor="ai-department" hint="Your site's category is chosen for each product.">
+                <select id="ai-department" className={SELECT} value={department} onChange={(e) => setDepartment(e.target.value)}>
+                  {departments.map((d) => (
                     <option key={d.key} value={d.key}>
                       {d.label}
                     </option>
@@ -202,7 +226,7 @@ export function AiScraper({ categories, aiReady, canResearch }: { categories: { 
             <Field
               label="When done"
               htmlFor="ai-mode"
-              hint={mode === "PUBLISH" ? "Only products read in full from their Amazon page are published. The rest are saved as drafts." : undefined}
+              hint={mode === "PUBLISH" ? `Only products read in full from their ${label} page are published. The rest are saved as drafts.` : undefined}
             >
               <select id="ai-mode" className={SELECT} value={mode} onChange={(e) => setMode(e.target.value as typeof mode)}>
                 <option value="DRAFT">Save for my review</option>
@@ -216,7 +240,7 @@ export function AiScraper({ categories, aiReady, canResearch }: { categories: { 
               <label className="flex items-start gap-2">
                 <Checkbox className="mt-0.5" checked={research} onCheckedChange={(v) => setResearch(v === true)} />
                 <span>
-                  If Amazon blocks a product page, let AI look up its specifications on the web
+                  If {label} blocks a product page, let AI look up its specifications on the web
                   <span className="block text-xs text-muted-foreground">Uses your AI key&apos;s paid web search, up to a few searches per product.</span>
                 </span>
               </label>
@@ -228,7 +252,7 @@ export function AiScraper({ categories, aiReady, canResearch }: { categories: { 
 
           <Button size="lg" onClick={() => find()} disabled={!!busy}>
             {busy === "find" || busy === "import" ? <Loader2 className="animate-spin" /> : <Sparkles />}
-            {busy === "find" ? "Searching Amazon…" : busy === "import" ? "Adding products…" : review ? "Find products" : "Find and import"}
+            {busy === "find" ? `Searching ${label}…` : busy === "import" ? "Adding products…" : review ? "Find products" : "Find and import"}
           </Button>
 
           {blocked ? (
@@ -239,14 +263,14 @@ export function AiScraper({ categories, aiReady, canResearch }: { categories: { 
               <ol className="list-decimal space-y-1 pl-5">
                 <li>
                   <a href={blocked.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium underline">
-                    Open this Amazon page <ExternalLink className="size-3" />
+                    Open this {label} page <ExternalLink className="size-3" />
                   </a>{" "}
                   and scroll to the bottom so all products load.
                 </li>
                 <li>Press Ctrl+A, then Ctrl+C.</li>
                 <li>Click the box below and press Ctrl+V. The rest happens automatically.</li>
               </ol>
-              <Textarea aria-label="Paste the Amazon page here" rows={2} value="" onChange={() => undefined} onPaste={onPaste} disabled={!!busy} placeholder="Paste the Amazon page here" />
+              <Textarea aria-label={`Paste the ${label} page here`} rows={2} value="" onChange={() => undefined} onPaste={onPaste} disabled={!!busy} placeholder={`Paste the ${label} page here`} />
             </div>
           ) : null}
         </CardContent>

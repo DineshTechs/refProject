@@ -31,7 +31,7 @@ const ACTIVE = ["QUEUED", "RUNNING"];
 const SKIP_LABEL: Record<string, string> = {
   exists: "Already on the site (skipped)",
   duplicate: "Repeated in this list (skipped)",
-  invalid: "Not a valid Amazon link or ASIN",
+  invalid: "Not a valid product link or ASIN",
 };
 
 /**

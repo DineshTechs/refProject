@@ -1,12 +1,14 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { getSecret, getSettings } from "@/lib/settings";
-import { FLIPKART_MARKETPLACE } from "./url";
+import type { ListItem } from "@/lib/scraper/amazon-list";
+import { flipkartImage } from "@/lib/scraper/flipkart-page";
+import { FLIPKART_MARKETPLACE, flipkartPageUrl, inspectFlipkartUrl } from "./url";
 
 /**
  * Flipkart Affiliate API (affiliate-api.flipkart.net). Prices shown on the
- * site come only from this API, with the time they were fetched; Flipkart
- * pages are never scraped.
+ * site come only from this API, with the time they were fetched; prices
+ * are never scraped.
  */
 
 const API_BASE = "https://affiliate-api.flipkart.net/affiliate/1.0";
@@ -69,13 +71,12 @@ export async function flipkartConfigured() {
   return (await credentials()).ready;
 }
 
-/** Raw Product API response for one Flipkart product id (pid). */
-export async function fetchFlipkartProduct(pid: string): Promise<unknown> {
+async function callApi(path: string): Promise<unknown> {
   const { settings, token, ready } = await credentials();
   if (!ready) throw new FlipkartApiError("Add your Flipkart affiliate ID and API token in Flipkart Settings first.", "NOT_CONFIGURED");
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}/product.json?id=${encodeURIComponent(pid)}`, {
+    res = await fetch(`${API_BASE}/${path}`, {
       headers: { "Fk-Affiliate-Id": settings.affiliateId, "Fk-Affiliate-Token": token, accept: "application/json" },
       signal: AbortSignal.timeout(10_000),
       cache: "no-store",
@@ -90,9 +91,37 @@ export async function fetchFlipkartProduct(pid: string): Promise<unknown> {
       "HTTP",
     );
   }
-  const body = await res.json().catch(() => null);
+  return res.json().catch(() => null);
+}
+
+/** Raw Product API response for one Flipkart product id (pid). */
+export async function fetchFlipkartProduct(pid: string): Promise<unknown> {
+  const body = await callApi(`product.json?id=${encodeURIComponent(pid)}`);
   if (!body || !(body as { productBaseInfoV1?: unknown }).productBaseInfoV1) throw new FlipkartApiError("Flipkart returned no product data.", "NOT_FOUND");
   return body;
+}
+
+/** The Search API gives at most 10 products, in Flipkart's own order. */
+export async function searchFlipkartApi(query: string): Promise<ListItem[]> {
+  return mapFlipkartSearch(await callApi(`search.json?${new URLSearchParams({ query, resultCount: "10" })}`));
+}
+
+/** Maps a Search API response. The list is documented as productInfoList, but is also seen as products. */
+export function mapFlipkartSearch(body: unknown): ListItem[] {
+  const b = (body ?? {}) as { productInfoList?: unknown; products?: unknown };
+  const rows = Array.isArray(b.productInfoList) ? b.productInfoList : Array.isArray(b.products) ? b.products : [];
+  const items: ListItem[] = [];
+  for (const row of rows) {
+    const info = (row as { productBaseInfoV1?: Record<string, unknown> } | null)?.productBaseInfoV1;
+    const link = str(info?.productUrl);
+    const pid = link ? inspectFlipkartUrl(link).pid : null;
+    const url = link ? flipkartPageUrl(link) : null;
+    const { title, images, keySpecs } = mapFlipkartDetails(row);
+    if (!pid || !url || !title || items.some((i) => i.asin === pid)) continue;
+    const image = flipkartImage(images[0]);
+    items.push({ asin: pid, title: title.slice(0, 250), image, url, features: keySpecs.map((k) => k.slice(0, 300)).slice(0, 10) });
+  }
+  return items;
 }
 
 /** Looks up one product by its Flipkart product id (pid). */

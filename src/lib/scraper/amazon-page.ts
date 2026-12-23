@@ -8,10 +8,12 @@
  * showing Amazon prices that come from the official API.
  */
 import { parse, type HTMLElement } from "node-html-parser";
+import { fetchStoreHtml, ScrapeBlockedError } from "@/lib/scraper/fetch-page";
 
 export type ScrapedSpec = { name: string; value: string };
 
 export type ScrapedProduct = {
+  /** The store's product id: an ASIN, or a Flipkart pid. */
   asin: string | null;
   title: string | null;
   brand: string | null;
@@ -23,12 +25,7 @@ export type ScrapedProduct = {
   breadcrumb: string[];
 };
 
-export class ScrapeBlockedError extends Error {
-  constructor(message = "Amazon showed a CAPTCHA / robot check instead of the product page.") {
-    super(message);
-    this.name = "ScrapeBlockedError";
-  }
-}
+export { ScrapeBlockedError };
 
 const clean = (s: string | undefined | null) =>
   (s ?? "")
@@ -189,42 +186,19 @@ export function parseAmazonProductHtml(html: string): ScrapedProduct {
   };
 }
 
-const BROWSER_HEADERS: Record<string, string> = {
-  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-  Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
-  "Accept-Language": "en-IN,en;q=0.9",
-  "Cache-Control": "no-cache",
-  "Upgrade-Insecure-Requests": "1",
-};
-
-async function fetchAmazonHtml(url: string, fetchImpl: typeof fetch): Promise<string> {
-  let res: Response;
-  try {
-    res = await fetchImpl(url, { headers: BROWSER_HEADERS, redirect: "follow", signal: AbortSignal.timeout(15_000), cache: "no-store" });
-  } catch (e) {
-    throw new Error(`Could not reach Amazon: ${(e as Error).message}`);
-  }
-  if (res.status === 404) throw new Error("Amazon says this page does not exist (404).");
-  if (res.status === 503 || res.status === 429 || res.status === 403) {
-    throw new ScrapeBlockedError(`Amazon refused the request (HTTP ${res.status}). It is blocking automated requests from this server.`);
-  }
-  if (!res.ok) throw new Error(`Amazon returned HTTP ${res.status}.`);
-  return res.text();
-}
-
 /**
  * Downloads https://{host}/dp/{asin} with browser-like headers (one request,
  * 15 s timeout). Throws ScrapeBlockedError when Amazon refuses or shows a CAPTCHA.
  */
 export async function fetchAmazonProductHtml(host: string, asin: string, fetchImpl: typeof fetch = fetch): Promise<string> {
-  const html = await fetchAmazonHtml(`https://${host}/dp/${encodeURIComponent(asin)}`, fetchImpl);
+  const html = await fetchStoreHtml("Amazon", `https://${host}/dp/${encodeURIComponent(asin)}`, fetchImpl);
   if (isBlockedPage(html)) throw new ScrapeBlockedError();
   return html;
 }
 
 /** Downloads a list page (search results or a chart; see amazon-list.ts). Same rules as above. */
 export async function fetchAmazonListHtml(url: string, fetchImpl: typeof fetch = fetch): Promise<string> {
-  const html = await fetchAmazonHtml(url, fetchImpl);
+  const html = await fetchStoreHtml("Amazon", url, fetchImpl);
   if (/\/errors\/validateCaptcha|Type the characters you see in this image|Enter the characters you see below/i.test(html)) {
     throw new ScrapeBlockedError("Amazon showed a robot check instead of the product list.");
   }

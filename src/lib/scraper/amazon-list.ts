@@ -9,7 +9,16 @@
 import { parse, type HTMLElement } from "node-html-parser";
 import { fullSizeImage } from "@/lib/scraper/amazon-page";
 
-export type ListItem = { asin: string; title: string; image: string | null };
+export type ListItem = {
+  /** The store's product id: an ASIN, or a Flipkart pid. */
+  asin: string;
+  title: string;
+  image: string | null;
+  /** Flipkart only: the product link (a pid alone does not lead to the page). */
+  url?: string;
+  /** Flipkart only: the key specifications its list shows under a product. */
+  features?: string[];
+};
 
 export const SEARCH_SORTS = [
   { key: "featured", label: "Amazon's top results", param: null },
@@ -60,14 +69,14 @@ export function listPageUrl(host: string, q: ListQuery, page = 1): string {
 
 const DP_LINK = /\/(?:dp|gp\/product|gp\/aw\/d)\/([A-Z0-9]{10})(?:[/?#"]|$)/i;
 const ENTITIES: Record<string, string> = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", nbsp: " " };
-const decode = (s: string) =>
+export const decodeEntities = (s: string) =>
   s
     .replace(/&#x([0-9a-f]{1,6});/gi, (m, h: string) => codePoint(parseInt(h, 16), m))
     .replace(/&#(\d{1,7});/g, (m, d: string) => codePoint(Number(d), m))
     .replace(/&(amp|quot|apos|lt|gt|nbsp);/g, (_, n: string) => ENTITIES[n]);
 const codePoint = (n: number, fallback: string) => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : fallback);
 const clean = (s: string | null | undefined) =>
-  decode(s ?? "")
+  decodeEntities(s ?? "")
     .replace(/[\u200e\u200f\u202a-\u202e]/g, "")
     .replace(/\s+/g, " ")
     .trim();
@@ -78,7 +87,7 @@ const longest = (list: string[]) => list.filter(isTitle).sort((a, b) => b.length
 
 function imageOf(el: HTMLElement): string | null {
   for (const img of el.querySelectorAll("img")) {
-    const src = decode(img.getAttribute("src") ?? "");
+    const src = decodeEntities(img.getAttribute("src") ?? "");
     if (/^https:\/\/[a-z0-9.-]*(media-amazon\.com|ssl-images-amazon\.com)\/images\/I\//i.test(src)) return fullSizeImage(src);
   }
   return null;
@@ -125,7 +134,7 @@ export function parseAmazonList(html: string): ListItem[] {
   // 2. Charts, and pages copied from the browser (which lose Amazon's markup):
   //    every link to a product, with the title and image inside it.
   for (const a of root.querySelectorAll("a")) {
-    const href = decode(a.getAttribute("href") ?? "");
+    const href = decodeEntities(a.getAttribute("href") ?? "");
     if (/\/sspa\/click|\/product-reviews\/|#customerReviews/i.test(href)) continue;
     const asin = href.match(DP_LINK)?.[1]?.toUpperCase();
     if (!asin) continue;

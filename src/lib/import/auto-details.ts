@@ -1,38 +1,46 @@
 import "server-only";
-import type { Marketplace } from "@/lib/amazon/marketplaces";
 import { suggestCategoryId } from "@/lib/amazon/sync";
 import { researchProduct, webResearchAvailable } from "@/lib/ai/web-research";
 import type { ManualDetails } from "@/lib/import/pipeline";
 import { factsFromTitle } from "@/lib/scraper/amazon-list";
-import { fetchAmazonProductHtml, parseAmazonProductHtml, ScrapeBlockedError } from "@/lib/scraper/amazon-page";
+import type { ScrapedProduct } from "@/lib/scraper/amazon-page";
+import { ScrapeBlockedError } from "@/lib/scraper/fetch-page";
 
-/** Where a product's details came from: its Amazon page, web research, or only its listing title. */
-export type DetailsSource = "amazon" | "web" | "title";
+/** Where a product's details came from: its store page (or the store's API), web research, or only its listing. */
+export type DetailsSource = "amazon" | "flipkart" | "web" | "title";
 
-// Once Amazon blocks this server, asking again for every product only makes it worse.
+type StorePage = {
+  store: "Amazon" | "Flipkart";
+  /** ASIN or Flipkart pid. */
+  id: string;
+  /** Downloads and reads the product page. */
+  read: () => Promise<ScrapedProduct>;
+};
+
+// Once a store blocks this server, asking again for every product only makes it worse.
 const BLOCK_PAUSE_MS = 30 * 60_000;
-let blockedUntil = 0;
+const blockedUntil = { Amazon: 0, Flipkart: 0 };
 
 /**
- * Fills in the details of a product found by the AI Bulk Scraper: its Amazon
- * page first, then (if allowed) web research, then what the title states.
+ * Fills in the details of a product found by the AI Bulk Scraper: its store
+ * page first, then (if allowed) web research, then what the listing states.
  * Never throws: a product with few details is still saved for review.
  */
-export async function autoFillDetails(asin: string, marketplace: Marketplace, manual: ManualDetails): Promise<{ manual: ManualDetails; note: string }> {
+export async function autoFillDetails({ store, id, read }: StorePage, manual: ManualDetails): Promise<{ manual: ManualDetails; note: string }> {
   const title = manual.title ?? "";
   const notes: string[] = [];
-  let out: ManualDetails = { ...manual, features: factsFromTitle(title) };
+  let out: ManualDetails = { ...manual, features: [...new Set([...(manual.features ?? []), ...factsFromTitle(title)])].slice(0, 20) };
   let source: DetailsSource = "title";
   let categoryText = title;
 
-  if (Date.now() < blockedUntil) notes.push("Amazon is blocking this server, so its product page was not tried.");
+  if (Date.now() < blockedUntil[store]) notes.push(`${store} is blocking this server, so its product page was not tried.`);
   else {
     try {
-      const p = parseAmazonProductHtml(await fetchAmazonProductHtml(marketplace.host, asin));
-      if (p.asin && p.asin !== asin) notes.push(`Amazon showed another product (${p.asin}).`);
-      else if (!p.title || (!p.features.length && !p.specs.length)) notes.push("The Amazon page had no readable details.");
+      const p = await read();
+      if (p.asin && p.asin !== id) notes.push(`${store} showed another product (${p.asin}).`);
+      else if (!p.title || (!p.features.length && !p.specs.length)) notes.push(`The ${store} page had no readable details.`);
       else {
-        source = "amazon";
+        source = store === "Amazon" ? "amazon" : "flipkart";
         categoryText = [p.title, ...p.breadcrumb, ...p.features.slice(0, 3)].join(" ");
         out = {
           ...manual,
@@ -43,10 +51,10 @@ export async function autoFillDetails(asin: string, marketplace: Marketplace, ma
           specs: p.specs,
           images: p.images.length ? p.images : manual.images,
         };
-        notes.push(`Read from the Amazon page: ${p.features.length} features, ${p.specs.length} specs, ${p.images.length} images.`);
+        notes.push(`Read from the ${store} page: ${p.features.length} features, ${p.specs.length} specs, ${p.images.length} images.`);
       }
     } catch (e) {
-      if (e instanceof ScrapeBlockedError) blockedUntil = Date.now() + BLOCK_PAUSE_MS;
+      if (e instanceof ScrapeBlockedError) blockedUntil[store] = Date.now() + BLOCK_PAUSE_MS;
       notes.push((e as Error).message);
     }
   }
@@ -63,7 +71,7 @@ export async function autoFillDetails(asin: string, marketplace: Marketplace, ma
       notes.push(`Web research failed: ${(e as Error).message}`);
     }
   }
-  if (source === "title") notes.push("Only the details in the listing title were used.");
+  if (source === "title") notes.push("Only the details in the product list were used.");
 
   const categoryId = manual.categoryId ?? (await suggestCategoryId({ text: categoryText })) ?? undefined;
   return { manual: { ...out, categoryId, auto: { ...manual.auto, source } }, note: notes.join(" ") };

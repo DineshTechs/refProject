@@ -137,7 +137,7 @@ export default async function AmazonSettingsPage() {
               <CardTitle className="text-base">Data rules applied</CardTitle>
             </CardHeader>
             <CardContent className="space-y-1.5 text-sm text-muted-foreground">
-              <p>• Product pages are never scraped; data comes only from the Creators API or your manual entry.</p>
+              <p>• Prices are never scraped; they come only from the Creators API.</p>
               <p>• Prices and availability are shown only while fresh, with an IST timestamp and Amazon&apos;s disclaimer; otherwise they are hidden.</p>
               <p>• Amazon images are hotlinked, not stored, and refreshed within 24 hours.</p>
               <p>• Vended links and your tracking tags are used unchanged.</p>

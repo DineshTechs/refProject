@@ -72,3 +72,13 @@ export function withAffid(raw: string, affid: string): string {
   if (affid && !u.searchParams.get("affid")) u.searchParams.set("affid", affid);
   return u.toString();
 }
+
+/** The public product page of a Flipkart product link, without tracking or app-only parts. */
+export function flipkartPageUrl(raw: string): string | null {
+  const u = parse(raw);
+  if (!u || !FLIPKART_HOSTS.includes(u.hostname.toLowerCase())) return null;
+  const path = u.pathname.replace(/^\/dl(?=\/)/, "");
+  if (!/\/p\/[^/]+/.test(path)) return null;
+  const pid = (u.searchParams.get("pid") ?? "").toUpperCase();
+  return `https://www.flipkart.com${path}${FLIPKART_PID_RE.test(pid) ? `?pid=${pid}` : ""}`;
+}

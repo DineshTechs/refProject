@@ -38,7 +38,7 @@ export const ADMIN_NAV = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/admin/import", label: "Import Product", icon: DownloadCloud, exact: true },
   { href: "/admin/import/bulk", label: "Bulk Import", icon: Files },
-  { href: "/admin/scraper", label: "Amazon Scraper", icon: ScanSearch },
+  { href: "/admin/scraper", label: "Product Scraper", icon: ScanSearch },
   { href: "/admin/ai-scraper", label: "AI Bulk Scraper", icon: Sparkles },
   { href: "/admin/products", label: "All Products", icon: Package },
   { href: "/admin/categories", label: "Categories", icon: FolderTree },

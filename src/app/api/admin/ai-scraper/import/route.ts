@@ -30,10 +30,10 @@ export const POST = adminRoute(async (req, _ctx, admin) => {
   for (const i of items) {
     try {
       const { job, duplicateOf, existingProductId } = await enqueueImport({
-        input: i.asin,
+        input: "url" in i ? i.url : i.asin,
         publishMode: mode,
         adminId: admin.id,
-        manual: { title: i.title, images: i.image ? [i.image] : [], categoryId, auto: { research } },
+        manual: { title: i.title, images: i.image ? [i.image] : [], features: "features" in i ? i.features : undefined, categoryId, auto: { research } },
       });
       results.push({
         input: i.title,

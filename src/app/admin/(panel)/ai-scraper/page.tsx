@@ -12,21 +12,23 @@ export const metadata = { title: "AI Bulk Scraper" };
 
 export default async function AiScraperPage() {
   await requirePermissionPage("products");
-  const [categories, aiReady, canResearch, amazon] = await Promise.all([
+  const [categories, aiReady, canResearch, amazon, flipkart] = await Promise.all([
     db.category.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     aiConfigured(),
     webResearchAvailable(),
     getSettings("amazon"),
+    getSettings("flipkart"),
   ]);
   const missing = [
     ...(aiReady ? [] : [{ href: "/admin/settings/ai", label: "Add an AI key", why: "without it no content is written, so products stay incomplete." }]),
-    ...(amazon.partnerTag ? [] : [{ href: "/admin/settings/amazon", label: "Set your Amazon tracking ID", why: "without it products get no affiliate link." }]),
+    ...(amazon.partnerTag ? [] : [{ href: "/admin/settings/amazon", label: "Set your Amazon tracking ID", why: "without it Amazon products get no affiliate link." }]),
+    ...(flipkart.affiliateId ? [] : [{ href: "/admin/settings/flipkart", label: "Set your Flipkart affiliate ID", why: "without it Flipkart sales earn you nothing." }]),
   ];
   return (
     <>
       <PageHeader
         title="AI Bulk Scraper"
-        description="Pick a category, keyword or trend and how many products you want. The app finds them on Amazon India, collects their details, writes the content and fixes the SEO."
+        description="Pick a category, keyword or trend and how many products you want. The app finds them on Amazon India or Flipkart, collects their details, writes the content and fixes the SEO."
       />
       {missing.length ? (
         <Alert className="mb-4 border-amber-300 bg-amber-50 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
