@@ -13,7 +13,9 @@ const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"]
 
 // Read at run time (not inlined at build time), so one build works for any domain.
 export async function generateMetadata(): Promise<Metadata> {
-  return { metadataBase: new URL(siteUrl()) };
+  // The Favicon URL from Website Settings, or the built-in icon (also when the database is away).
+  const icon = await getSettings("site").then((s) => s.faviconUrl, () => "");
+  return { metadataBase: new URL(siteUrl()), icons: { icon: icon || "/favicon.ico" } };
 }
 
 export const viewport: Viewport = {
