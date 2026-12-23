@@ -2,6 +2,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
 import { db } from "@/lib/db";
+import { pricedUsage, type AiUsage } from "@/lib/ai/pricing";
 import { getProviderKey, getSettings, providerChain, type AIProvider, type Settings } from "@/lib/settings";
 
 /**
@@ -85,11 +86,12 @@ function coolDownMs(status: number | undefined) {
 
 // ---------------------------------------------------------------- one call
 
-type CallResult = { content: string; usage: { prompt: number; completion: number }; model: string; truncated: boolean; refusal?: string };
+type CallResult = { content: string; usage: AiUsage; model: string; truncated: boolean; refusal?: string };
 type JsonRequest = { system: string; user: string; schemaName: string; jsonSchema: Record<string, unknown>; maxTokens: number; temperature: number };
 
-class ProviderError extends Error {
-  constructor(message: string, public readonly status?: number) {
+/** A failed call. `usage` is set when the provider answered, and so charged for it. */
+export class ProviderError extends Error {
+  constructor(message: string, public readonly status?: number, public readonly usage?: AiUsage) {
     super(message);
   }
 }
@@ -133,10 +135,19 @@ async function callOpenAIStyle(p: ResolvedProvider, req: JsonRequest): Promise<C
     throw new ProviderError((e as Error).message, (e as { status?: number }).status);
   }
   const choice = completion.choices[0];
+  const model = completion.model || p.model;
+  const used = completion.usage;
+  const prompt = used?.prompt_tokens ?? 0;
   return {
     content: choice?.message?.content ?? "",
-    usage: { prompt: completion.usage?.prompt_tokens ?? 0, completion: completion.usage?.completion_tokens ?? 0 },
-    model: completion.model || p.model,
+    usage: pricedUsage(p.type, model, {
+      prompt,
+      // Gemini counts thinking tokens, which are charged as output, only in the total.
+      completion: Math.max(used?.completion_tokens ?? 0, (used?.total_tokens ?? 0) - prompt),
+      cached: used?.prompt_tokens_details?.cached_tokens ?? 0,
+      cacheWrite: used?.prompt_tokens_details?.cache_write_tokens ?? 0,
+    }),
+    model,
     truncated: choice?.finish_reason === "length",
     refusal: choice?.message?.refusal ?? undefined,
   };
@@ -161,11 +172,24 @@ async function callAnthropic(p: ResolvedProvider, req: JsonRequest): Promise<Cal
   const content = message.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
   return {
     content,
-    usage: { prompt: message.usage.input_tokens, completion: message.usage.output_tokens },
+    usage: claudeUsage(message.model, message.usage),
     model: message.model,
     truncated: message.stop_reason === "max_tokens",
     refusal: message.stop_reason === "refusal" ? "the model declined this request" : undefined,
   };
+}
+
+/** Claude reports cached tokens and searches next to the plain input tokens. */
+export function claudeUsage(model: string, u: Anthropic.Usage): AiUsage {
+  const cached = u.cache_read_input_tokens ?? 0;
+  const cacheWrite = u.cache_creation_input_tokens ?? 0;
+  return pricedUsage("anthropic", model, {
+    prompt: u.input_tokens + cached + cacheWrite,
+    completion: u.output_tokens,
+    cached,
+    cacheWrite,
+    searches: u.server_tool_use?.web_search_requests ?? 0,
+  });
 }
 
 function callProvider(p: ResolvedProvider, req: JsonRequest) {
@@ -188,7 +212,7 @@ export async function generateJson<T>(opts: {
   maxTokens?: number;
   /** Use only this provider (connection tests). */
   only?: ResolvedProvider;
-}): Promise<{ data: T; usage: { prompt: number; completion: number }; model: string; provider: string }> {
+}): Promise<{ data: T; usage: AiUsage; model: string; provider: string }> {
   const { settings } = opts.ctx;
   const req: JsonRequest = {
     system: opts.system,
@@ -209,16 +233,18 @@ export async function generateJson<T>(opts: {
   for (const p of chain) {
     const name = providerName(p);
     const started = Date.now();
+    let answeredBy = p.model;
     try {
       const res = await callProvider(p, req);
+      answeredBy = res.model;
       const meta = { provider: p.type, providerId: p.id, model: res.model, ...res.usage };
-      if (res.refusal) throw new ProviderError(`refused: ${res.refusal}`, 200);
-      if (res.truncated) throw new ProviderError("output was cut off (raise 'Maximum output tokens' in AI Settings)", 200);
+      if (res.refusal) throw new ProviderError(`refused: ${res.refusal}`, 200, res.usage);
+      if (res.truncated) throw new ProviderError("output was cut off (raise 'Maximum output tokens' in AI Settings)", 200, res.usage);
       let data: T;
       try {
         data = JSON.parse(res.content) as T;
       } catch {
-        throw new ProviderError("returned invalid JSON", 200);
+        throw new ProviderError("returned invalid JSON", 200, res.usage);
       }
       await logAiRequest({ operation: opts.operation, success: true, durationMs: Date.now() - started, statusCode: 200, meta });
       coolDown.delete(coolKey(p));
@@ -236,7 +262,7 @@ export async function generateJson<T>(opts: {
         durationMs: Date.now() - started,
         statusCode: status,
         error: msg,
-        meta: { provider: p.type, providerId: p.id, model: p.model },
+        meta: { provider: p.type, providerId: p.id, model: answeredBy, ...(e instanceof ProviderError ? e.usage : undefined) },
       });
       if (chain.length > 1) console.warn(`[ai] ${name} failed (${msg}); trying the next provider`);
     }

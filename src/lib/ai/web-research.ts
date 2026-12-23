@@ -1,7 +1,8 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
-import { getAIContext, logAiRequest, providerName, type ResolvedProvider } from "@/lib/ai/client";
+import { claudeUsage, getAIContext, logAiRequest, ProviderError, providerName, type ResolvedProvider } from "@/lib/ai/client";
+import { addUsage, pricedUsage, type AiUsage } from "@/lib/ai/pricing";
 
 /**
  * Web research with the AI provider's own search tool: a product's
@@ -16,7 +17,7 @@ import { getAIContext, logAiRequest, providerName, type ResolvedProvider } from 
 
 export type WebFacts = { brand: string | null; features: string[]; specs: { name: string; value: string }[]; sources: string[] };
 
-export type SearchAnswer = { text: string; sources: string[]; /** Page titles by URL, where the provider gives them. */ titles: Record<string, string>; model: string; usage: { prompt: number; completion: number } };
+export type SearchAnswer = { text: string; sources: string[]; /** Page titles by URL, where the provider gives them. */ titles: Record<string, string>; model: string; usage: AiUsage };
 
 type Research = {
   /** Name in the request log. */
@@ -59,18 +60,19 @@ async function searchWithClaude(p: ResolvedProvider, { system, user, searches }:
   const messages: Anthropic.MessageParam[] = [{ role: "user", content: user }];
   const sources = new Set<string>();
   const titles: Record<string, string> = {};
-  const usage = { prompt: 0, completion: 0 };
+  let usage: AiUsage | undefined;
   // A long search can pause; sending the turn back unchanged continues it.
   for (let turn = 0; turn < 4; turn++) {
-    const res = await client.messages.create({
+    const res: Anthropic.Message = await client.messages.create({
       model: p.model,
       max_tokens: 16000,
       system,
       messages,
       tools: [{ type: "web_search_20250305", name: "web_search", max_uses: searches, user_location: { type: "approximate", country: "IN" } }],
+    }).catch((e: Error & { status?: number }) => {
+      throw new ProviderError(e.message, e.status, usage); // earlier turns were still charged
     });
-    usage.prompt += res.usage.input_tokens;
-    usage.completion += res.usage.output_tokens;
+    usage = addUsage(usage, claudeUsage(res.model, res.usage));
     for (const b of res.content) {
       if (b.type === "web_search_tool_result" && Array.isArray(b.content)) for (const r of b.content) {
         sources.add(r.url);
@@ -81,10 +83,10 @@ async function searchWithClaude(p: ResolvedProvider, { system, user, searches }:
       messages.push({ role: "assistant", content: res.content });
       continue;
     }
-    if (res.stop_reason !== "end_turn") throw new Error(`stopped early (${res.stop_reason})`);
+    if (res.stop_reason !== "end_turn") throw new ProviderError(`stopped early (${res.stop_reason})`, 200, usage);
     return { text: res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join(""), sources: [...sources], titles, model: res.model, usage };
   }
-  throw new Error("the web search did not finish");
+  throw new ProviderError("the web search did not finish", 200, usage);
 }
 
 async function searchWithOpenAI(p: ResolvedProvider, { system, user }: Research): Promise<SearchAnswer> {
@@ -97,7 +99,14 @@ async function searchWithOpenAI(p: ResolvedProvider, { system, user }: Research)
     tools: [{ type: "web_search", search_context_size: "low", user_location: { type: "approximate", country: "IN" } }],
     include: ["web_search_call.action.sources"],
   });
-  if (res.status !== "completed") throw new Error(`stopped early (${res.incomplete_details?.reason ?? res.status})`);
+  const usage = pricedUsage(p.type, res.model, {
+    prompt: res.usage?.input_tokens,
+    completion: res.usage?.output_tokens,
+    cached: res.usage?.input_tokens_details?.cached_tokens,
+    cacheWrite: res.usage?.input_tokens_details?.cache_write_tokens,
+    searches: res.output.filter((i) => i.type === "web_search_call" && i.action.type === "search").length,
+  });
+  if (res.status !== "completed") throw new ProviderError(`stopped early (${res.incomplete_details?.reason ?? res.status})`, 200, usage);
   const sources = new Set<string>();
   const titles: Record<string, string> = {};
   for (const item of res.output) {
@@ -114,7 +123,7 @@ async function searchWithOpenAI(p: ResolvedProvider, { system, user }: Research)
     sources: [...sources],
     titles,
     model: res.model,
-    usage: { prompt: res.usage?.input_tokens ?? 0, completion: res.usage?.output_tokens ?? 0 },
+    usage,
   };
 }
 
@@ -171,7 +180,7 @@ export async function searchWeb(research: Research): Promise<SearchAnswer> {
         durationMs: Date.now() - started,
         statusCode: (e as { status?: number }).status,
         error: message,
-        meta: { provider: p.type, providerId: p.id, model: p.model },
+        meta: { provider: p.type, providerId: p.id, model: p.model, ...(e instanceof ProviderError ? e.usage : undefined) },
       });
     }
   }

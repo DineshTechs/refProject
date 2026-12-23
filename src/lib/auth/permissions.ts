@@ -21,7 +21,7 @@ export const PERMISSIONS = [
   { key: "analytics", label: "Affiliate analytics", text: "See clicks and earnings reports and export them." },
   { key: "affiliateIds", label: "Affiliate IDs", text: "Manage the site's Amazon and Flipkart affiliate IDs." },
   { key: "seo", label: "SEO manager", text: "SEO fixes, redirects and sitemaps." },
-  { key: "settings", label: "Settings", text: "AI, Amazon, Flipkart and Website settings, including tracking tags and email." },
+  { key: "settings", label: "Settings", text: "AI, Amazon, Flipkart and Website settings, including tracking tags and email, and AI usage." },
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number]["key"];
@@ -89,6 +89,7 @@ const PAGE_PERMISSIONS: [prefix: string, perm: Permission][] = [
   ["/admin/affiliate-ids", "affiliateIds"],
   ["/admin/seo", "seo"],
   ["/admin/settings", "settings"],
+  ["/admin/ai-usage", "settings"],
 ];
 
 export function permissionForPath(href: string): Permission | null {
