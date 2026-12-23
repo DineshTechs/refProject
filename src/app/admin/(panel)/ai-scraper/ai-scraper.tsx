@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
 import { toast } from "sonner";
 import { AlertTriangle, ExternalLink, Lightbulb, Loader2, Sparkles } from "lucide-react";
 import { useAdminFetch } from "@/components/admin/csrf";
 import { Field } from "@/components/admin/form-fields";
+import { useKeptState } from "@/components/admin/kept-state";
 import { ImportProgress, type ImportItem } from "@/components/admin/import-progress";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -40,23 +40,23 @@ export function AiScraper({
   audience: Audience;
 }) {
   const adminFetch = useAdminFetch();
-  const [store, setStore] = useState<Store>("amazon");
-  const [by, setBy] = useState<"search" | "trend" | "audience">("search");
-  const [categoryId, setCategoryId] = useState("");
-  const [keyword, setKeyword] = useState("");
-  const [sort, setSort] = useState("best");
-  const [trend, setTrend] = useState("trending");
-  const [department, setDepartment] = useState("");
-  const [count, setCount] = useState("10");
-  const [mode, setMode] = useState<"DRAFT" | "PUBLISH">("DRAFT");
-  const [research, setResearch] = useState(canResearch);
-  const [review, setReview] = useState(false);
-  const [ideas, setIdeas] = useState<string[]>([]);
-  const [interests, setInterests] = useState<(Suggestion & { keep: boolean })[]>([]);
-  const [busy, setBusy] = useState<"find" | "import" | "ideas" | null>(null);
-  const [blocked, setBlocked] = useState<{ error: string; url: string; at: number; found: ListItem[] } | null>(null);
-  const [picks, setPicks] = useState<(ListItem & { keep: boolean })[]>([]);
-  const [batch, setBatch] = useState<ImportItem[]>([]);
+  const [store, setStore] = useKeptState<Store>("ai-scraper:store", "amazon");
+  const [by, setBy] = useKeptState<"search" | "trend" | "audience">("ai-scraper:by", "search");
+  const [categoryId, setCategoryId] = useKeptState("ai-scraper:categoryId", "");
+  const [keyword, setKeyword] = useKeptState("ai-scraper:keyword", "");
+  const [sort, setSort] = useKeptState("ai-scraper:sort", "best");
+  const [trend, setTrend] = useKeptState("ai-scraper:trend", "trending");
+  const [department, setDepartment] = useKeptState("ai-scraper:department", "");
+  const [count, setCount] = useKeptState("ai-scraper:count", "10");
+  const [mode, setMode] = useKeptState<"DRAFT" | "PUBLISH">("ai-scraper:mode", "DRAFT");
+  const [research, setResearch] = useKeptState("ai-scraper:research", canResearch);
+  const [review, setReview] = useKeptState("ai-scraper:review", false);
+  const [ideas, setIdeas] = useKeptState<string[]>("ai-scraper:ideas", []);
+  const [interests, setInterests] = useKeptState<(Suggestion & { keep: boolean })[]>("ai-scraper:interests", []);
+  const [busy, setBusy] = useKeptState<"find" | "import" | "ideas" | null>("ai-scraper:busy", null);
+  const [blocked, setBlocked] = useKeptState<{ error: string; url: string; at: number; found: ListItem[] } | null>("ai-scraper:blocked", null);
+  const [picks, setPicks] = useKeptState<(ListItem & { keep: boolean })[]>("ai-scraper:picks", []);
+  const [batch, setBatch] = useKeptState<ImportItem[]>("ai-scraper:batch", []);
 
   const { label, sorts, trends, departments, parseList } = STORES[store];
   const changeStore = (next: Store) => {

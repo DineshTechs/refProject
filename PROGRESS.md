@@ -66,3 +66,4 @@ Docs: README.md, docs/ADMIN-SETUP.md, docs/DEPLOYMENT.md, docs/API.md, .env.exam
 - Review the seeded legal pages and set the Website URL before launch.
 - `npm audit`: high-severity ReDoS advisory in `effect` via the Prisma CLI (CLI only). Do not `audit fix --force`; upgrade Prisma 6.x when fixed.
 - Change the Atlas database user's password (it was shared in chat) and update `.env`.
+- Dec 23: Leaving an admin page no longer hides running work. Buying Guides lists guides still being made with their progress; AI text from the guide editor is saved into an empty guide, or offered when the guide is opened; the AI Bulk Scraper, bulk import and quick add keep their current batch when you change page.

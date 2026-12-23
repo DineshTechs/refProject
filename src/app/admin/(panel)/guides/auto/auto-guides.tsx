@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { AlertTriangle, ExternalLink, Loader2, RotateCw, Search, Sparkles, Trash2 } from "lucide-react";
 import { useAdminFetch } from "@/components/admin/csrf";
 import { Field } from "@/components/admin/form-fields";
+import { useKeptState } from "@/components/admin/kept-state";
 import { ScoreBadge, StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -37,8 +38,8 @@ const hostOf = (url: string) => {
 export function AutoGuides({ initial, aiReady, canSearch }: { initial: AutoGuideStatus; aiReady: boolean; canSearch: boolean }) {
   const adminFetch = useAdminFetch();
   const [status, setStatus] = useState(initial);
-  const [chosen, setChosen] = useState<string[]>([]);
-  const [own, setOwn] = useState("");
+  const [chosen, setChosen] = useKeptState<string[]>("auto-guides:chosen", []);
+  const [own, setOwn] = useKeptState("auto-guides:own", "");
   const [stores, setStores] = useState("both");
   const [count, setCount] = useState("5");
   const [publish, setPublish] = useState(false);
@@ -55,6 +56,11 @@ export function AutoGuides({ initial, aiReady, canSearch }: { initial: AutoGuide
     }
   }, [adminFetch]);
 
+  // Going back to this page can show an older copy of it, so ask once on arrival.
+  useEffect(() => {
+    const t = setTimeout(refresh, 0);
+    return () => clearTimeout(t);
+  }, [refresh]);
   useEffect(() => {
     if (!working) return;
     const t = setInterval(refresh, 4000);

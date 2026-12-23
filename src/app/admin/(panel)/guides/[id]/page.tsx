@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { aiConfigured } from "@/lib/ai/client";
 import { getSettings } from "@/lib/settings";
 import { guideBlockers } from "@/lib/content/editorial";
+import { guideGeneration } from "@/lib/content/guide-generation";
 import type { Faq } from "@/lib/products/schema";
 import { GuideEditor, type GuideEditorValue } from "./guide-editor";
 import { requirePermissionPage } from "@/lib/auth/session";
@@ -70,8 +71,13 @@ export default async function GuideEditPage({ params, searchParams }: PageProps<
         seo: { metaTitle: "", metaDescription: "", noindex: false },
       };
 
+  const generation = guide ? await guideGeneration(guide) : null;
+
   return (
     <GuideEditor
+      // Text that finished after the guide was opened is in the saved guide: start over from that.
+      key={generation?.status === "running" ? "writing" : "idle"}
+      generation={generation}
       id={guide?.id ?? null}
       status={guide?.status ?? "DRAFT"}
       initial={value}

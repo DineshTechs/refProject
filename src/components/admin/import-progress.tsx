@@ -47,7 +47,10 @@ export function ImportProgress({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Keep the last batch across page reloads so progress is not lost.
+  // A batch started just before leaving the page is newer than the saved one.
+  const given = useRef(items.length > 0);
   useEffect(() => {
+    if (given.current) return;
     let saved: ImportItem[] | null = null;
     try {
       saved = JSON.parse(localStorage.getItem(storageKey) ?? "null") as ImportItem[] | null;

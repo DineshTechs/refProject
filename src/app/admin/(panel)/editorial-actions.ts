@@ -9,6 +9,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { getSettings } from "@/lib/settings";
 import { AIError } from "@/lib/ai/client";
 import { generateComparisonContent, generateGuideContent } from "@/lib/ai/guide-content";
+import { fillEmptyGuide } from "@/lib/content/guide-generation";
 import {
   EditorialError,
   saveComparison,
@@ -63,6 +64,18 @@ export async function saveGuideAction(id: string | null, input: unknown, publish
   return { ok: true, data: { id: guideId } };
 }
 
+/** Saves a new guide as a draft without leaving the editor, so AI text written for it has a place to go. */
+export async function createGuideDraftAction(input: unknown): Promise<Result<{ id: string; slug: string }>> {
+  const admin = await requirePermission("guides");
+  try {
+    const g = await saveGuide(null, input);
+    await audit({ adminId: admin.id, action: "guide.create", entityType: "BuyingGuide", entityId: g.id });
+    return { ok: true, data: { id: g.id, slug: g.slug } };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
 export async function setGuideStatusAction(id: string, status: "DRAFT" | "PUBLISHED" | "ARCHIVED"): Promise<Result> {
   const admin = await requirePermission("guides");
   try {
@@ -113,6 +126,8 @@ export async function generateGuideAction(input: {
         finishedAt: new Date(),
       },
     });
+    // The editor may be closed by now. If this fails, the text is still offered when the guide is opened.
+    if (input.guideId) await fillEmptyGuide(input.guideId, gen.values).catch((e) => console.error("[guides] could not save AI text", e));
     return { ok: true, data: { ...gen.values, warnings: gen.warnings } };
   } catch (e) {
     await db.aIContentJob.update({ where: { id: job.id }, data: { status: "FAILED", error: (e as Error).message, finishedAt: new Date() } });

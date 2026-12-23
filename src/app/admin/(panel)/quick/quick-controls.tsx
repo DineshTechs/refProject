@@ -8,6 +8,7 @@ import { Loader2, Plus, Rocket, Wrench } from "lucide-react";
 import { fixAllProductSeo } from "@/app/admin/(panel)/seo/actions";
 import { bulkProductAction } from "@/app/admin/(panel)/products/actions";
 import { visibleNav, type NavAccess } from "@/components/admin/admin-nav";
+import { useKeptState } from "@/components/admin/kept-state";
 import { ImportProgress, type ImportItem } from "@/components/admin/import-progress";
 import { ScoreBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
@@ -31,7 +32,7 @@ export function QuickControls({
 }) {
   const router = useRouter();
   const [text, setText] = useState("");
-  const [items, setItems] = useState<ImportItem[]>([]);
+  const [items, setItems] = useKeptState<ImportItem[]>("quick:items", []);
   // Which button is working, so only that one shows it.
   const [busy, setBusy] = useState<string | null>(null);
   const [, start] = useTransition();

@@ -8,6 +8,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatDate } from "@/lib/format";
 import { guidePath } from "@/lib/content/guide-path";
 import { requirePermissionPage } from "@/lib/auth/session";
+import { guidesBeingWritten } from "@/lib/content/guide-generation";
+import { autoGuideStatus } from "@/lib/guides/auto";
+import { GuidesInProgress } from "./guides-in-progress";
 
 export const metadata = { title: "Guides & Gift Ideas" };
 
@@ -17,6 +20,7 @@ export default async function GuidesPage({ searchParams }: PageProps<"/admin/gui
   await requirePermissionPage("guides");
   const sp = await searchParams;
   const gift = sp.kind === "gift";
+  const [auto, writing] = await Promise.all([gift ? null : autoGuideStatus(), guidesBeingWritten()]);
   const guides = await db.buyingGuide.findMany({
     where: { kind: gift ? "GIFT" : "BUYING" },
     orderBy: { updatedAt: "desc" },
@@ -56,6 +60,7 @@ export default async function GuidesPage({ searchParams }: PageProps<"/admin/gui
           <Link href="/admin/guides?kind=gift">Gift ideas</Link>
         </Button>
       </div>
+      <GuidesInProgress key={gift ? "gift" : "buying"} initial={auto?.guides ?? []} writing={guides.some((g) => writing.has(g.id))} />
       {guides.length === 0 ? (
         <EmptyState
           title={gift ? "No gift pages yet" : "No buying guides yet"}
@@ -86,7 +91,7 @@ export default async function GuidesPage({ searchParams }: PageProps<"/admin/gui
                   <TableCell>{gift ? (g.giftType ? GIFT_GROUP[g.giftType] : "—") : (g.category?.name ?? "—")}</TableCell>
                   <TableCell>{g._count.items}</TableCell>
                   <TableCell>
-                    <StatusBadge value={g.status} />
+                    {writing.has(g.id) ? <span className="text-xs text-muted-foreground">AI is writing…</span> : <StatusBadge value={g.status} />}
                   </TableCell>
                   <TableCell>
                     <ScoreBadge score={g.seoScore} />

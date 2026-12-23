@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useKeptState } from "@/components/admin/kept-state";
 import { ImportProgress, type ImportItem } from "@/components/admin/import-progress";
 import { useAdminFetch } from "@/components/admin/csrf";
 
@@ -29,7 +30,7 @@ export function BulkImport({ defaultMode }: { defaultMode: "DRAFT" | "PUBLISH" }
   const [text, setText] = useState("");
   const [mode, setMode] = useState<"DEFAULT" | "DRAFT" | "PUBLISH">("DEFAULT");
   const [skipExisting, setSkipExisting] = useState(true);
-  const [items, setItems] = useState<ImportItem[]>([]);
+  const [items, setItems] = useKeptState<ImportItem[]>("bulk-import:items", []);
   const [starting, setStarting] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 

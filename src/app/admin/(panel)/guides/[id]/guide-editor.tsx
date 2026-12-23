@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp, ExternalLink, Loader2, Sparkles, Trash2 } from "lucide-react";
@@ -16,8 +16,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import type { GuideGenerated } from "@/lib/ai/guide-content";
+import type { GuideGeneration } from "@/lib/content/guide-generation";
 import type { PickerProduct } from "../../editorial-actions";
-import { deleteGuideAction, generateGuideAction, saveGuideAction, setGuideStatusAction } from "../../editorial-actions";
+import { createGuideDraftAction, deleteGuideAction, generateGuideAction, saveGuideAction, setGuideStatusAction } from "../../editorial-actions";
 
 export type GuideEditorValue = {
   title: string;
@@ -38,6 +40,7 @@ export type GuideEditorValue = {
 const selectCls = "h-9 w-full rounded-lg border bg-background px-2 text-sm";
 
 export function GuideEditor({
+  generation,
   id,
   status,
   initial,
@@ -47,6 +50,8 @@ export function GuideEditor({
   seoIssues,
   blockers,
 }: {
+  /** AI text for this guide that is being written or was not saved yet. */
+  generation: GuideGeneration;
   id: string | null;
   status: string;
   initial: GuideEditorValue;
@@ -83,10 +88,55 @@ export function GuideEditor({
       }
     });
 
+  // AI text arriving in this open editor needs no "waiting for you" notice.
+  const [handled, setHandled] = useState(false);
+  const writing = generation?.status === "running" && !generating;
+  useEffect(() => {
+    if (!writing) return;
+    const t = setInterval(() => router.refresh(), 4000);
+    return () => clearInterval(t);
+  }, [writing, router]);
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+
+  const applyText = (g: GuideGenerated, notes: string[]) => {
+    setForm((f) => ({
+      ...f,
+      intro: g.intro,
+      howToChoose: g.howToChoose,
+      body: g.body,
+      faqs: g.faqs,
+      items: f.items.map((it) => {
+        const m = g.items.find((x) => x.productId === it.productId);
+        return m ? { ...it, label: m.label, summary: m.summary } : it;
+      }),
+      seo: { ...f.seo, metaTitle: g.metaTitle, metaDescription: g.metaDescription },
+    }));
+    setWarnings(notes);
+    setHandled(true);
+  };
+
   const generate = () =>
     startGen(async () => {
+      let guideId = id;
+      if (!guideId) {
+        // Saved first, so the text is not lost when this page is left while the AI writes.
+        const draft = await createGuideDraftAction(payload());
+        if (!draft.ok) {
+          toast.error(draft.error);
+          return;
+        }
+        guideId = draft.data!.id;
+        set("slug", draft.data!.slug);
+      }
+      setHandled(true);
       const r = await generateGuideAction({
-        guideId: id,
+        guideId,
         title: form.title,
         productIds: form.items.map((i) => i.productId),
         categoryId: form.categoryId,
@@ -95,24 +145,13 @@ export function GuideEditor({
         kind: form.kind,
         giftType: form.giftType,
       });
+      if (!here.current) return;
+      if (!id) router.replace(`/admin/guides/${guideId}`);
       if (!r.ok) {
         toast.error(r.error);
         return;
       }
-      const g = r.data!;
-      setForm((f) => ({
-        ...f,
-        intro: g.intro,
-        howToChoose: g.howToChoose,
-        body: g.body,
-        faqs: g.faqs,
-        items: f.items.map((it) => {
-          const m = g.items.find((x) => x.productId === it.productId);
-          return m ? { ...it, label: m.label, summary: m.summary } : it;
-        }),
-        seo: { ...f.seo, metaTitle: g.metaTitle, metaDescription: g.metaDescription },
-      }));
-      setWarnings(g.warnings);
+      applyText(r.data!, r.data!.warnings);
       toast.success("Draft generated. Review it, then save.");
     });
 
@@ -164,6 +203,31 @@ export function GuideEditor({
           </>
         }
       />
+      {writing ? (
+        <Alert className="mb-4">
+          <Loader2 className="animate-spin" />
+          <AlertTitle>AI is still writing this guide</AlertTitle>
+          <AlertDescription>The text appears here when it is ready. You can leave this page.</AlertDescription>
+        </Alert>
+      ) : null}
+      {generation?.status === "ready" && !handled ? (
+        <Alert className="mb-4">
+          <Sparkles />
+          <AlertTitle>AI text is ready but not saved</AlertTitle>
+          <AlertDescription>
+            <p>Using it replaces the text below. Nothing changes on the site until you save.</p>
+            <Button size="sm" className="mt-2" onClick={() => applyText(generation.values, generation.warnings)}>
+              Use the AI text
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {generation?.status === "failed" && !handled ? (
+        <Alert className="mb-4" variant="destructive">
+          <AlertTitle>AI could not write this guide</AlertTitle>
+          <AlertDescription>{generation.error}</AlertDescription>
+        </Alert>
+      ) : null}
       {id && blockers.length && status !== "PUBLISHED" ? (
         <Alert className="mb-4">
           <AlertTitle>Before publishing</AlertTitle>
@@ -176,7 +240,7 @@ export function GuideEditor({
           </AlertDescription>
         </Alert>
       ) : null}
-      <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
+      <div className={`grid gap-4 xl:grid-cols-[1fr_340px] ${writing ? "opacity-60" : ""}`} inert={writing}>
         <div className="space-y-4">
           <Card>
             <CardHeader>
