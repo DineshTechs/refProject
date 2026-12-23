@@ -23,6 +23,8 @@ export const OPERATION_LABELS: Record<string, string> = {
   audience_ideas: "Audience interest ideas",
   autopilot_search: "Autopilot (web search)",
   autopilot_picks: "Autopilot product picks",
+  autopilot_category: "Autopilot categories",
+  autopilot_check: "Autopilot draft checks",
   test: "Connection tests",
 };
 

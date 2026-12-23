@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { permissionForPath } from "@/lib/auth/permissions";
+import { gapOf, needsSeoWork, notGoodEnough, personMustAct, type Draft } from "@/lib/autopilot/draft-rules";
 import { BAD_SEO, MAX_REPAIRS, MAX_SEO_TRIES, pickRepairs } from "@/lib/autopilot/repair";
 import { lastSlot, MAX_SEARCHES, nextSlot, planSearches } from "@/lib/autopilot/plan";
 import { storeQuerySchema } from "@/lib/scraper/query-schema";
@@ -7,6 +8,8 @@ import { autopilotSettingsSchema } from "@/lib/settings";
 
 vi.mock("@/lib/db", () => ({ db: {} }));
 const { sectionsToWrite } = await import("@/lib/seo/complete");
+
+const { readCheck } = await import("@/lib/ai/autopilot-picks");
 
 const at = (ist: string) => new Date(`${ist}:00+05:30`);
 const schedule = (since: string, everyHours: number, hour: number) => ({ since: at(since).toISOString(), everyHours, hour });
@@ -62,8 +65,8 @@ describe("planned searches", () => {
   });
 });
 
-it("is off, saves drafts and has a cost limit unless someone changes it", () => {
-  expect(autopilotSettingsSchema.parse({})).toMatchObject({ enabled: false, publish: false, monthlyLimit: 10 });
+it("is off and has a cost limit unless someone changes it", () => {
+  expect(autopilotSettingsSchema.parse({})).toMatchObject({ enabled: false, publishDrafts: true, monthlyLimit: 10 });
 });
 it("the page needs the products permission", () => expect(permissionForPath("/admin/autopilot")).toBe("products"));
 
@@ -93,5 +96,43 @@ describe("bad SEO of products already on the site", () => {
     expect(pickRepairs([p("a", 30)], tried(MAX_SEO_TRIES, "2026-01-01T09:00"), now)).toEqual([]);
     expect(pickRepairs([p("a", 30)], tried(1, "2026-12-23T03:00"), now)).toEqual([]);
     expect(pickRepairs([p("a", 30)], tried(1, "2026-12-22T09:00"), now)).toHaveLength(1);
+  });
+});
+
+describe("publishing drafts", () => {
+  const draft = (change: Partial<Draft> = {}): Draft => ({ title: "boAt Rockerz 450", status: "DRAFT", publishedAt: null, missingFields: ["amazonApiData"], seoScore: 85, issues: [], ...change });
+  const act = (change: Partial<Draft>, opts = {}) => personMustAct(draft(change), { held: false, titleIsLive: false, ...opts });
+
+  it("lets a complete draft through", () => {
+    expect(act({})).toBeNull();
+    expect(needsSeoWork(draft())).toBe(false);
+    expect(notGoodEnough(draft())).toBeNull();
+  });
+
+  it("leaves alone what a person kept back, took offline or marked", () => {
+    expect(act({}, { held: true })).toMatch(/keep/);
+    expect(act({ publishedAt: new Date() })).toMatch(/offline/);
+    expect(act({ status: "REVIEW" })).toMatch(/review/);
+    expect(act({ status: "REVIEW" }, { added: true })).toBeNull();
+  });
+
+  it("needs a name, picture, link and category, and no live twin", () => {
+    for (const f of ["image", "affiliateLink", "category"]) expect(gapOf(draft({ missingFields: [f] }))).not.toBeNull();
+    expect(gapOf(draft({ title: "Amazon product B0AAAAAAA1" }))).toMatch(/name/);
+    expect(gapOf(draft())).toBeNull();
+    expect(act({}, { titleIsLive: true })).toMatch(/same name/);
+  });
+
+  it("needs texts, a good score and no errors", () => {
+    for (const bad of [{ missingFields: ["overview"] }, { seoScore: BAD_SEO - 1 }, { issues: [{ severity: "error" as const, code: "prohibited_claim", message: "Claim" }] }]) {
+      expect(needsSeoWork(draft(bad))).toBe(true);
+      expect(notGoodEnough(draft(bad))).not.toBeNull();
+    }
+    expect(notGoodEnough(draft({ issues: [{ severity: "warning", code: "specs", message: "" }] }))).toBeNull();
+  });
+
+  it("counts an unclear answer of the AI check as not passed", () => {
+    expect(readCheck({ ok: true, problems: [] })).toBeNull();
+    for (const bad of [null, {}, { ok: "true", problems: [] }, { ok: false, problems: [] }, { ok: true, problems: ["Wrong model."] }]) expect(readCheck(bad)).not.toBeNull();
   });
 });

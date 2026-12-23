@@ -10,7 +10,11 @@ import { getMarketplace } from "@/lib/amazon/marketplaces";
 import { audit } from "@/lib/audit";
 import { getAudienceInterests } from "@/lib/audience/interests";
 import { effectivePermissions } from "@/lib/auth/permissions";
-import { BAD_SEO, MAX_SEO_TRIES, pickRepairs, triesUsedUp, type Tries } from "@/lib/autopilot/repair";
+import { BAD_SEO, isBad, MAX_REPAIRS, MAX_SEO_TRIES, rested, pickRepairs, triesUsedUp } from "@/lib/autopilot/repair";
+import { draftOverview, draftsForRun, handleDraft, type DraftResult, type DraftRow } from "@/lib/autopilot/drafts";
+import { MAX_FILLS } from "@/lib/autopilot/draft-rules";
+import { fillGaps, hasGaps } from "@/lib/autopilot/gaps";
+import { countTries, FILL_JOB, SEO_JOB, trySeo } from "@/lib/autopilot/seo-tries";
 import { lastSlot, nextSlot, planSearches, type PlannedSearch } from "@/lib/autopilot/plan";
 import { db } from "@/lib/db";
 import { FLIPKART_MARKETPLACE } from "@/lib/flipkart/url";
@@ -20,7 +24,6 @@ import { rateLimit } from "@/lib/rate-limit";
 import type { ListItem } from "@/lib/scraper/amazon-list";
 import { FindLimitError, findProducts, importFoundProducts, onSite } from "@/lib/scraper/find-products";
 import { STORES, type Store } from "@/lib/scraper/stores";
-import { completeProductSeo } from "@/lib/seo/complete";
 import type { SeoReport } from "@/lib/seo/score";
 import { getSettings, saveSettings, type Settings } from "@/lib/settings";
 import { appButton, esc, sendMessage, siteBase } from "@/lib/telegram/api";
@@ -28,20 +31,17 @@ import { reportWhenDone } from "@/lib/telegram/notify";
 
 /**
  * Autopilot adds products on a schedule, and first improves a few products
- * already on the site whose SEO is bad (limits in repair.ts). Each run is an AIContentJob that the
+ * already on the site whose SEO is bad (limits in repair.ts), and checks drafts
+ * and publishes the ones that pass (drafts.ts). Each run is an AIContentJob that the
  * background worker takes through these steps, saving its state after each one:
  * plan the searches, look in the stores (or on the web when they block the
  * server), let AI choose, queue the imports, wait for them, and finish the SEO
  * of every product that was added, drafts included.
  *
- * The normal import pipeline does the rest, with its rule that only a product
- * whose facts come from its store page or an official API is published without
- * a person looking at it.
+ * Everything is imported as a draft: only the check in drafts.ts publishes.
  */
 
 export const RUN_JOB = "autopilot_run";
-/** One per SEO try of a product, so the tries can be counted. `output` keeps the texts from before it. */
-const SEO_JOB = "autopilot_seo";
 const OPEN = ["QUEUED", "RUNNING"] as const;
 const WAIT_SECONDS = 15;
 const MAX_WAIT_MS = 3 * 60 * 60_000;
@@ -62,7 +62,7 @@ class LaterError extends Error {
 /** The run was stopped while it worked. */
 class GoneError extends Error {}
 
-type Step = "repair" | "plan" | "find" | "web" | "blocked" | "choose" | "import" | "wait" | "seo" | "done";
+type Step = "repair" | "drafts" | "plan" | "find" | "web" | "blocked" | "choose" | "import" | "wait" | "seo" | "publish" | "done";
 type Found = { item: ListItem; words: string };
 
 type RunState = {
@@ -87,6 +87,10 @@ type RunState = {
   repairs?: { id: string; title: string; before: number; after?: number; fixed: string[]; problem: string | null; done: boolean }[];
   /** SEO work done, by product id. Missing in runs from before Dec 23, 2026. */
   seo?: Record<string, { fixed: string[]; problem: string | null }>;
+  /** Drafts on the site before this run, still to be checked. */
+  drafts?: string[];
+  /** What came of every draft that was checked, the added products included. */
+  checked?: DraftResult[];
   notes: string[];
 };
 
@@ -94,12 +98,12 @@ const asJson = (v: unknown) => v as Prisma.InputJsonValue;
 
 // ---------------------------------------------------------------- settings and starting
 
-export async function saveAutopilot(input: Omit<Settings<"autopilot">, "adminId" | "since">, adminId: string) {
+export async function saveAutopilot(input: Omit<Settings<"autopilot">, "adminId" | "since" | "hold">, adminId: string) {
   const old = await getSettings("autopilot");
   const sameSchedule = old.enabled && old.everyHours === input.everyHours && old.hour === input.hour;
-  await saveSettings("autopilot", { ...input, adminId, since: sameSchedule ? old.since : new Date().toISOString() });
+  await saveSettings("autopilot", { ...input, hold: old.hold, adminId, since: sameSchedule ? old.since : new Date().toISOString() });
   if (old.enabled && !input.enabled) await stopRun();
-  await audit({ adminId, action: input.enabled ? "autopilot.save" : "autopilot.off", details: { everyHours: input.everyHours, perRun: input.perRun, publish: input.publish } });
+  await audit({ adminId, action: input.enabled ? "autopilot.save" : "autopilot.off", details: { everyHours: input.everyHours, perRun: input.perRun, publishDrafts: input.publishDrafts } });
 }
 
 /** Stops the current run. Imports it already queued are finished. */
@@ -150,6 +154,7 @@ export async function continueWithPage(id: string, items: ListItem[]) {
 
 const STEP_LABEL: Record<Step, string> = {
   repair: "Improving SEO of existing products",
+  drafts: "Checking drafts",
   plan: "Planning",
   find: "Looking in the stores",
   web: "Searching the web",
@@ -158,6 +163,7 @@ const STEP_LABEL: Record<Step, string> = {
   import: "Adding products",
   wait: "Collecting details and writing",
   seo: "Fixing the SEO",
+  publish: "Checking and publishing",
   done: "Finished",
 };
 
@@ -170,7 +176,7 @@ async function spentThisMonth() {
 
 /** Products whose SEO is still bad after the last try. */
 async function needsPerson() {
-  const tries = await seoTries();
+  const tries = await countTries(SEO_JOB);
   const ids = [...tries.keys()].filter((id) => triesUsedUp(tries, id));
   const products = await db.product.findMany({
     where: { ...notArchived, id: { in: ids }, seoScore: { lt: BAD_SEO } },
@@ -187,10 +193,11 @@ async function needsPerson() {
 }
 
 export async function autopilotStatus() {
-  const [settings, spent, needsYou, rows] = await Promise.all([
+  const [settings, spent, needsYou, drafts, rows] = await Promise.all([
     getSettings("autopilot"),
     spentThisMonth(),
     needsPerson(),
+    draftOverview(),
     db.aIContentJob.findMany({ where: { kind: RUN_JOB }, orderBy: { createdAt: "desc" }, take: 15 }),
   ]);
   const runs = rows.map((row) => ({ row, s: row.output as unknown as RunState }));
@@ -202,7 +209,9 @@ export async function autopilotStatus() {
     enabled: settings.enabled,
     nextRun: settings.enabled ? nextSlot(settings, new Date()).toISOString() : null,
     spent,
-    needsYou,
+    // The drafts have their own list, with more reasons.
+    needsYou: settings.publishDrafts ? needsYou.filter((p) => p.status === "PUBLISHED") : needsYou,
+    drafts: Object.fromEntries(Object.entries(drafts).map(([k, list]) => [k, { count: list.length, rows: list.slice(0, 50) }])) as Record<keyof typeof drafts, { count: number; rows: DraftRow[] }>,
     runs: runs.map(({ row, s }) => ({
       id: row.id,
       at: row.createdAt.toISOString(),
@@ -212,6 +221,7 @@ export async function autopilotStatus() {
       error: row.error,
       notes: s.notes,
       searches: s.searches.map((x) => x.words),
+      checked: s.checked ?? [],
       repairs: (s.repairs ?? []).filter((r) => r.done),
       blocked: row.status === "PARTIAL" && s.blocked[0] ? s.blocked[0] : null,
       products: s.jobIds.flatMap((id) => {
@@ -265,24 +275,6 @@ const addFound = (s: RunState, items: ListItem[], words: string) => {
 /** Newest products of the site, so AI does not add the same model again under another listing. */
 const siteTitles = async (take: number) => (await db.product.findMany({ where: { status: { not: "ARCHIVED" } }, orderBy: { createdAt: "desc" }, take, select: { title: true } })).map((p) => p.title);
 
-/** How often Autopilot has worked on the SEO of each product. */
-async function seoTries(): Promise<Tries> {
-  const rows = await db.aIContentJob.groupBy({ by: ["productId"], where: { kind: SEO_JOB }, _count: { _all: true }, _max: { createdAt: true } });
-  return new Map(rows.flatMap((r) => (r.productId && r._max.createdAt ? [[r.productId, { count: r._count._all, last: r._max.createdAt }] as const] : [])));
-}
-
-/** One counted try. It is recorded before the work starts, so a crash can never lead to endless tries. */
-async function trySeo(id: string, s: RunState) {
-  const { title, ...before } = await db.product.findUniqueOrThrow({
-    where: { id },
-    select: { title: true, seoScore: true, shortDescription: true, overview: true, highlights: true, pros: true, cons: true, faqs: true, seo: { select: { metaTitle: true, metaDescription: true, ogTitle: true, ogDescription: true } } },
-  });
-  const row = await db.aIContentJob.create({ data: { kind: SEO_JOB, status: "RUNNING", productId: id, output: asJson({ title, before }) } });
-  const r = await completeProductSeo(id, () => checkSpending(s)).catch((e: Error) => ({ fixed: [], problem: e.message }));
-  await db.aIContentJob.updateMany({ where: { id: row.id }, data: { status: r.problem ? "FAILED" : "COMPLETED", error: r.problem, finishedAt: new Date() } });
-  return r;
-}
-
 const notArchived = { status: { not: "ARCHIVED" as const } };
 
 /** Improves one product already on the site per call. */
@@ -293,25 +285,72 @@ async function repair(s: RunState) {
     if (s.settings.repairSeo) {
       const unscored = await db.product.findMany({ where: { ...notArchived, seoScore: null }, select: { id: true }, take: 200 });
       for (const { id } of unscored) await runProductSeo(id);
-      const bad = await db.product.findMany({ where: { ...notArchived, seoScore: { lt: BAD_SEO } }, select: { id: true, title: true, status: true, seoScore: true } });
-      s.repairs = pickRepairs(bad, await seoTries(), new Date()).map((p) => ({ id: p.id, title: p.title, before: p.seoScore!, fixed: [], problem: null, done: false }));
+      // Drafts have their own step, which also publishes them. What a person keeps back or marked is left alone.
+      const bad = await db.product.findMany({ where: { status: { in: s.settings.publishDrafts ? ["PUBLISHED"] : ["PUBLISHED", "DRAFT"] }, id: { notIn: (await getSettings("autopilot")).hold }, seoScore: { lt: BAD_SEO } }, select: { id: true, title: true, status: true, seoScore: true } });
+      s.repairs = pickRepairs(bad, await countTries(SEO_JOB), new Date()).map((p) => ({ id: p.id, title: p.title, before: p.seoScore!, fixed: [], problem: null, done: false }));
+      // A live product without a category is missing from its category page, whatever its score.
+      const fills = await countTries(FILL_JOB);
+      const loose = await db.product.findMany({ where: { status: "PUBLISHED", primaryCategoryId: null, id: { notIn: s.repairs.map((r) => r.id) } }, select: { id: true, title: true, seoScore: true } });
+      s.repairs.push(
+        ...loose
+          .filter((p) => (fills.get(p.id)?.count ?? 0) < MAX_FILLS && rested(fills, p.id, new Date()))
+          .slice(0, MAX_REPAIRS)
+          .map((p) => ({ id: p.id, title: p.title, before: p.seoScore ?? 0, fixed: [], problem: null, done: false })),
+      );
     }
   }
   const next = s.repairs.find((r) => !r.done);
   if (!next) {
-    s.step = "plan";
+    s.step = "drafts";
     return;
   }
   await checkSpending(s);
   next.done = true;
   try {
-    const { fixed, problem } = await trySeo(next.id, s);
+    const maySpend = () => checkSpending(s);
+    const fills = await countTries(FILL_JOB);
+    const filled = (fills.get(next.id)?.count ?? 0) < MAX_FILLS && rested(fills, next.id, new Date()) && (await hasGaps(next.id)) ? await fillGaps(next.id, { webSearch: s.settings.webSearch, maySpend }) : [];
+    const seo = isBad(next.before) ? await trySeo(next.id, maySpend) : { fixed: [], problem: null };
+    if (!isBad(next.before)) await runProductSeo(next.id);
+    const { problem } = seo;
+    const fixed = [...filled, ...seo.fixed];
     const { seoScore } = await db.product.findUniqueOrThrow({ where: { id: next.id }, select: { seoScore: true } });
     Object.assign(next, { fixed, problem, after: seoScore ?? undefined });
   } catch (e) {
     // Deleted meanwhile, for example.
     next.problem = (e as Error).message;
   }
+}
+
+/** Checks one draft and publishes it when it passes. One that cannot be checked is noted and never stops the run, except for the cost limit. */
+async function checkOne(s: RunState, id: string, added: boolean) {
+  s.checked ??= [];
+  try {
+    s.checked.push(await handleDraft(id, { adminId: s.settings.adminId, added, webSearch: s.settings.webSearch, maySpend: () => checkSpending(s) }));
+  } catch (e) {
+    if (e instanceof AutopilotError) throw e;
+    console.error(`[autopilot] draft ${id}`, e);
+    s.checked.push({ id, title: "A draft", published: false, reason: (e as Error).message, fixed: [] });
+  }
+}
+
+/** One draft that was already on the site per call. */
+async function drafts(s: RunState) {
+  s.drafts ??= s.settings.publishDrafts ? await draftsForRun() : [];
+  const id = s.drafts[0];
+  if (!id) {
+    s.step = "plan";
+    return;
+  }
+  await checkOne(s, id, false);
+  s.drafts = s.drafts.slice(1);
+}
+
+/** One product this run added per call. */
+async function publishAdded(s: RunState) {
+  const next = s.settings.publishDrafts ? Object.keys(s.seo ?? {}).find((id) => !s.checked?.some((c) => c.id === id)) : undefined;
+  if (next) await checkOne(s, next, true);
+  else s.step = "done";
 }
 
 /** Autopilot works in someone's name, and only while that person may add products. */
@@ -421,9 +460,9 @@ async function choose(s: RunState) {
 }
 
 async function importPicks(s: RunState) {
-  const { publish, webSearch, adminId } = s.settings;
+  const { webSearch, adminId } = s.settings;
   const results = await importFoundProducts(s.picks.map((p) => p.item) as Parameters<typeof importFoundProducts>[0], {
-    mode: publish ? "PUBLISH" : "DRAFT",
+    mode: "DRAFT",
     research: webSearch && (await webResearchAvailable()),
     adminId,
   });
@@ -445,12 +484,12 @@ async function seo(s: RunState) {
   const jobs = await db.importJob.findMany({ where: { id: { in: s.jobIds }, status: { in: ["COMPLETED", "PARTIAL"] }, productId: { not: null } }, select: { productId: true } });
   const next = jobs.find((j) => !s.seo![j.productId!]);
   if (!next) {
-    s.step = "done";
+    s.step = "publish";
     return;
   }
   const id = next.productId!;
   try {
-    s.seo[id] = await trySeo(id, s);
+    s.seo[id] = await trySeo(id, () => checkSpending(s));
   } catch (e) {
     // Deleted meanwhile, for example.
     s.seo[id] = { fixed: [], problem: (e as Error).message };
@@ -482,6 +521,9 @@ async function runJob(job: AIContentJob, s: RunState) {
       case "repair":
         await repair(s);
         break;
+      case "drafts":
+        await drafts(s);
+        break;
       case "plan":
         await plan(s);
         break;
@@ -506,10 +548,15 @@ async function runJob(job: AIContentJob, s: RunState) {
       case "seo":
         await seo(s);
         break;
+      case "publish":
+        await publishAdded(s);
+        break;
       case "done": {
         await save(job, s, { status: "COMPLETED", error: null, finishedAt: new Date(), lockedAt: null });
         // Sent last, so the message shows the final SEO scores.
         const gaveUp = (await needsPerson()).filter((p) => s.repairs?.some((r) => r.id === p.id)).length;
+        const fromBefore = (s.checked ?? []).filter((c) => !s.seo?.[c.id]);
+        if (fromBefore.length) await tell(s, `Checked ${fromBefore.length} draft${fromBefore.length === 1 ? "" : "s"} and published ${fromBefore.filter((c) => c.published).length}. Open Autopilot to see the rest.`);
         if (gaveUp) await tell(s, `${gaveUp} product${gaveUp === 1 ? " still has" : "s still have"} bad SEO after ${MAX_SEO_TRIES} tries. Open Autopilot to see what is missing.`);
         const chat = s.jobIds.length ? await chatOf(s) : null;
         if (chat) await reportWhenDone(s.jobIds, chat).catch((e: Error) => console.error("[autopilot] could not report to Telegram", e.message));

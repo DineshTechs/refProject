@@ -2,14 +2,19 @@ import { z } from "zod";
 import { aiConfigured } from "@/lib/ai/client";
 import { adminRoute, apiError, json, readJson } from "@/lib/api";
 import { hasPermission } from "@/lib/auth/permissions";
+import { holdDraft, recheckDraft } from "@/lib/autopilot/drafts";
 import { AutopilotError, autopilotStatus, continueWithPage, runNow, saveAutopilot, stopRun } from "@/lib/autopilot/run";
 import { listItemSchema } from "@/lib/scraper/query-schema";
 import { autopilotSettingsSchema, getSettings } from "@/lib/settings";
 
 const schema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("save"), settings: autopilotSettingsSchema.omit({ adminId: true, since: true }) }),
+  z.object({ action: z.literal("save"), settings: autopilotSettingsSchema.omit({ adminId: true, since: true, hold: true }) }),
   z.object({ action: z.literal("run") }),
   z.object({ action: z.literal("stop") }),
+  /** Keep a draft back from Autopilot, or give it free again. */
+  z.object({ action: z.literal("hold"), id: z.string().min(1).max(60), hold: z.boolean() }),
+  /** Let Autopilot look at a draft again. */
+  z.object({ action: z.literal("recheck"), id: z.string().min(1).max(60) }),
   /** Products read in the browser from a copied store page. */
   z.object({ action: z.literal("paste"), id: z.string().min(1).max(60), items: z.array(listItemSchema).min(1).max(300) }),
 ]);
@@ -39,6 +44,12 @@ export const POST = adminRoute(async (req, _ctx, admin) => {
         break;
       case "stop":
         await stopRun();
+        break;
+      case "hold":
+        await holdDraft(body.id, body.hold);
+        break;
+      case "recheck":
+        await recheckDraft(body.id);
         break;
       case "paste":
         await continueWithPage(body.id, body.items);

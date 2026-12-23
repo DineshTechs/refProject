@@ -13,6 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { MAX_CHECKS, MAX_DRAFTS } from "@/lib/autopilot/draft-rules";
 import { BAD_SEO, MAX_REPAIRS, MAX_SEO_TRIES } from "@/lib/autopilot/repair";
 import { FREQUENCIES } from "@/lib/autopilot/plan";
 import type { AutopilotStatus } from "@/lib/autopilot/run";
@@ -24,7 +25,7 @@ const SELECT = "h-9 w-full rounded-lg border bg-background px-2 text-sm";
 const ACTIVE = ["QUEUED", "RUNNING"];
 const STORE_CHOICES: Record<string, Store[]> = { both: ["amazon", "flipkart"], amazon: ["amazon"], flipkart: ["flipkart"] };
 
-type Form = Omit<Settings<"autopilot">, "adminId" | "since">;
+type Form = Omit<Settings<"autopilot">, "adminId" | "since" | "hold">;
 type Run = AutopilotStatus["runs"][number];
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
@@ -149,8 +150,8 @@ export function Autopilot({
             </li>
             <li>
               {apiReady
-                ? "Your Amazon API supplies the details and pictures of Amazon products, so they can be published without you."
-                : "Products whose store page could not be read are saved as drafts for you to check, often without a picture. They are never published by themselves. Connecting the Amazon API later solves this for Amazon products."}
+                ? "Your Amazon API supplies the details and pictures of Amazon products."
+                : "Products found by web search often have no picture, and those stay drafts until you add one. Connecting the Amazon API later solves this for Amazon products."}
             </li>
           </ul>
         </CardContent>
@@ -207,10 +208,10 @@ export function Autopilot({
           </fieldset>
 
           <div className="grid gap-4 md:grid-cols-2">
-            <Field label="When done" htmlFor="ap-mode" hint={form.publish ? "Only products with complete details from the store or its API are published. The rest are saved as drafts." : undefined}>
-              <select id="ap-mode" className={SELECT} value={form.publish ? "publish" : "draft"} onChange={(e) => set({ publish: e.target.value === "publish" })}>
-                <option value="draft">Save for my review</option>
-                <option value="publish">Publish complete products</option>
+            <Field label="Drafts, old and new" htmlFor="ap-mode" hint={form.publishDrafts ? undefined : "Autopilot then publishes nothing by itself."}>
+              <select id="ap-mode" className={SELECT} value={form.publishDrafts ? "publish" : "draft"} onChange={(e) => set({ publishDrafts: e.target.value === "publish" })}>
+                <option value="draft">Leave them for my review</option>
+                <option value="publish">Check them and publish the ones that pass</option>
               </select>
             </Field>
             <Field
@@ -235,7 +236,7 @@ export function Autopilot({
               checked={form.repairSeo}
               onChange={(repairSeo) => set({ repairSeo })}
               label="Also fix products already on the site that have bad SEO"
-              text={`Only products with an SEO score below ${BAD_SEO}, up to ${MAX_REPAIRS} per run and at most ${MAX_SEO_TRIES} tries per product. Thin or missing texts are written by AI; live products change without asking you.`}
+              text={`Only products with an SEO score below ${BAD_SEO}, up to ${MAX_REPAIRS} per run and at most ${MAX_SEO_TRIES} tries per product. Thin or missing texts are written by AI, and a missing category is set whatever the score. Live products change without asking you.`}
             />
             {canSearch ? <Choice checked={form.webSearch} onChange={(webSearch) => set({ webSearch })} label="Search the web when a store blocks the server" text="Uses your AI key's paid web search, to find products and their specifications." /> : null}
             <Choice
@@ -251,6 +252,8 @@ export function Autopilot({
           </Button>
         </CardContent>
       </Card>
+
+      <Drafts drafts={status.drafts} on={form.publishDrafts} busy={busy} send={send} />
 
       {status.needsYou.length ? (
         <Card>
@@ -295,6 +298,56 @@ export function Autopilot({
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+function Drafts({ drafts, on, busy, send }: { drafts: AutopilotStatus["drafts"]; on: boolean; busy: boolean; send: (json: object) => Promise<boolean> }) {
+  if (!on || !(drafts.next.count + drafts.stay.count + drafts.held.count)) return null;
+  const lists = [
+    { ...drafts.next, title: "Will be checked", action: "Keep as draft", json: (id: string) => ({ action: "hold", id, hold: true }) },
+    { ...drafts.stay, title: "Stay drafts for now", action: "Check again", json: (id: string) => ({ action: "recheck", id }) },
+    { ...drafts.held, title: "Kept as drafts by you", action: "Let Autopilot check it", json: (id: string) => ({ action: "hold", id, hold: false }) },
+  ];
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Drafts</CardTitle>
+        <CardDescription>
+          Each run checks up to {MAX_DRAFTS} of these besides the products it adds. It first fills what is missing: the category from the ones you have, the affiliate link from your ID, and the name, picture and details from the store when it can read them. It never makes up details or pictures. A draft goes live when it has a picture, an affiliate link, a category and complete texts, its SEO score is {BAD_SEO} or more, and AI finds
+          that its details match the product. AI looks at most {MAX_CHECKS} times at a draft. Products you took offline or marked for review are left alone.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-5 text-sm">
+        {lists.map((l) =>
+          l.count ? (
+            <div key={l.title}>
+              <p className="font-medium">
+                {l.title} ({l.count})
+              </p>
+              <ul className="mt-2 max-h-96 space-y-2 overflow-y-auto">
+                {l.rows.map((d) => (
+                  <li key={d.id} className="flex items-start gap-3">
+                    <div className="min-w-0 flex-1">
+                      <Link href={`/admin/products/${d.id}`} className="block truncate text-primary hover:underline">
+                        {d.title}
+                      </Link>
+                      {d.reason ? <p className="text-xs break-words text-muted-foreground">{d.reason}</p> : null}
+                    </div>
+                    <ScoreBadge score={d.seoScore} />
+                    {l.action !== "Check again" || d.recheck ? (
+                      <Button type="button" variant="outline" size="sm" onClick={() => send(l.json(d.id))} disabled={busy}>
+                        {l.action}
+                      </Button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+              {l.count > l.rows.length ? <p className="mt-2 text-xs text-muted-foreground">And {l.count - l.rows.length} more.</p> : null}
+            </div>
+          ) : null,
+        )}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -356,6 +409,27 @@ function RunRow({ run, busy, onPaste }: { run: Run; busy: boolean; onPaste: (ite
             </li>
           ))}
         </ul>
+      ) : null}
+      {run.checked.length ? (
+        <div>
+          <p className="font-medium">
+            Drafts checked: {run.checked.filter((c) => c.published).length} of {run.checked.length} published
+          </p>
+          <ul className="mt-1 space-y-1">
+            {run.checked.map((c) => (
+              <li key={c.id}>
+                <span className="flex flex-wrap items-center gap-2">
+                  <Link href={`/admin/products/${c.id}`} className="min-w-0 max-w-xl truncate text-primary hover:underline">
+                    {c.title}
+                  </Link>
+                  <StatusBadge value={c.published ? "PUBLISHED" : "DRAFT"} />
+                </span>
+                {c.reason ? <span className="block text-xs break-words text-amber-700 dark:text-amber-300">Stays a draft: {c.reason}</span> : null}
+                {c.fixed.length ? <span className="block text-xs break-words text-muted-foreground">Fixed: {c.fixed.join("; ")}.</span> : null}
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
       {run.repairs.length ? (
         <div>

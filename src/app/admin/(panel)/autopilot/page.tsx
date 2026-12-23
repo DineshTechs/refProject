@@ -25,9 +25,10 @@ export default async function AutopilotPage() {
     getSettings("flipkart"),
     db.admin.findUnique({ where: { id: admin.id }, select: { telegramId: true } }),
   ]);
-  const { adminId, since, ...form } = settings;
+  const { adminId, since, hold, ...form } = settings;
   void adminId;
   void since;
+  void hold;
   const missing = [
     ...(aiReady ? [] : [{ href: "/admin/settings/ai", label: "Add an AI key", why: "Autopilot cannot choose products or write about them without it." }]),
     ...(amazon.partnerTag ? [] : [{ href: "/admin/settings/amazon", label: "Set your Amazon tracking ID", why: "without it Amazon products get no affiliate link." }]),

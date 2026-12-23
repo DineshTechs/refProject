@@ -14,11 +14,13 @@ export type Tries = Map<string, { count: number; last: Date }>;
 export const isBad = (score: number | null) => score !== null && score < BAD_SEO;
 export const triesUsedUp = (tries: Tries, id: string) => (tries.get(id)?.count ?? 0) >= MAX_SEO_TRIES;
 
+export const rested = (tries: Tries, id: string, now: Date) => now.getTime() - (tries.get(id)?.last.getTime() ?? 0) >= REST_MS;
+
 /** Live products first, then the lowest scores. */
 export function pickRepairs<P extends { id: string; seoScore: number | null; status: string }>(products: P[], tries: Tries, now: Date): P[] {
   const live = (p: P) => (p.status === "PUBLISHED" ? 0 : 1);
   return products
-    .filter((p) => isBad(p.seoScore) && !triesUsedUp(tries, p.id) && now.getTime() - (tries.get(p.id)?.last.getTime() ?? 0) >= REST_MS)
+    .filter((p) => isBad(p.seoScore) && !triesUsedUp(tries, p.id) && rested(tries, p.id, now))
     .sort((a, b) => live(a) - live(b) || a.seoScore! - b.seoScore!)
     .slice(0, MAX_REPAIRS);
 }

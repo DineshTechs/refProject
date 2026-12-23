@@ -189,7 +189,10 @@ export const autopilotSettingsSchema = z.object({
   trends: z.boolean().default(true),
   season: z.boolean().default(true),
   audience: z.boolean().default(false),
-  publish: z.boolean().default(false),
+  /** Check drafts, old and new, and publish the ones that pass. Off: Autopilot publishes nothing. */
+  publishDrafts: z.boolean().default(true),
+  /** Drafts (product ids) a person keeps back from it. */
+  hold: z.array(z.string().max(60)).max(5000).default([]),
   /** Also improve products already on the site whose SEO is bad. */
   repairSeo: z.boolean().default(true),
   /** Paid web search when a store blocks the server. */
