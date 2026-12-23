@@ -1,5 +1,6 @@
 import "server-only";
 import { drainGuideJobs } from "@/lib/guides/auto";
+import { drainAutopilot } from "@/lib/autopilot/run";
 import { drainQueue, recoverStaleJobs } from "@/lib/jobs/queue";
 import { refreshStaleProducts } from "@/lib/amazon/sync";
 import { refreshStaleFlipkartOffers } from "@/lib/flipkart/api";
@@ -50,6 +51,21 @@ export function startWorker(opts: { label: string }) {
     }
   };
   setInterval(guides, 5000).unref?.();
+
+  // Starts the Autopilot runs that are due and takes them further. Also waits for imports.
+  let flying = false;
+  const autopilot = async () => {
+    if (flying) return;
+    flying = true;
+    try {
+      await drainAutopilot();
+    } catch (e) {
+      console.error("[worker] autopilot error", e);
+    } finally {
+      flying = false;
+    }
+  };
+  setInterval(autopilot, 10_000).unref?.();
 
   const refresh = async () => {
     try {

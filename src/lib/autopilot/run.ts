@@ -1,0 +1,426 @@
+import "server-only";
+import type { AIContentJob, Prisma } from "@prisma/client";
+import { ideasFromInterests } from "@/lib/ai/audience-ideas";
+import { chooseProducts, findOnWeb } from "@/lib/ai/autopilot-picks";
+import { AIError, aiConfigured } from "@/lib/ai/client";
+import { suggestTrendIdeas } from "@/lib/ai/trend-ideas";
+import { istStarts, sumGroups, usageGroups } from "@/lib/ai/usage-report";
+import { webResearchAvailable } from "@/lib/ai/web-research";
+import { getMarketplace } from "@/lib/amazon/marketplaces";
+import { audit } from "@/lib/audit";
+import { getAudienceInterests } from "@/lib/audience/interests";
+import { effectivePermissions } from "@/lib/auth/permissions";
+import { lastSlot, nextSlot, planSearches, type PlannedSearch } from "@/lib/autopilot/plan";
+import { db } from "@/lib/db";
+import { FLIPKART_MARKETPLACE } from "@/lib/flipkart/url";
+import { rateLimit } from "@/lib/rate-limit";
+import type { ListItem } from "@/lib/scraper/amazon-list";
+import { FindLimitError, findProducts, importFoundProducts, onSite } from "@/lib/scraper/find-products";
+import { STORES, type Store } from "@/lib/scraper/stores";
+import { getSettings, saveSettings, type Settings } from "@/lib/settings";
+import { appButton, esc, sendMessage, siteBase } from "@/lib/telegram/api";
+import { reportWhenDone } from "@/lib/telegram/notify";
+
+/**
+ * Autopilot adds products on a schedule. Each run is an AIContentJob that the
+ * background worker takes through these steps, saving its state after each one:
+ * plan the searches, look in the stores (or on the web when they block the
+ * server), let AI choose, queue the imports, and wait for them.
+ *
+ * The normal import pipeline does the rest, with its rule that only a product
+ * whose facts come from its store page or an official API is published without
+ * a person looking at it.
+ */
+
+export const RUN_JOB = "autopilot_run";
+const OPEN = ["QUEUED", "RUNNING"] as const;
+const WAIT_SECONDS = 15;
+const MAX_WAIT_MS = 3 * 60 * 60_000;
+const STALE_LOCK_MS = 20 * 60_000;
+const DAY_SECONDS = 86_400;
+/** Products AI chooses from. */
+const MAX_FOUND = 60;
+/** Paid searches for products per run. */
+const MAX_WEB_SEARCHES = 2;
+
+export class AutopilotError extends Error {}
+/** Put the run back in the queue; not a failure. */
+class LaterError extends Error {
+  constructor(public seconds: number) {
+    super("later");
+  }
+}
+/** The run was stopped while it worked. */
+class GoneError extends Error {}
+
+type Step = "plan" | "find" | "web" | "blocked" | "choose" | "import" | "wait" | "done";
+type Found = { item: ListItem; words: string };
+
+type RunState = {
+  /** The settings when the run started, so a change does not affect a run halfway. */
+  settings: Settings<"autopilot">;
+  manual: boolean;
+  turn: number;
+  step: Step;
+  searches: PlannedSearch[];
+  /** The next search to do. */
+  at: number;
+  found: Found[];
+  existing: number;
+  /** Stores that did not answer in this run, with the first page they refused. */
+  blocked: { store: Store; url: string; error: string; words: string }[];
+  /** Searches no store answered. */
+  unanswered: string[];
+  picks: Found[];
+  jobIds: string[];
+  waitingSince?: number;
+  notes: string[];
+};
+
+const asJson = (v: unknown) => v as Prisma.InputJsonValue;
+
+// ---------------------------------------------------------------- settings and starting
+
+export async function saveAutopilot(input: Omit<Settings<"autopilot">, "adminId" | "since">, adminId: string) {
+  const old = await getSettings("autopilot");
+  const sameSchedule = old.enabled && old.everyHours === input.everyHours && old.hour === input.hour;
+  await saveSettings("autopilot", { ...input, adminId, since: sameSchedule ? old.since : new Date().toISOString() });
+  if (old.enabled && !input.enabled) await stopRun();
+  await audit({ adminId, action: input.enabled ? "autopilot.save" : "autopilot.off", details: { everyHours: input.everyHours, perRun: input.perRun, publish: input.publish } });
+}
+
+/** Stops the current run. Imports it already queued are finished. */
+export async function stopRun() {
+  await db.aIContentJob.updateMany({ where: { kind: RUN_JOB, status: { in: [...OPEN, "PARTIAL"] } }, data: { status: "CANCELLED", finishedAt: new Date(), lockedAt: null } });
+}
+
+async function startRun(settings: Settings<"autopilot">, manual: boolean): Promise<boolean> {
+  if (await db.aIContentJob.count({ where: { kind: RUN_JOB, status: { in: [...OPEN] } } })) return false;
+  // A run still waiting for a store page is replaced by the new one.
+  await db.aIContentJob.updateMany({ where: { kind: RUN_JOB, status: "PARTIAL" }, data: { status: "CANCELLED", finishedAt: new Date() } });
+  const turn = await db.aIContentJob.count({ where: { kind: RUN_JOB } });
+  const state: RunState = { settings, manual, turn, step: "plan", searches: [], at: 0, found: [], existing: 0, blocked: [], unanswered: [], picks: [], jobIds: [], notes: [] };
+  await db.aIContentJob.create({ data: { kind: RUN_JOB, output: asJson(state) } });
+  return true;
+}
+
+export async function runNow(adminId: string) {
+  const settings = await getSettings("autopilot");
+  if (!(await rateLimit("autopilot:manual", 1, 5)).ok || !(await startRun({ ...settings, adminId }, true))) throw new AutopilotError("A run is already going.");
+  await audit({ adminId, action: "autopilot.run" });
+}
+
+/** Starts the planned run when its time has come. A time missed while the site was asleep is made up for once. */
+async function startDueRun() {
+  const settings = await getSettings("autopilot");
+  if (!settings.enabled) return;
+  const slot = lastSlot(settings, new Date());
+  if (!slot || (await db.aIContentJob.count({ where: { kind: RUN_JOB, createdAt: { gte: slot } } }))) return;
+  if (await db.aIContentJob.count({ where: { kind: RUN_JOB, status: { in: [...OPEN] } } })) return;
+  // Two copies of the server can get here together; only one starts the run.
+  if ((await rateLimit(`autopilot:slot:${slot.getTime()}`, 1, DAY_SECONDS)).ok) await startRun(settings, false);
+}
+
+/** Continues a run that every store refused, with the products of a copied store page. */
+export async function continueWithPage(id: string, items: ListItem[]) {
+  const job = await db.aIContentJob.findUnique({ where: { id } });
+  const s = job?.output as unknown as RunState | undefined;
+  if (job?.kind !== RUN_JOB || job.status !== "PARTIAL" || !s?.blocked.length) throw new AutopilotError("This run is no longer waiting for a store page.");
+  const { store, words } = s.blocked[0];
+  const fresh = await notOnSite(items, store);
+  if (!fresh.length) throw new AutopilotError("All products on that page are already on the site.");
+  const next: RunState = { ...s, step: "choose", found: fresh.slice(0, MAX_FOUND).map((item) => ({ item, words })) };
+  await db.aIContentJob.updateMany({ where: { id, status: "PARTIAL" }, data: { status: "QUEUED", runAfter: new Date(), finishedAt: null, output: asJson(next) } });
+}
+
+// ---------------------------------------------------------------- what the admin page shows
+
+const STEP_LABEL: Record<Step, string> = {
+  plan: "Planning",
+  find: "Looking in the stores",
+  web: "Searching the web",
+  blocked: "Needs a store page",
+  choose: "Choosing products",
+  import: "Adding products",
+  wait: "Collecting details and writing",
+  done: "Finished",
+};
+
+/** The site's estimated AI cost this month, in US dollars. */
+async function spentThisMonth() {
+  const now = new Date();
+  const [groups, { prices }] = await Promise.all([usageGroups({ from: istStarts(now).month, to: now }), getSettings("aiUsage")]);
+  return sumGroups(groups, prices).cost;
+}
+
+export async function autopilotStatus() {
+  const [settings, spent, rows] = await Promise.all([
+    getSettings("autopilot"),
+    spentThisMonth(),
+    db.aIContentJob.findMany({ where: { kind: RUN_JOB }, orderBy: { createdAt: "desc" }, take: 15 }),
+  ]);
+  const runs = rows.map((row) => ({ row, s: row.output as unknown as RunState }));
+  const imports = await db.importJob.findMany({
+    where: { id: { in: runs.flatMap((r) => r.s.jobIds) } },
+    select: { id: true, status: true, error: true, input: true, product: { select: { id: true, title: true, status: true, seoScore: true } } },
+  });
+  return {
+    enabled: settings.enabled,
+    nextRun: settings.enabled ? nextSlot(settings, new Date()).toISOString() : null,
+    spent,
+    runs: runs.map(({ row, s }) => ({
+      id: row.id,
+      at: row.createdAt.toISOString(),
+      manual: s.manual,
+      status: row.status as string,
+      step: STEP_LABEL[s.step],
+      error: row.error,
+      notes: s.notes,
+      searches: s.searches.map((x) => x.words),
+      blocked: row.status === "PARTIAL" && s.blocked[0] ? s.blocked[0] : null,
+      products: s.jobIds.flatMap((id) => {
+        const j = imports.find((x) => x.id === id);
+        return j ? [{ jobId: id, status: j.status as string, error: j.error, title: j.product?.title ?? j.input, product: j.product && { id: j.product.id, status: j.product.status as string, seoScore: j.product.seoScore } }] : [];
+      }),
+    })),
+  };
+}
+export type AutopilotStatus = Awaited<ReturnType<typeof autopilotStatus>>;
+
+// ---------------------------------------------------------------- the steps
+
+/** Saves progress. Throws when the run was stopped meanwhile. */
+async function save(job: AIContentJob, state: RunState, data: Prisma.AIContentJobUpdateManyMutationInput = {}) {
+  const { count } = await db.aIContentJob.updateMany({ where: { id: job.id, status: "RUNNING" }, data: { output: asJson(state), lockedAt: new Date(), ...data } });
+  if (!count) throw new GoneError();
+}
+
+/** Called before every step that costs money. */
+async function checkSpending(s: RunState) {
+  const spent = await spentThisMonth();
+  if (spent >= s.settings.monthlyLimit) throw new AutopilotError(`The site's AI cost this month ($${spent.toFixed(2)}) has reached your Autopilot limit of $${s.settings.monthlyLimit}. Raise the limit, or wait for next month.`);
+}
+
+async function notOnSite(items: ListItem[], store: Store): Promise<ListItem[]> {
+  const marketplace = store === "flipkart" ? FLIPKART_MARKETPLACE : getMarketplace((await getSettings("amazon")).marketplace).code;
+  const known = await onSite(marketplace, items.map((i) => i.asin));
+  return items.filter((i) => !known.has(i.asin));
+}
+
+const addFound = (s: RunState, items: ListItem[], words: string) => {
+  for (const item of items) if (s.found.length < MAX_FOUND && !s.found.some((f) => f.item.asin === item.asin)) s.found.push({ item, words });
+};
+
+/** Newest products of the site, so AI does not add the same model again under another listing. */
+const siteTitles = async (take: number) => (await db.product.findMany({ where: { status: { not: "ARCHIVED" } }, orderBy: { createdAt: "desc" }, take, select: { title: true } })).map((p) => p.title);
+
+async function plan(s: RunState) {
+  const { adminId, keywords, trends, season, audience } = s.settings;
+  const admin = await db.admin.findUnique({ where: { id: adminId }, select: { isActive: true, role: true, permissions: true } });
+  if (!admin?.isActive || !effectivePermissions(admin.role, admin.permissions).includes("products")) {
+    throw new AutopilotError("The person who set up Autopilot can no longer add products. Someone else has to save its settings.");
+  }
+  if (!(await aiConfigured())) throw new AutopilotError("Add an AI key in AI Settings first.");
+  await checkSpending(s);
+  // One source without ideas is no reason to skip the others.
+  const ideas = async (on: boolean, label: string, get: () => Promise<string[]>) => {
+    if (!on) return [];
+    try {
+      return await get();
+    } catch (e) {
+      s.notes.push(`${label}: ${(e as Error).message}`);
+      return [];
+    }
+  };
+  const fromSeason = await ideas(season, "Seasonal ideas", async () => {
+    const categories = await db.category.findMany({ where: { isActive: true }, select: { name: true }, take: 60 });
+    return suggestTrendIdeas(categories.map((c) => c.name));
+  });
+  const fromAudience = await ideas(audience, "Audience interest", async () => {
+    const { enough, needed, actions, signals } = await getAudienceInterests();
+    if (!enough) throw new Error(`not enough visitor activity yet (${actions.total} of ${needed}).`);
+    return (await ideasFromInterests(signals)).map((i) => i.keyword);
+  });
+  s.searches = planSearches({ keywords, trends, season: fromSeason, audience: fromAudience }, s.turn);
+  if (!s.searches.length) throw new AutopilotError("There was nothing to search for. Add keywords, or switch on trends.");
+  s.step = "find";
+}
+
+/** One search in one store; the other store is asked when the first does not answer. */
+async function find(s: RunState) {
+  const search = s.searches[s.at];
+  if (!search) {
+    const short = s.found.length < s.settings.perRun && s.unanswered.length;
+    s.step = short ? "web" : "choose";
+    return;
+  }
+  const { stores, adminId, perRun } = s.settings;
+  const order = stores.map((_, i) => stores[(s.at + s.turn + i) % stores.length]);
+  const limit = Math.max(5, Math.ceil((perRun * 3) / s.searches.length));
+  let answered = false;
+  for (const store of order) {
+    if (s.blocked.some((b) => b.store === store)) continue;
+    let r;
+    try {
+      r = await findProducts(search.queries[store], limit, adminId);
+    } catch (e) {
+      if (e instanceof FindLimitError) throw new LaterError(60);
+      throw e;
+    }
+    if (r.items) {
+      s.existing += r.existing;
+      addFound(s, r.items, search.words);
+      answered = true;
+      break;
+    }
+    s.blocked.push({ store, url: r.url, error: r.error, words: search.words });
+    s.notes.push(`${STORES[store].label} did not answer: ${r.error}`);
+  }
+  if (!answered) s.unanswered.push(search.words);
+  s.at++;
+}
+
+async function web(s: RunState) {
+  const available = await webResearchAvailable();
+  if (s.settings.webSearch && available) {
+    const have = await siteTitles(40);
+    for (const words of s.unanswered.slice(0, MAX_WEB_SEARCHES)) {
+      await checkSpending(s);
+      try {
+        const items = await findOnWeb(words, have);
+        for (const store of s.settings.stores) addFound(s, await notOnSite(items.filter((i) => (i.url ? "flipkart" : "amazon") === store), store), words);
+      } catch (e) {
+        s.notes.push(`Web search for "${words}" failed: ${(e as Error).message}`);
+      }
+      if (s.found.length >= s.settings.perRun * 2) break;
+    }
+    s.notes.push(s.found.length ? `The web search was used to find products.` : "The web search found no new products with a store link.");
+  } else {
+    s.notes.push(s.settings.webSearch ? "The web was not searched, because that needs a Claude or OpenAI key." : "The web was not searched, because that is switched off.");
+  }
+  s.step = s.found.length ? "choose" : "blocked";
+}
+
+async function choose(s: RunState) {
+  if (!s.found.length) {
+    s.notes.push(s.existing ? `Nothing new: all ${s.existing} products found are already on the site.` : "No products were found.");
+    s.step = "done";
+    return;
+  }
+  await checkSpending(s);
+  const chosen = await chooseProducts(s.found.map((f) => ({ title: f.item.title, words: f.words })), { count: s.settings.perRun, have: await siteTitles(100) });
+  s.picks = chosen.map((i) => s.found[i]);
+  if (!s.picks.length) s.notes.push(`None of the ${s.found.length} products found were a good fit.`);
+  s.step = s.picks.length ? "import" : "done";
+}
+
+async function importPicks(s: RunState) {
+  const { publish, webSearch, adminId } = s.settings;
+  const results = await importFoundProducts(s.picks.map((p) => p.item) as Parameters<typeof importFoundProducts>[0], {
+    mode: publish ? "PUBLISH" : "DRAFT",
+    research: webSearch && (await webResearchAvailable()),
+    adminId,
+  });
+  for (const r of results) if (r.error) s.notes.push(`${r.input}: ${r.error}`);
+  s.jobIds = [...new Set(results.flatMap((r) => (r.jobId ? [r.jobId] : [])))];
+  s.waitingSince = Date.now();
+  s.step = "wait";
+}
+
+async function wait(s: RunState) {
+  const busy = await db.importJob.count({ where: { id: { in: s.jobIds }, status: { in: [...OPEN] } } });
+  if (busy && Date.now() - (s.waitingSince ?? 0) < MAX_WAIT_MS) throw new LaterError(WAIT_SECONDS);
+  s.step = "done";
+}
+
+/** The Telegram chat of the person Autopilot works for, when they linked one and want messages. */
+async function chatOf(s: RunState): Promise<number | null> {
+  if (!s.settings.telegram) return null;
+  const admin = await db.admin.findUnique({ where: { id: s.settings.adminId }, select: { telegramId: true, isActive: true } });
+  return admin?.isActive && admin.telegramId ? Number(admin.telegramId) : null;
+}
+
+/** Tells the person that a run could not go on. Never throws. */
+async function tell(s: RunState, text: string) {
+  try {
+    const chat = await chatOf(s);
+    if (!chat) return;
+    const button = appButton(await siteBase(), "Open Autopilot", "/admin/autopilot");
+    await sendMessage(chat, `🚀 <b>Autopilot</b>\n${esc(text.slice(0, 1000))}`, button.length ? [button] : undefined);
+  } catch (e) {
+    console.error("[autopilot] could not send a Telegram message", (e as Error).message);
+  }
+}
+
+async function runJob(job: AIContentJob, s: RunState) {
+  while (true) {
+    switch (s.step) {
+      case "plan":
+        await plan(s);
+        break;
+      case "find":
+        await find(s);
+        break;
+      case "web":
+        await web(s);
+        break;
+      case "blocked":
+        await save(job, s, { status: "PARTIAL", lockedAt: null });
+        return tell(s, `The stores blocked the server, so this run found no products. Open Autopilot and paste one ${STORES[s.blocked[0].store].label} page to let it go on.`);
+      case "choose":
+        await choose(s);
+        break;
+      case "import": {
+        await importPicks(s);
+        await save(job, s);
+        const chat = await chatOf(s);
+        if (chat) await reportWhenDone(s.jobIds, chat).catch((e: Error) => console.error("[autopilot] could not report to Telegram", e.message));
+        break;
+      }
+      case "wait":
+        await wait(s);
+        break;
+      case "done":
+        return save(job, s, { status: "COMPLETED", error: null, finishedAt: new Date(), lockedAt: null });
+    }
+    await save(job, s);
+  }
+}
+
+// ---------------------------------------------------------------- the queue
+
+async function claim(): Promise<AIContentJob | null> {
+  const next = await db.aIContentJob.findFirst({ where: { kind: RUN_JOB, status: "QUEUED", runAfter: { lte: new Date() } }, select: { id: true } });
+  if (!next) return null;
+  const { count } = await db.aIContentJob.updateMany({ where: { id: next.id, status: "QUEUED" }, data: { status: "RUNNING", lockedAt: new Date() } });
+  return count ? db.aIContentJob.findUnique({ where: { id: next.id } }) : null;
+}
+
+/** Starts the run that is due and takes the current one further (called by the background worker). */
+export async function drainAutopilot() {
+  await startDueRun();
+  // A run whose server stopped halfway goes on from its last saved step.
+  await db.aIContentJob.updateMany({ where: { kind: RUN_JOB, status: "RUNNING", lockedAt: { lt: new Date(Date.now() - STALE_LOCK_MS) } }, data: { status: "QUEUED", lockedAt: null } });
+  const job = await claim();
+  if (!job) return;
+  const s = job.output as unknown as RunState;
+  try {
+    await runJob(job, s);
+  } catch (e) {
+    if (e instanceof GoneError) return;
+    const where = { id: job.id, status: "RUNNING" as const };
+    const back = { status: "QUEUED" as const, lockedAt: null, output: asJson(s) };
+    if (e instanceof LaterError) {
+      await db.aIContentJob.updateMany({ where, data: { ...back, runAfter: new Date(Date.now() + e.seconds * 1000) } });
+      return;
+    }
+    const message = (e as Error).message.slice(0, 1000);
+    if (e instanceof AIError && e.retryable && job.attempts < job.maxAttempts - 1) {
+      await db.aIContentJob.updateMany({ where, data: { ...back, attempts: { increment: 1 }, error: message, runAfter: new Date(Date.now() + 60_000 * (job.attempts + 1)) } });
+      return;
+    }
+    if (!(e instanceof AutopilotError || e instanceof AIError)) console.error(`[autopilot] run ${job.id} failed`, e);
+    const { count } = await db.aIContentJob.updateMany({ where, data: { status: "FAILED", error: message, output: asJson(s), finishedAt: new Date(), lockedAt: null } });
+    if (count) await tell(s, `The run stopped: ${message}`);
+  }
+}

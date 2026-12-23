@@ -27,7 +27,7 @@ export type FindResult =
   | { blocked: boolean; error: string; url: string; items?: undefined };
 
 /** Which of these store products the site already has. An Amazon product can also carry a Flipkart link. */
-async function onSite(marketplace: string, ids: string[]): Promise<Set<string>> {
+export async function onSite(marketplace: string, ids: string[]): Promise<Set<string>> {
   const [products, links] = await Promise.all([
     db.product.findMany({ where: { marketplace, asin: { in: ids } }, select: { asin: true } }),
     marketplace === FLIPKART_MARKETPLACE ? db.affiliateLink.findMany({ where: { marketplace, externalId: { in: ids } }, select: { externalId: true } }) : [],
