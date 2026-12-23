@@ -65,7 +65,8 @@ export function GuideEditor({
   const [form, setForm] = useState(initial);
   const [focus, setFocus] = useState("");
   const [saving, startSave] = useTransition();
-  const [generating, startGen] = useTransition();
+  // Not a transition: React would hold every link click until the AI is done.
+  const [generating, setGenerating] = useState(false);
   const [warnings, setWarnings] = useState<string[]>([]);
   const set = <K extends keyof GuideEditorValue>(k: K, v: GuideEditorValue[K]) => setForm((f) => ({ ...f, [k]: v }));
   const gift = form.kind === "GIFT";
@@ -121,8 +122,9 @@ export function GuideEditor({
     setHandled(true);
   };
 
-  const generate = () =>
-    startGen(async () => {
+  const generate = async () => {
+    setGenerating(true);
+    try {
       let guideId = id;
       if (!guideId) {
         // Saved first, so the text is not lost when this page is left while the AI writes.
@@ -153,7 +155,12 @@ export function GuideEditor({
       }
       applyText(r.data!, r.data!.warnings);
       toast.success("Draft generated. Review it, then save.");
-    });
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setGenerating(false);
+    }
+  };
 
   const move = (i: number, d: -1 | 1) => {
     const items = [...form.items];
@@ -178,11 +185,11 @@ export function GuideEditor({
                 </Link>
               </Button>
             ) : null}
-            <Button variant="outline" disabled={saving} onClick={() => save()}>
+            <Button variant="outline" disabled={saving || writing} onClick={() => save()}>
               {saving ? <Loader2 className="animate-spin" /> : null} Save
             </Button>
             {status !== "PUBLISHED" ? (
-              <Button disabled={saving || form.items.length < 2} onClick={() => save("PUBLISHED")}>
+              <Button disabled={saving || writing || form.items.length < 2} onClick={() => save("PUBLISHED")}>
                 Save & publish
               </Button>
             ) : (
