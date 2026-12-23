@@ -34,8 +34,16 @@ export async function generateMetadata({ params, searchParams }: PageProps<"/cat
     // Each paginated page is canonical to itself; filtered/sorted views point to the unfiltered page.
     path: `/category/${c.slug}${page > 1 && !filtered ? `?page=${page}` : ""}`,
     image: c.imageUrl,
-    noindex: c.seo?.noindex,
+    // An empty category page is thin: it stays out of search results until it holds a published product.
+    noindex: c.seo?.noindex || !(await hasPublishedProducts(c.id)),
   });
+}
+
+async function hasPublishedProducts(id: string) {
+  const ids = await categoryDescendants(id);
+  const links = await db.productCategory.findMany({ where: { categoryId: { in: ids } }, select: { productId: true }, take: 500 });
+  const n = await db.product.count({ where: { status: "PUBLISHED", OR: [{ primaryCategoryId: { in: ids } }, { id: { in: links.map((l) => l.productId) } }] }, take: 1 });
+  return n > 0;
 }
 
 export default async function CategoryPage({ params, searchParams }: PageProps<"/category/[slug]">) {

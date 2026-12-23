@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { requirePermission } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
 import { slugify } from "@/lib/slug";
+import { addStandardCategories } from "@/lib/categories/standard";
 
 const optionalHttps = z.union([z.literal(""), z.string().trim().url().refine((u) => u.startsWith("https://"), "Use https://")]);
 
@@ -147,4 +148,19 @@ export async function deleteCategory(id: string) {
   await audit({ adminId: admin.id, action: "category.delete", entityType: "Category", entityId: id, details: { name: cat.name } });
   revalidatePath("/admin/categories");
   redirect("/admin/categories");
+}
+
+/** Categories page: adds the main Amazon.in / Flipkart departments the site lacks. */
+export async function addStandardCategoriesAction(): Promise<{ ok: boolean; message: string }> {
+  const admin = await requirePermission("categories");
+  const { added, kept } = await addStandardCategories();
+  await audit({ adminId: admin.id, action: "category.add_standard", details: { added: added.length } });
+  revalidatePath("/admin/categories");
+  revalidatePath("/", "layout");
+  return {
+    ok: true,
+    message: added.length
+      ? `Added ${added.length} categories: ${added.join(", ")}. ${kept} you already had were kept. Empty ones stay hidden from Google until they have a published product.`
+      : `Nothing to add: all ${kept} standard categories are already there.`,
+  };
 }

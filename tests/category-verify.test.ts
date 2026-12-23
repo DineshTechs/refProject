@@ -32,3 +32,21 @@ describe("category check", () => {
     expect(findSimilar("Air Fryers", cats)).toBeNull();
   });
 });
+
+import { STANDARD_CATEGORIES } from "@/lib/categories/standard";
+import { CATEGORY_TREE } from "../prisma/seed-content";
+
+describe("standard categories", () => {
+  const names = STANDARD_CATEGORIES.flatMap((t) => [t.name, ...(t.children ?? []).map((c) => c.name)]);
+  it("has no near-duplicates of its own", () => {
+    const keys = names.map(categoryKey);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+  it("reuses every category the site starts with", () => {
+    const seeded = CATEGORY_TREE.flatMap((t) => [t.name, ...(t.children ?? []).map((c) => c.name)]);
+    for (const s of seeded) expect(names.map(categoryKey)).toContain(categoryKey(s));
+  });
+  it("includes groceries", () => {
+    expect(names).toContain("Grocery & Gourmet Foods");
+  });
+});

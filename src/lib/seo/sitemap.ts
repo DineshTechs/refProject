@@ -72,8 +72,18 @@ export async function sitemapEntries(file: string): Promise<SitemapEntry[] | nul
     ];
   }
   if (file === "categories.xml") {
-    const cats = await db.category.findMany({ where: { isActive: true, ...notNoindex }, select: { slug: true, updatedAt: true } });
-    return cats.map((c) => ({ loc: `${baseUrl}/category/${c.slug}`, lastmod: c.updatedAt }));
+    const cats = await db.category.findMany({ where: { isActive: true, ...notNoindex }, select: { id: true, slug: true, updatedAt: true, parentId: true } });
+    // Only categories (or their subcategories) that hold a published product: empty pages are noindex.
+    const [primary, links] = await Promise.all([
+      db.product.findMany({ where: { status: "PUBLISHED", primaryCategoryId: { not: null } }, select: { primaryCategoryId: true }, distinct: ["primaryCategoryId"] }),
+      db.productCategory.findMany({ where: { product: { status: "PUBLISHED" } }, select: { categoryId: true }, distinct: ["categoryId"] }),
+    ]);
+    const full = new Set([...primary.map((p) => p.primaryCategoryId!), ...links.map((l) => l.categoryId)]);
+    const parentOf = new Map(cats.map((c) => [c.id, c.parentId]));
+    for (const id of [...full]) {
+      for (let p = parentOf.get(id); p && !full.has(p); p = parentOf.get(p)) full.add(p);
+    }
+    return cats.filter((c) => full.has(c.id)).map((c) => ({ loc: `${baseUrl}/category/${c.slug}`, lastmod: c.updatedAt }));
   }
   if (file === "guides.xml") {
     const rows = await db.buyingGuide.findMany({ where, select: { slug: true, kind: true, updatedAt: true } });

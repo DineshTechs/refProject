@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requirePermissionPage } from "@/lib/auth/session";
+import { TestButton } from "@/components/admin/test-button";
+import { addStandardCategoriesAction } from "./actions";
 
 export const metadata = { title: "Categories" };
 
@@ -32,11 +34,14 @@ export default async function CategoriesPage() {
         title="Categories"
         description="Unlimited nesting. Each category gets its own SEO landing page at /category/slug."
         actions={
-          <Button asChild>
-            <Link href="/admin/categories/new">
-              <Plus /> New category
-            </Link>
-          </Button>
+          <div className="flex flex-wrap items-start gap-2">
+            <TestButton label="Add missing categories" run={addStandardCategoriesAction} />
+            <Button asChild>
+              <Link href="/admin/categories/new">
+                <Plus /> New category
+              </Link>
+            </Button>
+          </div>
         }
       />
       <div className="overflow-x-auto rounded-lg border bg-background">
