@@ -6,12 +6,13 @@ import { guideBlockers } from "@/lib/content/editorial";
 import { guideGeneration } from "@/lib/content/guide-generation";
 import type { Faq } from "@/lib/products/schema";
 import { GuideEditor, type GuideEditorValue } from "./guide-editor";
+import { hasPermission } from "@/lib/auth/permissions";
 import { requirePermissionPage } from "@/lib/auth/session";
 
 export const metadata = { title: "Edit guide" };
 
 export default async function GuideEditPage({ params, searchParams }: PageProps<"/admin/guides/[id]">) {
-  await requirePermissionPage("guides");
+  const admin = await requirePermissionPage("guides");
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const newKind = sp.kind === "gift" ? "GIFT" : "BUYING";
   const isNew = id === "new";
@@ -83,6 +84,7 @@ export default async function GuideEditPage({ params, searchParams }: PageProps<
       initial={value}
       categories={categories}
       aiReady={aiReady}
+      mayImport={hasPermission(admin, "products")}
       seoScore={guide?.seoScore ?? null}
       seoIssues={(guide?.seoIssues as { message: string }[] | null) ?? []}
       blockers={guide ? await guideBlockers(guide.id) : []}

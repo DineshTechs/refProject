@@ -8,6 +8,9 @@ export type GuideTopic = {
   budget: number;
 };
 
+/** A guide made from a title someone typed may have no price limit. */
+export type TitleTopic = { product: string; budget: number | null };
+
 export const MIN_BUDGET = 100;
 export const MAX_BUDGET = 1_00_00_000;
 
@@ -22,13 +25,25 @@ export const formatBudget = (budget: number) => `₹${budget.toLocaleString("en-
 
 /** Reads "best gaming laptop under 50000", "tablets below ₹15k" or "phones under 1.5 lakh". Null without a product or a budget. */
 export function parseTopic(text: string): GuideTopic | null {
-  const m = text.match(BUDGET_RE);
-  if (!m) return null;
-  const budget = Math.round(Number(m[1].replace(/,/g, "")) * MULTIPLIER(m[2]));
-  if (!(budget >= MIN_BUDGET && budget <= MAX_BUDGET)) return null;
-  const product = cleanProduct(text.slice(0, m.index));
+  const budget = budgetOf(text);
+  if (!budget) return null;
+  const product = cleanProduct(text.slice(0, text.match(BUDGET_RE)!.index));
   return product ? { product, budget } : null;
 }
+
+/** The budget in a guide's title, if it has one. */
+export function budgetOf(title: string): number | null {
+  const m = title.match(BUDGET_RE);
+  if (!m) return null;
+  const budget = Math.round(Number(m[1].replace(/,/g, "")) * MULTIPLIER(m[2]));
+  return budget >= MIN_BUDGET && budget <= MAX_BUDGET ? budget : null;
+}
+
+/** "best tab under 15000" says no more than its topic; "phones under 20000 for seniors" does. */
+export const isPlainTopic = (title: string) => !!parseTopic(title) && /^[\s.]*$/.test(title.replace(BUDGET_RE, "\n").split("\n")[1]);
+
+/** What to look for in a store when only the title is known. */
+export const titleTopic = (title: string): TitleTopic => parseTopic(title) ?? { product: cleanProduct(title), budget: budgetOf(title) };
 
 /** "The 10 best gaming phones in India" becomes "gaming phones". */
 export function cleanProduct(text: string): string {
@@ -43,11 +58,11 @@ export function cleanProduct(text: string): string {
     .trim();
 }
 
-export const topicTitle = (t: GuideTopic) => `Best ${t.product} under ${formatBudget(t.budget)}`;
-export const topicSlug = (t: GuideTopic) => slugify(`best ${t.product} under ${t.budget}`);
+export const topicTitle = (t: TitleTopic) => `Best ${t.product}${t.budget ? ` under ${formatBudget(t.budget)}` : ""}`;
+export const topicSlug = (t: TitleTopic) => slugify(`best ${t.product}${t.budget ? ` under ${t.budget}` : ""}`);
 
 /** The same for "gaming phone" and "Gaming Phones", so a topic is not written twice. */
-export function topicKey(t: GuideTopic): string {
+export function topicKey(t: TitleTopic): string {
   const words = t.product
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ")
@@ -60,9 +75,6 @@ export function topicKey(t: GuideTopic): string {
     .map((w) => ({ mobile: "phone", smartphone: "phone", tab: "tablet", tv: "television" })[w] ?? w);
   return `${[...new Set(words)].sort().join(" ")}|${t.budget}`;
 }
-
-/** The budget in a guide's title, if it has one. */
-export const budgetOf = (title: string): number | null => parseTopic(title)?.budget ?? null;
 
 // ---------------------------------------------------------------- the budget inside generated text
 

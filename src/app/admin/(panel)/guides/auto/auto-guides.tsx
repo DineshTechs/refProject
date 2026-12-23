@@ -348,7 +348,7 @@ function Blocked({ id, blocked, busy, send }: { id: string; blocked: NonNullable
       toast.error(`No products found in what you pasted. Copy the whole ${label} page with Ctrl+A, then Ctrl+C.`);
       return;
     }
-    const items = withinBudget(parseList(html), html, blocked.max);
+    const items = blocked.max ? withinBudget(parseList(html), html, blocked.max) : parseList(html);
     if (!items.length) toast.error("Every product on that page is above the budget. Use the link in step 1, which sets the price limit.");
     else void send({ action: "paste", id, items: items.slice(0, 60) });
   };

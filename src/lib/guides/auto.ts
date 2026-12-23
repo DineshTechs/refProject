@@ -1,7 +1,7 @@
 import "server-only";
 import { AIError } from "@/lib/ai/client";
 import { generateGuideContent } from "@/lib/ai/guide-content";
-import { findTopics, pickProducts, researchTopic, type FoundTopic, type TopicResearch } from "@/lib/ai/guide-research";
+import { findTopics, pickProducts, researchTopic, searchWords, type FoundTopic, type TopicResearch } from "@/lib/ai/guide-research";
 import { webResearchAvailable } from "@/lib/ai/web-research";
 import { suggestCategoryId } from "@/lib/amazon/sync";
 import { getMarketplace } from "@/lib/amazon/marketplaces";
@@ -9,14 +9,14 @@ import { audit } from "@/lib/audit";
 import { EditorialError, saveGuide, setGuideStatus } from "@/lib/content/editorial";
 import { db } from "@/lib/db";
 import { FLIPKART_MARKETPLACE } from "@/lib/flipkart/url";
-import { formatBudget, parseTopic, topicKey, topicSlug, topicTitle, type GuideTopic } from "@/lib/guides/topic";
+import { budgetOf, formatBudget, isPlainTopic, parseTopic, titleTopic, topicKey, topicSlug, topicTitle, type GuideTopic, type TitleTopic } from "@/lib/guides/topic";
 import { applyManualMedia } from "@/lib/import/manual-media";
 import { refreshCompleteness, runProductSeo, setProductStatus } from "@/lib/products/service";
 import type { ListItem, PriceRange } from "@/lib/scraper/amazon-list";
 import { FindLimitError, findProducts, importFoundProducts } from "@/lib/scraper/find-products";
 import { STORES, type Store } from "@/lib/scraper/stores";
 import { getSettings } from "@/lib/settings";
-import { uniqueSlug } from "@/lib/slug";
+import { slugify, uniqueSlug } from "@/lib/slug";
 import type { AIContentJob, Prisma } from "@prisma/client";
 
 /**
@@ -57,11 +57,14 @@ class LaterError extends Error {
 /** The job was removed while it ran. */
 class GoneError extends Error {}
 
-type Step = "research" | "find" | "blocked" | "pick" | "import" | "wait" | "write" | "done";
+type Step = "plan" | "research" | "find" | "blocked" | "pick" | "import" | "wait" | "write" | "done";
 type PickedProduct = { title: string; productId?: string; jobId?: string };
 
 export type GuideJobState = {
-  topic: GuideTopic;
+  topic: TitleTopic;
+  /** Title and language chosen in the guide editor. Without a title the guide is named after its topic. */
+  title?: string;
+  language?: string;
   /** Stores to try, in order. */
   stores: Store[];
   count: number;
@@ -81,6 +84,8 @@ type TopicsState = { topics: FoundTopic[]; sources: string[]; searched: boolean 
 
 /** Cheap accessories share the search words ("tablet cover"), so the list starts at 40% of the budget. */
 export const priceRange = (budget: number): PriceRange => ({ min: Math.floor(budget * 0.4), max: budget });
+
+const titleOf = (s: GuideJobState) => s.title ?? topicTitle(s.topic);
 
 const pausedUntil: Record<Store, number> = { amazon: 0, flipkart: 0 };
 
@@ -119,6 +124,24 @@ export async function startGuides(topics: GuideTopic[], opts: Pick<GuideJobState
   }
   await audit({ adminId: opts.adminId, action: "guide.auto_start", entityType: "BuyingGuide", details: { topics: topics.map(topicTitle), started } });
   return { started, skipped };
+}
+
+/** Starts one guide from a title typed in the guide editor. */
+export async function startGuideFromTitle(input: { title: string; language: "en" | "hi" }, opts: Pick<GuideJobState, "stores" | "count" | "publish" | "adminId">) {
+  const typed = input.title.trim().replace(/\s+/g, " ");
+  const title = typed[0].toUpperCase() + typed.slice(1);
+  const topic = titleTopic(title);
+  const same = (t: string | undefined) => t?.toLowerCase() === title.toLowerCase();
+  const [guides, jobs, covered] = await Promise.all([
+    db.buyingGuide.findMany({ where: { status: { not: "ARCHIVED" } }, select: { title: true } }),
+    db.aIContentJob.findMany({ where: { kind: GUIDE_JOB, status: { in: ["QUEUED", "RUNNING", "PARTIAL"] } }, select: { output: true } }),
+    coveredTopics(),
+  ]);
+  if (guides.some((g) => same(g.title)) || jobs.some((j) => same((j.output as GuideJobState | null)?.title)) || (isPlainTopic(title) && covered.keys.has(topicKey(topic))))
+    throw new AutoGuideError("There is already a guide for this title, or one being made. Look in Buying Guides.");
+  const state: GuideJobState = { topic, title, language: input.language, ...opts, step: "plan", notes: [] };
+  await db.aIContentJob.create({ data: { kind: GUIDE_JOB, output: state as unknown as Prisma.InputJsonValue } });
+  await audit({ adminId: opts.adminId, action: "guide.auto_start", entityType: "BuyingGuide", details: { topics: [title], started: 1 } });
 }
 
 async function guideJob(id: string) {
@@ -181,6 +204,7 @@ export async function addPictures(guideId: string, images: { id: string; url: st
 // ---------------------------------------------------------------- what the admin screen shows
 
 const STEP_LABEL: Record<Step, string> = {
+  plan: "Reading the title",
   research: "Searching the web",
   find: "Finding products in the store",
   blocked: "Needs the store page",
@@ -217,7 +241,7 @@ export async function autoGuideStatus() {
       const g = guides.find((x) => x.id === j.guideId);
       return {
         id: j.id,
-        title: g?.title ?? topicTitle(s.topic),
+        title: g?.title ?? titleOf(s),
         status: j.status as string,
         step: STEP_LABEL[s.step],
         error: j.error,
@@ -254,12 +278,21 @@ async function save(job: AIContentJob, state: GuideJobState, data: Prisma.AICont
   if (!count) throw new GoneError();
 }
 
+/** A typed title can say more than a store search understands. */
+async function plan(s: GuideJobState) {
+  const title = titleOf(s);
+  const product = await searchWords(title);
+  if (product.length < 2) throw new AutoGuideError(`"${title}" does not say which products to compare. Name them in the title, such as "Best air fryers for small families".`);
+  s.topic = { product, budget: budgetOf(title) };
+  s.step = "research";
+}
+
 async function research(s: GuideJobState) {
   s.research = null;
   if (!(await webResearchAvailable())) s.notes.push("Not searched on the web, because that needs a Claude or OpenAI key. The products come from the store's own list.");
   else {
     try {
-      s.research = await researchTopic(s.topic);
+      s.research = await researchTopic(s.topic, titleOf(s));
       if (!s.research) s.notes.push("The web search found no usable recommendations, so products were chosen from the store's list.");
     } catch (e) {
       s.notes.push(`Web search failed, so products were chosen from the store's list. ${(e as Error).message}`);
@@ -275,7 +308,7 @@ async function research(s: GuideJobState) {
  */
 async function find(s: GuideJobState) {
   const web = (s.research?.products ?? []).filter((i) => s.stores.includes(i.url ? "flipkart" : "amazon"));
-  const price = priceRange(s.topic.budget);
+  const price = s.topic.budget ? priceRange(s.topic.budget) : undefined;
   let blocked: GuideJobState["blocked"] = null;
   for (const store of s.stores) {
     if (Date.now() < pausedUntil[store] && s.stores.some((x) => Date.now() >= pausedUntil[x])) continue;
@@ -311,9 +344,9 @@ async function pick(s: GuideJobState) {
   const { picks: chosen, category } = await pickProducts(
     s.topic,
     candidates.map((c) => c.title),
-    { models: s.research?.models ?? [], categories: categories.map((c) => c.name), count: s.count },
+    { models: s.research?.models ?? [], categories: categories.map((c) => c.name), count: s.count, title: titleOf(s) },
   );
-  if (chosen.length < 2) throw new AutoGuideError(`Only ${chosen.length} of the ${candidates.length} products listed fit "${topicTitle(s.topic)}". A guide needs at least 2. Try another store or budget.`);
+  if (chosen.length < 2) throw new AutoGuideError(`Only ${chosen.length} of the ${candidates.length} products listed fit "${titleOf(s)}". A guide needs at least 2. Try another ${s.title ? "title" : "store or budget"}.`);
   s.candidates = chosen.map((i) => candidates[i]);
   // "Redmi Pad SE" does not say what it is, but the topic and the list do.
   s.categoryId = categories.find((c) => c.name === category)?.id ?? (await suggestCategoryId({ text: s.topic.product }));
@@ -358,6 +391,7 @@ async function wait(s: GuideJobState) {
 
 /** Products of the guide in order, without those an official API now prices above the budget. */
 async function guideProducts(s: GuideJobState) {
+  const { budget } = s.topic;
   const ids = [...new Set((s.picks ?? []).flatMap((p) => (p.productId ? [p.productId] : [])))];
   const rows = await db.product.findMany({
     where: { id: { in: ids }, status: { not: "ARCHIVED" } },
@@ -367,8 +401,8 @@ async function guideProducts(s: GuideJobState) {
     .flatMap((id) => rows.find((r) => r.id === id) ?? [])
     .filter((p) => {
       const prices = [p.priceAmount, ...p.affiliateLinks.map((l) => l.priceAmount)].filter((x) => x !== null);
-      const fits = !prices.length || Math.min(...prices) <= s.topic.budget;
-      if (!fits) s.notes.push(`Left out, now above ${formatBudget(s.topic.budget)}: ${p.title}`);
+      const fits = !budget || !prices.length || Math.min(...prices) <= budget;
+      if (!fits) s.notes.push(`Left out, now above ${formatBudget(budget)}: ${p.title}`);
       return fits;
     });
 }
@@ -382,21 +416,21 @@ const mostCommon = (ids: (string | null)[]) => {
 async function write(job: AIContentJob, s: GuideJobState): Promise<Prisma.AIContentJobUpdateManyMutationInput & { guideId: string }> {
   const products = await guideProducts(s);
   if (products.length < 2) throw new AutoGuideError(`Only ${products.length} product${products.length === 1 ? "" : "s"} could be added, and a guide needs at least 2.`);
-  const title = topicTitle(s.topic);
+  const title = titleOf(s);
   const categoryId = mostCommon(products.map((p) => p.primaryCategoryId));
-  const { language } = await getSettings("ai");
+  const language = s.language ?? (await getSettings("ai")).language;
   const gen = await generateGuideContent({
     title,
     productIds: products.map((p) => p.id),
     categoryId,
     language,
-    focus: s.research?.factors.length ? `Current guides on the web tell buyers at this budget to look at: ${s.research.factors.join("; ")}` : undefined,
+    focus: s.research?.factors.length ? `Current guides on the web tell buyers to look at: ${s.research.factors.join("; ")}` : undefined,
   });
   const v = gen.values;
   // Only products the text covers: one without enough facts is not written about.
   const items = products.flatMap((p) => v.items.find((i) => i.productId === p.id) ?? []);
   if (items.length < 2) throw new AutoGuideError("Too few of the products have enough details to write about. Complete them, then try again.");
-  const slug = await uniqueSlug(topicSlug(s.topic), async (x) => !!(await db.buyingGuide.findUnique({ where: { slug: x }, select: { id: true } })));
+  const slug = await uniqueSlug(s.title ? slugify(s.title) : topicSlug(s.topic), async (x) => !!(await db.buyingGuide.findUnique({ where: { slug: x }, select: { id: true } })));
   const guide = await saveGuide(null, {
     title,
     slug,
@@ -429,6 +463,9 @@ async function runGuide(job: AIContentJob) {
   const s = job.output as unknown as GuideJobState;
   while (true) {
     switch (s.step) {
+      case "plan":
+        await plan(s);
+        break;
       case "research":
         await research(s);
         break;

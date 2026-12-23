@@ -6,7 +6,7 @@ import { hasPermission } from "@/lib/auth/permissions";
 import { EditorialError } from "@/lib/content/editorial";
 import { FlipkartImportError, resolveFlipkartShortUrl } from "@/lib/flipkart/import";
 import { isFlipkartHost } from "@/lib/flipkart/url";
-import { addPictures, AutoGuideError, autoGuideStatus, continueWithProducts, MAX_GUIDES_AT_ONCE, publishWithProducts, removeGuideJob, retryGuide, startGuides, startTopicSearch } from "@/lib/guides/auto";
+import { addPictures, AutoGuideError, autoGuideStatus, continueWithProducts, MAX_GUIDES_AT_ONCE, publishWithProducts, removeGuideJob, retryGuide, startGuideFromTitle, startGuides, startTopicSearch } from "@/lib/guides/auto";
 import { MAX_BUDGET, MIN_BUDGET } from "@/lib/guides/topic";
 import { storeLink } from "@/lib/guides/web-products";
 import { rateLimit } from "@/lib/rate-limit";
@@ -26,6 +26,8 @@ const schema = z.discriminatedUnion("action", [
     count: z.number().int().min(3).max(10),
     publish: z.boolean(),
   }),
+  /** One guide from the title typed in the guide editor. */
+  z.object({ action: z.literal("title"), title: z.string().trim().min(5, "Enter a title first.").max(150), language: z.enum(["en", "hi"]) }),
   /** Products read in the browser from a copied store page. */
   z.object({ action: z.literal("paste"), id, items: z.array(listItemSchema).min(1).max(100) }),
   /** Links the admin found for recommended models. */
@@ -69,10 +71,15 @@ export const POST = adminRoute(async (req, _ctx, admin) => {
         await startTopicSearch();
         break;
       }
+      case "title":
       case "create": {
         if (!(await aiConfigured())) return apiError("Add an AI key in AI Settings first.", 409);
         const limit = await rateLimit(`auto-guides:${admin.id}`, 10, 600);
         if (!limit.ok) return apiError("Too many guides started. Wait a few minutes and try again.", 429);
+        if (body.action === "title") {
+          await startGuideFromTitle(body, { stores: ["amazon", "flipkart"], count: 5, publish: false, adminId: admin.id });
+          return json({ ok: true }, 202);
+        }
         const { topics, stores, count, publish } = body;
         return json(await startGuides(topics, { stores, count, publish, adminId: admin.id }), 202);
       }

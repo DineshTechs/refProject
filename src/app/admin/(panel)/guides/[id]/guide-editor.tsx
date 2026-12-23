@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp, ExternalLink, Loader2, Sparkles, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/admin/page-header";
+import { useAdminFetch } from "@/components/admin/csrf";
 import { ProductPicker } from "@/components/admin/product-picker";
 import { FaqEditor, type FaqItem } from "@/components/admin/faq-editor";
 import { Field } from "@/components/admin/form-fields";
@@ -46,6 +47,7 @@ export function GuideEditor({
   initial,
   categories,
   aiReady,
+  mayImport,
   seoScore,
   seoIssues,
   blockers,
@@ -57,6 +59,8 @@ export function GuideEditor({
   initial: GuideEditorValue;
   categories: { id: string; name: string; parentId: string | null }[];
   aiReady: boolean;
+  /** Finding products for a guide imports them, which needs the Products permission. */
+  mayImport: boolean;
   seoScore: number | null;
   seoIssues: { message: string }[];
   blockers: string[];
@@ -162,6 +166,21 @@ export function GuideEditor({
     }
   };
 
+  const adminFetch = useAdminFetch();
+  const [starting, setStarting] = useState(false);
+  /** The server finds the products and writes the guide; Buying Guides shows how far it is. */
+  const createFromTitle = async () => {
+    setStarting(true);
+    try {
+      await adminFetch("/api/admin/auto-guides", { method: "POST", json: { action: "title", title: form.title, language: form.language } });
+      toast.success("Guide started. You can leave this page.");
+      router.push("/admin/guides");
+    } catch (e) {
+      toast.error((e as Error).message);
+      setStarting(false);
+    }
+  };
+
   const move = (i: number, d: -1 | 1) => {
     const items = [...form.items];
     const j = i + d;
@@ -174,7 +193,7 @@ export function GuideEditor({
     <>
       <PageHeader
         title={id ? form.title || `Untitled ${noun}` : gift ? "New gift idea page" : "New buying guide"}
-        description={id ? publicPath : `${gift ? "Gift pages" : "Guides"} only list products already imported into your catalogue.`}
+        description={id ? publicPath : gift ? "Gift pages only list products already imported into your catalogue." : "Type a title and let AI find the products, or choose from the products you already have."}
         actions={
           <>
             {id ? <StatusBadge value={status} /> : null}
@@ -281,6 +300,24 @@ export function GuideEditor({
               <Field label="Title" className="md:col-span-2" counter={{ value: form.title.length, max: 150 }}>
                 <Input value={form.title} onChange={(e) => set("title", e.target.value)} placeholder={gift ? "e.g. Gift ideas for her" : "e.g. Choosing wireless earbuds for calls and commuting"} />
               </Field>
+              {!id && !gift && !form.items.length ? (
+                <div className="space-y-2 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm md:col-span-2">
+                  <Button type="button" disabled={!aiReady || !mayImport || starting || form.title.trim().length < 5} onClick={createFromTitle}>
+                    {starting ? <Loader2 className="animate-spin" /> : <Sparkles />} Find products and create the guide
+                  </Button>
+                  <p className="text-xs text-muted-foreground">
+                    {!aiReady ? (
+                      <>
+                        Add an AI provider in <Link href="/admin/settings/ai" className="underline">AI Settings</Link> to enable this.
+                      </>
+                    ) : !mayImport ? (
+                      "This also imports products, so you need the Products permission. Ask the site owner."
+                    ) : (
+                      "Uses only the title and language: finds and imports about 5 fitting products, then writes the whole guide with SEO and saves it as a draft for you to check. Add a budget such as “under 15000” to limit the price. Or fill in the page yourself below."
+                    )}
+                  </p>
+                </div>
+              ) : null}
               <Field label="Slug" hint="Leave blank to generate from the title. Changing it adds a 301 redirect.">
                 <Input value={form.slug} onChange={(e) => set("slug", e.target.value)} />
               </Field>

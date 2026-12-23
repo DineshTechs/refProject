@@ -16,6 +16,7 @@ export const OPERATION_LABELS: Record<string, string> = {
   comparison_content: "Comparisons",
   guide_topics: "Guide topic ideas",
   guide_research: "Guide research (web search)",
+  guide_search: "Guide product search words",
   guide_picks: "Guide product picks",
   product_research: "Product details (web search)",
   trend_ideas: "Trend ideas",

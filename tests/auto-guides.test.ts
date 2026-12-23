@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { cleanProse } from "@/lib/ai/validate";
 import { mapFlipkartSearch } from "@/lib/flipkart/api";
-import { budgetMask, budgetOf, parseTopic, topicKey, topicSlug, topicTitle } from "@/lib/guides/topic";
+import { budgetMask, budgetOf, isPlainTopic, parseTopic, titleTopic, topicKey, topicSlug, topicTitle } from "@/lib/guides/topic";
 import { matchModels, namesModel, readPictures, readStoreLinks, storeLink } from "@/lib/guides/web-products";
 import { listPageUrl } from "@/lib/scraper/amazon-list";
 import { flipkartListUrl } from "@/lib/scraper/flipkart-list";
@@ -29,6 +29,15 @@ describe("budget topics", () => {
     expect(topicTitle(t)).toBe("Best gaming laptops under ₹1,50,000");
     expect(topicSlug(t)).toBe("best-gaming-laptops-under-150000");
     expect(budgetOf(topicTitle(t))).toBe(150000);
+  });
+
+  it("reads a title typed in the guide editor, with or without a budget", () => {
+    expect(titleTopic("Best air fryers for small families")).toEqual({ product: "air fryers for small families", budget: null });
+    expect(titleTopic("Under 15000: which tablet to buy")).toMatchObject({ budget: 15000 });
+    expect(topicTitle({ product: "air fryers", budget: null })).toBe("Best air fryers");
+    expect(isPlainTopic("best tab under 15000")).toBe(true);
+    expect(isPlainTopic("best phones under 20000 for seniors")).toBe(false);
+    expect(isPlainTopic("best air fryers")).toBe(false);
   });
 
   it("sees the same topic in other words", () => {
