@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
-import { botStatus, connectBot, disconnectBot } from "@/lib/telegram/setup";
+import { BOT_NAME_MAX, botStatus, connectBot, disconnectBot, setBotName, setBotPhoto } from "@/lib/telegram/setup";
 
 type Result = { ok: boolean; message: string };
 
@@ -36,4 +36,43 @@ export async function disconnectBotAction(): Promise<Result> {
 export async function botStatusAction(): Promise<Result> {
   await requireOwner();
   return botStatus();
+}
+
+/** Telegram limits how often a bot's profile can change, and says how many seconds to wait. */
+function profileError(e: unknown): Result {
+  const message = (e as Error).message;
+  const seconds = Number(message.match(/retry after (\d+)/i)?.[1]);
+  if (!seconds) return { ok: false, message };
+  const wait = seconds < 3600 ? `${Math.ceil(seconds / 60)} minute(s)` : `${Math.ceil(seconds / 3600)} hour(s)`;
+  return { ok: false, message: `Telegram limits how often this can change. Try again in ${wait}.` };
+}
+
+export async function setBotNameAction(raw: string): Promise<Result> {
+  const owner = await requireOwner();
+  const name = String(raw ?? "").trim();
+  if (!name || name.length > BOT_NAME_MAX) return { ok: false, message: `Enter a name of 1 to ${BOT_NAME_MAX} characters.` };
+  try {
+    await setBotName(name);
+  } catch (e) {
+    return profileError(e);
+  }
+  await audit({ adminId: owner.id, action: "telegram.bot_name", entityType: "Settings", entityId: "telegram", details: { name } });
+  revalidatePath("/admin/settings/telegram");
+  return { ok: true, message: `The bot is now called ${name}.` };
+}
+
+/** Takes the favicon already turned into a JPG by the browser. */
+export async function setBotPhotoAction(fd: FormData): Promise<Result> {
+  const owner = await requireOwner();
+  const file = fd.get("picture");
+  if (!(file instanceof Blob) || file.size > 900_000) return { ok: false, message: "The picture could not be read." };
+  const head = new Uint8Array(await file.slice(0, 3).arrayBuffer());
+  if (head[0] !== 0xff || head[1] !== 0xd8 || head[2] !== 0xff) return { ok: false, message: "The picture is not a JPG." };
+  try {
+    await setBotPhoto(file);
+  } catch (e) {
+    return profileError(e);
+  }
+  await audit({ adminId: owner.id, action: "telegram.bot_photo", entityType: "Settings", entityId: "telegram" });
+  return { ok: true, message: "The bot's profile picture is updated. Telegram can take a few minutes to show it." };
 }

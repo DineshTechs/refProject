@@ -61,3 +61,21 @@ export async function botStatus(): Promise<{ ok: boolean; message: string }> {
     return { ok: false, message: (e as Error).message };
   }
 }
+
+export const BOT_NAME_MAX = 64;
+
+/** The name people see on the bot (not its @username). Empty when Telegram can't be reached. */
+export async function botName(): Promise<string> {
+  return callTelegram<{ name: string }>(await botToken(), "getMyName")
+    .then((r) => r.name)
+    .catch(() => "");
+}
+
+export async function setBotName(name: string) {
+  await callTelegram(await botToken(), "setMyName", { name });
+}
+
+/** Sets the bot's profile picture. Telegram takes a new JPG upload only. */
+export async function setBotPhoto(jpg: Blob) {
+  await callTelegram(await botToken(), "setMyProfilePhoto", { photo: { type: "static", photo: "attach://picture" } }, { field: "picture", data: jpg, name: "picture.jpg" });
+}

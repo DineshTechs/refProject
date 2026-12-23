@@ -11,13 +11,20 @@ export type Keyboard = Button[][];
 
 export const botToken = () => getSecret("telegram", "botToken");
 
-export async function callTelegram<T = unknown>(token: string, method: string, params: Record<string, unknown> = {}): Promise<T> {
+export async function callTelegram<T = unknown>(token: string, method: string, params: Record<string, unknown> = {}, file?: { field: string; data: Blob; name: string }): Promise<T> {
+  let body: string | FormData = JSON.stringify(params);
+  if (file) {
+    // Uploads go as a form; params refer to the file as attach://<field>.
+    body = new FormData();
+    for (const [k, v] of Object.entries(params)) body.set(k, typeof v === "string" ? v : JSON.stringify(v));
+    body.set(file.field, file.data, file.name);
+  }
   let res: Response;
   try {
     res = await fetch(`${process.env.TELEGRAM_API_BASE || "https://api.telegram.org"}/bot${token}/${method}`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(params),
+      ...(file ? {} : { headers: { "content-type": "application/json" } }),
+      body,
       signal: AbortSignal.timeout(15_000),
       cache: "no-store",
     });

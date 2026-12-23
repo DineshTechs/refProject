@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/admin/page-header";
@@ -5,19 +6,28 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getSettings, secretStatus } from "@/lib/settings";
+import { botName } from "@/lib/telegram/setup";
 import { BotForm } from "./bot-form";
+import { BotProfile } from "./bot-profile";
 
 export const metadata = { title: "Telegram Bot" };
 
 const LINK = "font-medium text-primary underline underline-offset-2";
 
+/** Asks Telegram for the current name, so it loads after the rest of the page. */
+async function Profile({ faviconUrl }: { faviconUrl: string }) {
+  const name = await botName();
+  return <BotProfile key={name} name={name} customFavicon={faviconUrl.startsWith("https://")} />;
+}
+
 export default async function TelegramSettingsPage() {
   const me = await requireAdmin();
   if (me.role !== "OWNER") redirect("/admin?denied=1");
-  const [{ botUsername }, token, admins] = await Promise.all([
+  const [{ botUsername }, token, admins, site] = await Promise.all([
     getSettings("telegram"),
     secretStatus("telegram", "botToken"),
     db.admin.findMany({ where: { isActive: true }, select: { id: true, name: true, telegramId: true, telegramName: true } }),
+    getSettings("site"),
   ]);
   const linked = admins.filter((a) => a.telegramId);
   const connected = !!botUsername && token.configured;
@@ -58,6 +68,19 @@ export default async function TelegramSettingsPage() {
             <BotForm connected={connected} masked={token.masked} />
           </CardContent>
         </Card>
+        {connected ? (
+          <Card className="xl:col-span-2">
+            <CardHeader>
+              <CardTitle className="text-base">Bot profile</CardTitle>
+              <CardDescription>What people see in Telegram. The @{botUsername} username stays the same.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Suspense fallback={<p className="text-sm text-muted-foreground">Loading from Telegram…</p>}>
+                <Profile faviconUrl={site.faviconUrl} />
+              </Suspense>
+            </CardContent>
+          </Card>
+        ) : null}
         <Card className="xl:col-span-2">
           <CardHeader>
             <CardTitle className="text-base">Who can use it</CardTitle>
