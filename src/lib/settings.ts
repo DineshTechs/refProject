@@ -149,6 +149,12 @@ export const googleSettingsSchema = z.object({
   searchConsoleProperty: z.string().max(200).default(""),
 });
 
+/** Telegram bot that controls the site. The bot token is a secret stored separately; both are saved only by the Telegram settings page. */
+export const telegramSettingsSchema = z.object({
+  /** Username of the connected bot, without @. Empty when no bot is connected. */
+  botUsername: z.string().max(64).default(""),
+});
+
 export const settingSchemas = {
   site: siteSettingsSchema,
   amazon: amazonSettingsSchema,
@@ -159,6 +165,7 @@ export const settingSchemas = {
   compliance: complianceSettingsSchema,
   smtp: smtpSettingsSchema,
   google: googleSettingsSchema,
+  telegram: telegramSettingsSchema,
 } as const;
 
 export type SettingGroup = keyof typeof settingSchemas;
@@ -171,6 +178,7 @@ export const secretFields = {
   ai: { apiKey: "OPENAI_API_KEY" },
   smtp: { password: "SMTP_PASSWORD" },
   google: { serviceAccountJson: "GOOGLE_SERVICE_ACCOUNT_JSON" },
+  telegram: { botToken: "TELEGRAM_BOT_TOKEN" },
 } as const;
 
 type SecretGroup = keyof typeof secretFields;

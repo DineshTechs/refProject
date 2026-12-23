@@ -422,3 +422,21 @@ export async function deleteProducts(ids: string[], adminId: string | null) {
   for (const p of products) if (p.status === "PUBLISHED") revalidatePublic(p.slug);
   return products.length;
 }
+
+/** Makes a category the main one of many products. Returns null when the category does not exist. */
+export async function setProductsCategory(ids: string[], categoryId: string, adminId: string) {
+  const cat = await db.category.findUnique({ where: { id: categoryId } });
+  if (!cat) return null;
+  // MongoDB has no skipDuplicates: only create links that do not exist yet.
+  const existing = await db.productCategory.findMany({ where: { categoryId, productId: { in: ids } }, select: { productId: true } });
+  const have = new Set(existing.map((e) => e.productId));
+  const missing = ids.filter((productId) => !have.has(productId));
+  await db.$transaction([
+    db.product.updateMany({ where: { id: { in: ids } }, data: { primaryCategoryId: categoryId } }),
+    db.productCategory.createMany({ data: missing.map((productId) => ({ productId, categoryId })) }),
+  ]);
+  for (const id of ids) await refreshCompleteness(id);
+  const { audit } = await import("@/lib/audit");
+  await audit({ adminId, action: "product.bulk_category", entityType: "Product", details: { ids, categoryId } });
+  return cat;
+}

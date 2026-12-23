@@ -7,7 +7,7 @@ import { requirePermission } from "@/lib/auth/session";
 import { normalizeTag, replaceProductTags } from "@/lib/affiliate/tag-owners";
 import { audit } from "@/lib/audit";
 import { productInput } from "@/lib/products/schema";
-import { deleteProducts, ProductError, saveProduct, setProductStatus } from "@/lib/products/service";
+import { deleteProducts, ProductError, saveProduct, setProductsCategory, setProductStatus } from "@/lib/products/service";
 
 export type ActionResult<T = undefined> = { ok: true; message?: string; data?: T } | { ok: false; error: string };
 
@@ -54,20 +54,8 @@ export async function bulkProductAction(input: z.infer<typeof bulkSchema>): Prom
         return { ok: true, message: `${n} product(s) deleted.` };
       }
       case "category": {
-        const cat = await db.category.findUnique({ where: { id: a.categoryId } });
+        const cat = await setProductsCategory(a.ids, a.categoryId, admin.id);
         if (!cat) return { ok: false, error: "Category not found." };
-        // MongoDB has no skipDuplicates: only create links that do not exist yet.
-        const existing = await db.productCategory.findMany({
-          where: { categoryId: a.categoryId, productId: { in: a.ids } },
-          select: { productId: true },
-        });
-        const have = new Set(existing.map((e) => e.productId));
-        const missing = a.ids.filter((productId) => !have.has(productId));
-        await db.$transaction([
-          db.product.updateMany({ where: { id: { in: a.ids } }, data: { primaryCategoryId: a.categoryId } }),
-          db.productCategory.createMany({ data: missing.map((productId) => ({ productId, categoryId: a.categoryId })) }),
-        ]);
-        await audit({ adminId: admin.id, action: "product.bulk_category", entityType: "Product", details: { ids: a.ids, categoryId: a.categoryId } });
         revalidatePath("/admin/products");
         return { ok: true, message: `Moved ${a.ids.length} product(s) to ${cat.name}.` };
       }

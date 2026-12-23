@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/auth/session";
 import { ROLE_LABELS } from "@/lib/auth/permissions";
 import { AdminMobileNav, AdminSidebar } from "@/components/admin/admin-nav";
 import { CsrfProvider } from "@/components/admin/csrf";
+import { TelegramShell } from "@/components/admin/telegram-shell";
 import { Button } from "@/components/ui/button";
 import { logout } from "../login/actions";
 
@@ -19,6 +20,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   const access = { role: admin.role, permissions: admin.permissions };
   return (
     <CsrfProvider token={admin.csrfToken}>
+      <TelegramShell />
       <div className="flex min-h-screen bg-muted/30">
         <AdminSidebar access={access} />
         <div className="flex min-w-0 flex-1 flex-col">

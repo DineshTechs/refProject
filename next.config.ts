@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 const isProd = process.env.NODE_ENV === "production";
 
-const securityHeaders = [
+const securityHeaders = (extraScripts = "") => [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "X-Frame-Options", value: "DENY" },
@@ -14,7 +14,7 @@ const securityHeaders = [
     value: [
       "default-src 'self'",
       // Next.js inline bootstrap + JSON-LD need inline scripts; GA4, Tag Manager, Meta Pixel and Clarity are optional.
-      `script-src 'self' 'unsafe-inline'${isProd ? "" : " 'unsafe-eval'"} https://www.googletagmanager.com https://*.googletagmanager.com https://connect.facebook.net https://www.clarity.ms https://*.clarity.ms`,
+      `script-src 'self' 'unsafe-inline'${isProd ? "" : " 'unsafe-eval'"} https://www.googletagmanager.com https://*.googletagmanager.com https://connect.facebook.net https://www.clarity.ms https://*.clarity.ms${extraScripts}`,
       "style-src 'self' 'unsafe-inline'",
       // Amazon images are hotlinked (the Associates licence does not allow storing them).
       "img-src 'self' data: blob: https:",
@@ -39,7 +39,11 @@ const nextConfig: NextConfig = {
   images: { unoptimized: true },
   serverExternalPackages: ["@node-rs/argon2"],
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders() },
+      // The Telegram mini app script, only where the mini app runs. Later entries replace the same header.
+      ...["/admin/:path*", "/telegram"].map((source) => ({ source, headers: securityHeaders(" https://telegram.org") })),
+    ];
   },
 };
 

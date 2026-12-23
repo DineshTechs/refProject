@@ -1,17 +1,7 @@
 import { z } from "zod";
 import { adminRoute, apiError, json, readJson } from "@/lib/api";
-import { getMarketplace } from "@/lib/amazon/marketplaces";
-import { db } from "@/lib/db";
-import { rateLimit } from "@/lib/rate-limit";
-import { flipkartConfigured, searchFlipkartApi } from "@/lib/flipkart/api";
-import { FLIPKART_MARKETPLACE } from "@/lib/flipkart/url";
-import type { ListItem } from "@/lib/scraper/amazon-list";
-import { fetchAmazonListHtml, ScrapeBlockedError } from "@/lib/scraper/amazon-page";
-import { flipkartKeyword } from "@/lib/scraper/flipkart-list";
-import { fetchFlipkartHtml } from "@/lib/scraper/flipkart-page";
-import { STORES, storeListUrl } from "@/lib/scraper/stores";
+import { FindLimitError, findProducts } from "@/lib/scraper/find-products";
 import { listItemSchema, MAX_AUTO_PRODUCTS, storeQuerySchema } from "@/lib/scraper/query-schema";
-import { getSettings } from "@/lib/settings";
 
 const schema = z.object({
   search: storeQuerySchema,
@@ -20,67 +10,15 @@ const schema = z.object({
   pasted: z.array(listItemSchema).max(300).optional(),
 });
 
-const MAX_PAGES = 3;
-
-/** Which of these store products the site already has. An Amazon product can also carry a Flipkart link. */
-async function onSite(marketplace: string, ids: string[]): Promise<Set<string>> {
-  const [products, links] = await Promise.all([
-    db.product.findMany({ where: { marketplace, asin: { in: ids } }, select: { asin: true } }),
-    marketplace === FLIPKART_MARKETPLACE ? db.affiliateLink.findMany({ where: { marketplace, externalId: { in: ids } }, select: { externalId: true } }) : [],
-  ]);
-  return new Set([...products.map((p) => p.asin), ...links.flatMap((l) => (l.externalId ? [l.externalId] : []))]);
-}
-
-/** Flipkart's official search, for when its pages are blocked. Empty when the API is not set up or fails. */
-async function flipkartApiSearch(keyword: string): Promise<ListItem[]> {
-  if (!(await flipkartConfigured())) return [];
-  return searchFlipkartApi(keyword).catch(() => []);
-}
-
-/**
- * POST /api/admin/ai-scraper/find — products for a category, keyword or trend,
- * from the store's own list pages, leaving out those already on the site.
- */
+/** POST /api/admin/ai-scraper/find — products for a category, keyword or trend that are not on the site yet. */
 export const POST = adminRoute(async (req, _ctx, admin) => {
   const parsed = schema.safeParse(await readJson(req));
   if (!parsed.success) return apiError(parsed.error.issues[0].message);
   const { search, limit, pasted } = parsed.data;
-  const marketplace = getMarketplace((await getSettings("amazon")).marketplace);
-  const { label, parseList } = STORES[search.store];
-  const url = storeListUrl(search, marketplace.host);
-
-  const seen = new Set<string>();
-  const items: ListItem[] = [];
-  let existing = 0;
-  /** Adds the new products of a page; returns how many products it had that were not seen before. */
-  const collect = async (list: ListItem[]) => {
-    const fresh = list.filter((i) => !seen.has(i.asin) && seen.add(i.asin));
-    const known = await onSite(search.store === "flipkart" ? FLIPKART_MARKETPLACE : marketplace.code, fresh.map((i) => i.asin));
-    existing += known.size;
-    items.push(...fresh.filter((i) => !known.has(i.asin)));
-    return fresh.length;
-  };
-
-  if (pasted) {
-    await collect(pasted);
-  } else {
-    // Requests come from the server's address, so keep them few to avoid getting it blocked.
-    const mine = await rateLimit(`scrape:${admin.id}`, 6, 60);
-    const all = await rateLimit("scrape:all", 30, 600);
-    if (!mine.ok || !all.ok) return apiError(`Too many searches in a short time. Wait a minute so ${label} doesn't block the server.`, 429);
-    try {
-      for (let page = 1; page <= MAX_PAGES && items.length < limit; page++) {
-        const pageUrl = storeListUrl(search, marketplace.host, page);
-        const html = await (search.store === "flipkart" ? fetchFlipkartHtml(pageUrl) : fetchAmazonListHtml(pageUrl));
-        if (!(await collect(parseList(html)))) break;
-      }
-    } catch (e) {
-      if (search.store === "flipkart" && !seen.size) await collect(await flipkartApiSearch(flipkartKeyword(search.query)));
-      // Products from earlier pages (or the API) are still good.
-      if (!seen.size) return json({ blocked: e instanceof ScrapeBlockedError, error: (e as Error).message, url });
-    }
-    // A page without a single product is a robot check or a layout this cannot read; copying the page covers both.
-    if (!seen.size) return json({ blocked: true, error: `${label}'s page came back without any products.`, url });
+  try {
+    return json(await findProducts(search, limit, admin.id, pasted));
+  } catch (e) {
+    if (e instanceof FindLimitError) return apiError(e.message, 429);
+    throw e;
   }
-  return json({ items: items.slice(0, limit), found: seen.size, existing, url });
 }, "products");

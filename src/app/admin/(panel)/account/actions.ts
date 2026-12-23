@@ -6,6 +6,8 @@ import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
 import { passwordPolicyError, verifyPassword } from "@/lib/auth/password";
 import { notifyPasswordChanged, setPasswordAndRevoke } from "@/lib/auth/password-reset";
+import { createLinkCode, unlinkTelegram } from "@/lib/telegram/link";
+import { getSettings } from "@/lib/settings";
 import { rateLimit } from "@/lib/rate-limit";
 import { requestInfo } from "@/lib/request";
 
@@ -57,6 +59,27 @@ export async function signOutDevice(sessionId: string): Promise<AccountResult> {
   }
   await db.session.deleteMany({ where: { id: sessionId, adminId: me.id } });
   await audit({ adminId: me.id, action: "auth.session_revoked" });
+  revalidatePath("/admin/account");
+  return { ok: true };
+}
+
+/**
+ * Makes the one-time Telegram link that connects your account to the bot. Asks
+ * for the password, because whoever is connected can sign in without it.
+ */
+export async function connectTelegram(password: string): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+  const me = await requireAdmin();
+  const { botUsername } = await getSettings("telegram");
+  if (!botUsername) return { ok: false, error: "The site's Telegram bot is not set up yet." };
+  if (!(await rateLimit(`telegram-connect:${me.id}`, 5, 15 * 60)).ok) return { ok: false, error: "Too many attempts. Try again in 15 minutes." };
+  const admin = await db.admin.findUnique({ where: { id: me.id }, select: { passwordHash: true } });
+  if (!admin || !(await verifyPassword(admin.passwordHash, String(password ?? "").slice(0, 200)))) return { ok: false, error: "Your password is not right." };
+  return { ok: true, url: `https://t.me/${botUsername}?start=${await createLinkCode(me.id)}` };
+}
+
+export async function disconnectTelegram(): Promise<AccountResult> {
+  const me = await requireAdmin();
+  await unlinkTelegram(me.id);
   revalidatePath("/admin/account");
   return { ok: true };
 }

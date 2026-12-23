@@ -116,6 +116,12 @@ model Admin {
   /// Sections a CUSTOM account may use (keys from src/lib/auth/permissions.ts). Ignored for other roles.
   permissions   String[]   @default([])
   isActive     Boolean     @default(true)
+  /// Telegram account that may control the site as this admin (linked on My Account).
+  telegramId    String?
+  telegramName  String?
+  /// sha256 of the one-time code that links a Telegram account, and when it stops working.
+  telegramCodeHash      String?
+  telegramCodeExpiresAt DateTime?
   lastLoginAt  DateTime?
   failedLogins Int         @default(0)
   lockedUntil  DateTime?
@@ -761,6 +767,9 @@ model ImportJob {
   lockedBy     String?
   startedAt    DateTime?
   finishedAt   DateTime?
+  /// Imports started from Telegram: the chat to tell, and which imports are reported together.
+  telegramChatId String?
+  telegramBatch  String?
   createdById  String?
   createdBy    Admin?      @relation(fields: [createdById], references: [id], onDelete: SetNull)
   createdAt    DateTime    @default(now())

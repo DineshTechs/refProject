@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { getSettings } from "@/lib/settings";
 import { requireAdmin } from "@/lib/auth/session";
 import { emailOtpEnabled } from "@/lib/auth/login-challenge";
 import { PageHeader } from "@/components/admin/page-header";
@@ -6,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { relativeTime } from "@/lib/format";
+import { TelegramCard } from "./telegram-card";
 import { ChangePasswordForm, SignOutDeviceButton, SignOutOthersButton } from "./account-tools";
 
 export const metadata = { title: "My account" };
@@ -20,13 +22,15 @@ function deviceName(ua: string | null): string {
 
 export default async function AccountPage() {
   const me = await requireAdmin();
-  const [sessions, otp] = await Promise.all([
+  const [sessions, otp, telegram, linked] = await Promise.all([
     db.session.findMany({
       where: { adminId: me.id, expiresAt: { gt: new Date() } },
       orderBy: { createdAt: "desc" },
       select: { id: true, createdAt: true, ipAddress: true, userAgent: true },
     }),
     emailOtpEnabled(),
+    getSettings("telegram"),
+    db.admin.findUniqueOrThrow({ where: { id: me.id }, select: { telegramId: true, telegramName: true } }),
   ]);
   return (
     <>
@@ -42,10 +46,15 @@ export default async function AccountPage() {
             </CardDescription>
           </CardHeader>
         </Card>
+        <TelegramCard
+          connectedAs={linked.telegramId ? (linked.telegramName ?? "Connected") : null}
+          botUsername={telegram.botUsername}
+          isOwner={me.role === "OWNER"}
+        />
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Change password</CardTitle>
-            <CardDescription>You&apos;ll stay signed in here; every other device is signed out, and you get an email about the change.</CardDescription>
+            <CardDescription>You&apos;ll stay signed in here; every other device is signed out, Telegram is disconnected, and you get an email about the change.</CardDescription>
           </CardHeader>
           <CardContent>
             <ChangePasswordForm email={me.email} />

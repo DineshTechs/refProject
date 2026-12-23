@@ -33,7 +33,8 @@ export async function saveSettingsAction(
   secrets: Record<string, string | undefined> = {},
 ): Promise<SettingsResult> {
   const admin = await requirePermission("settings");
-  if (!(group in settingSchemas)) return { ok: false, error: "Unknown settings group." };
+  // Whoever sets the bot token can sign in as any linked admin, so that stays with the owner (see settings/telegram).
+  if (!(group in settingSchemas) || group === "telegram") return { ok: false, error: "Unknown settings group." };
   const current = await getSettings(group);
   const parsed = settingSchemas[group].safeParse({ ...current, ...values });
   if (!parsed.success) {

@@ -7,6 +7,7 @@ import { getMarketplace } from "@/lib/amazon/marketplaces";
 import { getSettings } from "@/lib/settings";
 import { initialStages } from "@/lib/import/stages";
 import { RetryableError } from "@/lib/import/errors";
+import { notifyImportFinished } from "@/lib/telegram/notify";
 import { runImportJob, type ManualDetails } from "@/lib/import/pipeline";
 import type { ImportJob, Prisma, PublishMode } from "@prisma/client";
 
@@ -115,6 +116,11 @@ export async function claimImportJob(id?: string): Promise<ImportJob | null> {
 }
 
 export async function processImportJob(job: ImportJob) {
+  await runAndRecord(job);
+  await notifyImportFinished(job.id);
+}
+
+async function runAndRecord(job: ImportJob) {
   try {
     const res = await runImportJob(job);
     await db.importJob.update({
@@ -181,7 +187,9 @@ export async function retryImportJob(id: string) {
 }
 
 export async function cancelImportJob(id: string) {
-  return db.importJob.updateMany({ where: { id, status: "QUEUED" }, data: { status: "CANCELLED", finishedAt: new Date() } });
+  const res = await db.importJob.updateMany({ where: { id, status: "QUEUED" }, data: { status: "CANCELLED", finishedAt: new Date() } });
+  await notifyImportFinished(id);
+  return res;
 }
 
 /** Drains up to `max` queued jobs; used by the worker loop. */

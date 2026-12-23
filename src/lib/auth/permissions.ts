@@ -74,6 +74,7 @@ export function hasPermission(admin: { permissions: readonly Permission[] }, per
 
 /** Which permission opens each admin page (longest matching prefix wins). Pages not listed are open to everyone signed in. */
 const PAGE_PERMISSIONS: [prefix: string, perm: Permission][] = [
+  ["/admin/quick", "products"],
   ["/admin/import", "products"],
   ["/admin/scraper", "products"],
   ["/admin/ai-scraper", "products"],
@@ -100,9 +101,12 @@ export function permissionForPath(href: string): Permission | null {
   return best ? best[1] : null;
 }
 
+/** Pages that are never a permission: only the owner opens them. */
+const OWNER_PAGES = ["/admin/team", "/admin/settings/telegram"];
+
 /** Whether a sidebar link should show for this account. */
 export function canOpenPath(admin: { role: Role; permissions: readonly Permission[] }, href: string): boolean {
-  if (href.split("?")[0] === "/admin/team") return admin.role === "OWNER";
+  if (OWNER_PAGES.includes(href.split("?")[0])) return admin.role === "OWNER";
   const perm = permissionForPath(href);
   return perm === null || admin.permissions.includes(perm);
 }

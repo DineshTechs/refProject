@@ -9,15 +9,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ScoreBadge, StatusBadge } from "@/components/admin/status-badge";
 import { useAdminFetch } from "@/components/admin/csrf";
+import type { ImportItem } from "@/lib/import/types";
 
-export type ImportItem = {
-  input: string;
-  asin: string | null;
-  result: "queued" | "refreshing" | "already-importing" | "exists" | "duplicate" | "invalid";
-  jobId?: string;
-  productId?: string;
-  error?: string;
-};
+export type { ImportItem };
+
 type JobStatus = {
   id: string;
   status: string;

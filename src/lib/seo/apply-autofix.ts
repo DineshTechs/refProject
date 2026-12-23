@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { runProductSeo } from "@/lib/products/service";
+import { audit } from "@/lib/audit";
+import { revalidatePublic, runProductSeo } from "@/lib/products/service";
 import { planSeoFixes, type AutofixAdvice } from "@/lib/seo/autofix";
 import { updateInternalLinks } from "@/lib/seo/related";
 
@@ -56,4 +57,27 @@ export async function applySeoFixes(productId: string): Promise<{ changes: strin
   if (published) await updateInternalLinks(productId);
   await runProductSeo(productId);
   return { changes: changes.filter((c) => !c.startsWith("URL slug")), advice, published, slug: p.slug };
+}
+
+/** applySeoFixes for every product that is not archived. */
+export async function applySeoFixesToAll(adminId: string): Promise<{ message: string }> {
+  const products = await db.product.findMany({ where: { status: { not: "ARCHIVED" } }, select: { id: true } });
+  let fixedProducts = 0;
+  let fixes = 0;
+  let needWriting = 0;
+  for (const { id } of products) {
+    const { changes, advice, published, slug } = await applySeoFixes(id);
+    if (advice.some((a) => a.section)) needWriting++;
+    if (changes.length) {
+      fixedProducts++;
+      fixes += changes.length;
+      if (published) revalidatePublic(slug);
+    }
+  }
+  await audit({ adminId, action: "seo.autofix", details: { products: products.length, fixedProducts, fixes } });
+  return {
+    message:
+      `Checked ${products.length} product(s): ${fixes} fix(es) applied to ${fixedProducts}.` +
+      (needWriting ? ` ${needWriting} still need content written (thin overview, FAQs, pros/cons): open them and use "Fix SEO automatically" then "Write".` : ""),
+  };
 }

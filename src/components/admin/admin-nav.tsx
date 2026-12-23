@@ -19,12 +19,14 @@ import {
   Menu,
   Package,
   Search,
+  Send,
   Settings,
   ShoppingBag,
   ShoppingCart,
   Sparkles,
   UserCog,
   Users,
+  Zap,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -36,6 +38,7 @@ export type NavAccess = { role: Role; permissions: Permission[] };
 
 export const ADMIN_NAV = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
+  { href: "/admin/quick", label: "Quick Controls", icon: Zap },
   { href: "/admin/import", label: "Import Product", icon: DownloadCloud, exact: true },
   { href: "/admin/import/bulk", label: "Bulk Import", icon: Files },
   { href: "/admin/scraper", label: "Product Scraper", icon: ScanSearch },
@@ -54,11 +57,12 @@ export const ADMIN_NAV = [
   { href: "/admin/settings/amazon", label: "Amazon API Settings", icon: ShoppingCart },
   { href: "/admin/settings/flipkart", label: "Flipkart Settings", icon: ShoppingBag },
   { href: "/admin/settings/website", label: "Website Settings", icon: Settings },
+  { href: "/admin/settings/telegram", label: "Telegram Bot", icon: Send },
   { href: "/admin/team", label: "Team", icon: Users },
   { href: "/admin/account", label: "My Account", icon: UserCog },
 ] as const;
 
-function visibleFor(access: NavAccess) {
+export function visibleNav(access: NavAccess) {
   return ADMIN_NAV.filter((item) => canOpenPath(access, item.href));
 }
 
@@ -68,7 +72,7 @@ function NavLinks({ access, onNavigate }: { access: NavAccess; onNavigate?: () =
   const giftTab = pathname.startsWith("/admin/guides") && searchParams.get("kind") === "gift";
   return (
     <nav className="flex flex-col gap-0.5 p-2">
-      {visibleFor(access).map((item) => {
+      {visibleNav(access).map((item) => {
         const active =
           item.href === "/admin/guides?kind=gift"
             ? giftTab

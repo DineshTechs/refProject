@@ -88,3 +88,13 @@ Enter SMTP host, port, username, password, From address and the address to notif
 ## 8. Importing your first product
 
 Admin > Import Product: paste an Amazon.in URL, short link (`amzn.to`, `amzn.in`, `a.co`), affiliate link or ASIN, choose Draft or Publish, and import. The job page shows each stage. Review the generated content in the product editor before publishing.
+
+## 9. Telegram bot and mini app (optional, owner only)
+
+1. In Telegram, open @BotFather, send `/newbot` and copy the token.
+2. Admin > Telegram Bot: paste the token and click **Save and connect**. This sets the webhook (`/api/telegram/webhook`), the commands and the **Open app** button. The site address in Website Settings must be the public `https://` one; save the token again if the address changes.
+3. Admin > My Account > **Connect Telegram**, then tap Start in the bot. Each team member connects their own account and gets their own permissions.
+
+In the chat: send or share a product link to add it, type words to search products, or use the menu (find products, publish, SEO fixes, AI rewrite, stats, imports, inbox). **Open app** shows Quick Controls and every admin section. The app works in the phone and desktop Telegram apps, not in Telegram Web, because the admin refuses to be shown inside another website.
+
+A connected Telegram account can open the admin without the password or emailed code. Changing or resetting the password disconnects it.

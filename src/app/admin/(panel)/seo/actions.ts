@@ -5,8 +5,8 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requirePermission } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
-import { revalidatePublic, runProductSeo } from "@/lib/products/service";
-import { applySeoFixes } from "@/lib/seo/apply-autofix";
+import { runProductSeo } from "@/lib/products/service";
+import { applySeoFixesToAll } from "@/lib/seo/apply-autofix";
 import { scoreGuide } from "@/lib/content/editorial";
 
 export async function recalculateSeoScores(): Promise<{ ok: boolean; message: string }> {
@@ -31,27 +31,9 @@ export async function recalculateSeoScores(): Promise<{ ok: boolean; message: st
  */
 export async function fixAllProductSeo(): Promise<{ ok: boolean; message: string }> {
   const admin = await requirePermission("seo");
-  const products = await db.product.findMany({ where: { status: { not: "ARCHIVED" } }, select: { id: true } });
-  let fixedProducts = 0;
-  let fixes = 0;
-  let needWriting = 0;
-  for (const { id } of products) {
-    const { changes, advice, published, slug } = await applySeoFixes(id);
-    if (advice.some((a) => a.section)) needWriting++;
-    if (changes.length) {
-      fixedProducts++;
-      fixes += changes.length;
-      if (published) revalidatePublic(slug);
-    }
-  }
-  await audit({ adminId: admin.id, action: "seo.autofix", details: { products: products.length, fixedProducts, fixes } });
+  const { message } = await applySeoFixesToAll(admin.id);
   revalidatePath("/admin/seo");
-  return {
-    ok: true,
-    message:
-      `Checked ${products.length} product(s): ${fixes} fix(es) applied to ${fixedProducts}.` +
-      (needWriting ? ` ${needWriting} still need content written (thin overview, FAQs, pros/cons): open them and use "Fix SEO automatically" then "Write".` : ""),
-  };
+  return { ok: true, message };
 }
 
 const path = z

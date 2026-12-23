@@ -51,7 +51,7 @@ export async function findReset(token: string) {
 
 /**
  * Sets a new password and ends every way into the account made with the old one:
- * all sessions (optionally keeping one), pending sign-in codes, reset links and the lockout.
+ * all sessions (optionally keeping one), the linked Telegram account, pending sign-in codes, reset links and the lockout.
  */
 export async function setPasswordAndRevoke(
   admin: { id: string; email: string },
@@ -60,7 +60,14 @@ export async function setPasswordAndRevoke(
 ) {
   await db.admin.update({
     where: { id: admin.id },
-    data: { passwordHash: await hashPassword(newPassword), failedLogins: 0, lockedUntil: null },
+    data: {
+      passwordHash: await hashPassword(newPassword),
+      failedLogins: 0,
+      lockedUntil: null,
+      telegramId: null,
+      telegramName: null,
+      telegramCodeHash: null,
+    },
   });
   await db.session.deleteMany({
     where: keepSessionId ? { adminId: admin.id, id: { not: keepSessionId } } : { adminId: admin.id },
@@ -78,7 +85,7 @@ export async function notifyPasswordChanged(email: string, ip: string | null) {
       email,
       `Your ${site.name} admin password was changed`,
       `The password for your ${site.name} admin account was just changed${ip ? ` (from IP ${ip})` : ""}, ` +
-        `and every other signed-in device was signed out.\n\n` +
+        `and every other signed-in device was signed out. A linked Telegram account was disconnected.\n\n` +
         `If this wasn't you, use "Forgot password?" on ${await baseUrl()}/admin/login right away and tell the site owner.`,
     );
   } catch (e) {
