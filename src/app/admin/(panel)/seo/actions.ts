@@ -6,8 +6,7 @@ import { db } from "@/lib/db";
 import { requirePermission } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
 import { revalidatePublic, runProductSeo } from "@/lib/products/service";
-import { planSeoFixes } from "@/lib/seo/autofix";
-import { updateInternalLinks } from "@/lib/seo/related";
+import { applySeoFixes } from "@/lib/seo/apply-autofix";
 import { scoreGuide } from "@/lib/content/editorial";
 
 export async function recalculateSeoScores(): Promise<{ ok: boolean; message: string }> {
@@ -32,59 +31,17 @@ export async function recalculateSeoScores(): Promise<{ ok: boolean; message: st
  */
 export async function fixAllProductSeo(): Promise<{ ok: boolean; message: string }> {
   const admin = await requirePermission("seo");
-  const products = await db.product.findMany({
-    where: { status: { not: "ARCHIVED" } },
-    include: {
-      seo: true,
-      images: { orderBy: { position: "asc" } },
-      specifications: { where: { verified: true }, select: { name: true, value: true } },
-      primaryCategory: { select: { name: true } },
-    },
-  });
+  const products = await db.product.findMany({ where: { status: { not: "ARCHIVED" } }, select: { id: true } });
   let fixedProducts = 0;
   let fixes = 0;
   let needWriting = 0;
-  for (const p of products) {
-    const { patch, changes, advice } = planSeoFixes({
-      title: p.title,
-      slug: p.slug,
-      brand: p.brand,
-      model: p.model,
-      categoryName: p.primaryCategory?.name ?? null,
-      shortDescription: p.shortDescription,
-      overview: p.overview,
-      specs: p.specifications,
-      images: p.images.map((i) => ({ url: i.url, alt: i.alt ?? "" })),
-      faqsCount: Array.isArray(p.faqs) ? p.faqs.length : 0,
-      highlightsCount: p.highlights.length,
-      prosCount: p.pros.length,
-      consCount: p.cons.length,
-      seo: {
-        metaTitle: p.seo?.metaTitle ?? null,
-        metaDescription: p.seo?.metaDescription ?? null,
-        ogTitle: p.seo?.ogTitle ?? null,
-        ogDescription: p.seo?.ogDescription ?? null,
-      },
-    });
+  for (const { id } of products) {
+    const { changes, advice, published, slug } = await applySeoFixes(id);
     if (advice.some((a) => a.section)) needWriting++;
-    const applied = changes.filter((c) => !c.startsWith("URL slug"));
-    const seoData = Object.fromEntries(Object.entries(patch.seo).filter(([, v]) => v != null));
-    if (Object.keys(seoData).length) {
-      await db.productSeo.upsert({ where: { productId: p.id }, create: { productId: p.id, ...seoData }, update: seoData });
-    }
-    if (patch.images) {
-      for (const [i, img] of p.images.entries()) {
-        const alt = patch.images[i]?.alt;
-        if (alt && alt !== img.alt) await db.productImage.update({ where: { id: img.id }, data: { alt } });
-      }
-    }
-    if (patch.overview) await db.product.update({ where: { id: p.id }, data: { overview: patch.overview } });
-    if (p.status === "PUBLISHED") await updateInternalLinks(p.id);
-    await runProductSeo(p.id);
-    if (applied.length) {
+    if (changes.length) {
       fixedProducts++;
-      fixes += applied.length;
-      if (p.status === "PUBLISHED") revalidatePublic(p.slug);
+      fixes += changes.length;
+      if (published) revalidatePublic(slug);
     }
   }
   await audit({ adminId: admin.id, action: "seo.autofix", details: { products: products.length, fixedProducts, fixes } });

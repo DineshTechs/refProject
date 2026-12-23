@@ -55,7 +55,7 @@ export async function aiConfigured() {
   return (await resolveProviders(await getSettings("ai"))).length > 0;
 }
 
-async function log(entry: { operation: string; success: boolean; durationMs: number; statusCode?: number; error?: string; meta?: object }) {
+export async function logAiRequest(entry: { operation: string; success: boolean; durationMs: number; statusCode?: number; error?: string; meta?: object }) {
   await db.aPIRequestLog
     .create({
       data: {
@@ -219,7 +219,7 @@ export async function generateJson<T>(opts: {
       } catch {
         throw new ProviderError("returned invalid JSON", 200);
       }
-      await log({ operation: opts.operation, success: true, durationMs: Date.now() - started, statusCode: 200, meta });
+      await logAiRequest({ operation: opts.operation, success: true, durationMs: Date.now() - started, statusCode: 200, meta });
       coolDown.delete(coolKey(p));
       return { data, usage: res.usage, model: res.model, provider: name };
     } catch (e) {
@@ -229,7 +229,7 @@ export async function generateJson<T>(opts: {
       if (status === undefined || status === 429 || status >= 500 || status === 200) retryable = true;
       const wait = coolDownMs(status);
       if (wait) coolDown.set(coolKey(p), Date.now() + wait);
-      await log({
+      await logAiRequest({
         operation: opts.operation,
         success: false,
         durationMs: Date.now() - started,

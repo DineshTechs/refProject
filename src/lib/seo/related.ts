@@ -95,9 +95,10 @@ export async function recomputeRelated(productId: string): Promise<string[]> {
 
   await db.$transaction([
     db.productRelation.deleteMany({ where: { fromId: productId } }),
-    db.productRelation.createMany({
-      data: scored.map((s) => ({ fromId: productId, toId: s.id, score: s.score, reason: s.reason })),
-    }),
+    // MongoDB rejects an empty createMany (a product with nothing related yet).
+    ...(scored.length
+      ? [db.productRelation.createMany({ data: scored.map((s) => ({ fromId: productId, toId: s.id, score: s.score, reason: s.reason })) })]
+      : []),
   ]);
   return scored.map((s) => s.id);
 }

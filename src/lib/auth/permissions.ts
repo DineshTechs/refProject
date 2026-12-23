@@ -76,6 +76,7 @@ export function hasPermission(admin: { permissions: readonly Permission[] }, per
 const PAGE_PERMISSIONS: [prefix: string, perm: Permission][] = [
   ["/admin/import", "products"],
   ["/admin/scraper", "products"],
+  ["/admin/ai-scraper", "products"],
   ["/admin/products", "products"],
   ["/admin/import-history", "products"],
   ["/admin/categories", "categories"],

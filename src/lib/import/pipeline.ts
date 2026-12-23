@@ -14,6 +14,8 @@ import { applyGeneratedContent, generateProductContent } from "@/lib/ai/product-
 import { productSlugBase, uniqueSlug } from "@/lib/slug";
 import { productSlugExists, refreshCompleteness, runProductSeo, setProductStatus, publishBlockers } from "@/lib/products/service";
 import { updateInternalLinks } from "@/lib/seo/related";
+import { autoFillDetails, type DetailsSource } from "@/lib/import/auto-details";
+import { applySeoFixes } from "@/lib/seo/apply-autofix";
 import { initialStages, type StageKey, type StageState, type StageStatus } from "@/lib/import/stages";
 import type { ImportJob, Prisma } from "@prisma/client";
 
@@ -29,6 +31,8 @@ export type ManualDetails = {
   images?: string[];
   /** Specifications (from the Amazon scraper), saved unverified. */
   specs?: { name: string; value: string }[];
+  /** Set by the AI Bulk Scraper: find the details, write the content and fix the SEO without an editor. */
+  auto?: { research?: boolean; source?: DetailsSource };
 };
 
 /** Adds manual/scraped images and specs to a product that has none yet. */
@@ -92,7 +96,7 @@ export class StageTracker {
  */
 export async function runImportJob(job: ImportJob): Promise<{ status: "COMPLETED" | "PARTIAL"; productId: string }> {
   const t = new StageTracker(job);
-  const manual = (job.manualData ?? undefined) as ManualDetails | undefined;
+  let manual = (job.manualData ?? undefined) as ManualDetails | undefined;
   const meta = await db.importJob.findUniqueOrThrow({ where: { id: job.id }, select: { input: true } });
   const amazonSettings = await getSettings("amazon");
   const publishing = await getSettings("publishing");
@@ -151,6 +155,19 @@ export async function runImportJob(job: ImportJob): Promise<{ status: "COMPLETED
     await t.set("duplicate", "warning", "This product already exists; refreshing its data instead of creating a duplicate.");
   } else {
     await t.set("duplicate", "done", product ? "Updating existing product" : "New product");
+  }
+
+  // AI Bulk Scraper: find the details first, so the product is created from them. Skipped when the
+  // Amazon API is connected (step 4 gets better data) and on retries (the details are already saved).
+  const cfg = await getCreatorsConfig();
+  const missing = missingConfig(cfg);
+  let autoNote: string | null = null;
+  if (manual?.auto && !manual.auto.source && missing.length) {
+    await t.set("api", "running");
+    const filled = await autoFillDetails(asin, marketplace, manual);
+    manual = filled.manual;
+    autoNote = filled.note;
+    await db.importJob.update({ where: { id: job.id }, data: { manualData: manual as Prisma.InputJsonValue } });
   }
 
   if (!product) {
@@ -230,9 +247,10 @@ export async function runImportJob(job: ImportJob): Promise<{ status: "COMPLETED
 
   // 4. Amazon API retrieval
   await t.set("api", "running");
-  const cfg = await getCreatorsConfig();
-  const missing = missingConfig(cfg);
-  if (missing.length) {
+  if (missing.length && manual?.auto) {
+    const src = manual.auto.source;
+    await t.set("api", src === "amazon" ? "done" : "warning", autoNote ?? `Details already collected (${src}).`);
+  } else if (missing.length) {
     await t.set("api", "skipped", `Creators API not configured (${missing.join(", ")}). Product saved for manual completion.`);
   } else {
     try {
@@ -290,7 +308,7 @@ export async function runImportJob(job: ImportJob): Promise<{ status: "COMPLETED
   const aiSettings = await getSettings("ai");
   if (!(await aiConfigured())) {
     await t.set("ai", "skipped", "AI not configured (add an API key in AI Settings).");
-  } else if (!aiSettings.autoGenerateOnImport) {
+  } else if (!aiSettings.autoGenerateOnImport && !manual?.auto) {
     await t.set("ai", "skipped", "Automatic generation is turned off in AI Settings.");
   } else {
     try {
@@ -341,7 +359,8 @@ export async function runImportJob(job: ImportJob): Promise<{ status: "COMPLETED
       update: { metaTitle: p2.seo?.metaTitle || title, metaDescription: p2.seo?.metaDescription || desc },
     });
   }
-  await t.set("seo", "done", "Metadata, canonical URL and social tags prepared");
+  const fixed = manual?.auto ? (await applySeoFixes(product.id)).changes : [];
+  await t.set("seo", "done", `Metadata, canonical URL and social tags prepared${fixed.length ? `. Fixed: ${fixed.join("; ")}` : ""}`);
 
   // 8. Internal linking (relations computed for published products; drafts get candidates on publish)
   await t.set("links", "running");
@@ -358,10 +377,14 @@ export async function runImportJob(job: ImportJob): Promise<{ status: "COMPLETED
   // 10. Draft or publish
   await t.set("publish", "running");
   const final = await db.product.findUniqueOrThrow({ where: { id: product.id } });
-  const complete = final.completeness === "COMPLETE";
+  // The AI Bulk Scraper collects the details itself, so its products do not need the Amazon API data.
+  const stillMissing = manual?.auto ? final.missingFields.filter((f) => f !== "amazonApiData") : final.missingFields;
+  const complete = stillMissing.length === 0;
   if (job.publishMode === "PUBLISH") {
     if (!complete) {
-      await t.set("publish", "warning", `Not published: product data is incomplete (${final.missingFields.join(", ")}). Saved as draft for review.`);
+      await t.set("publish", "warning", `Not published: product data is incomplete (${stillMissing.join(", ")}). Saved as draft for review.`);
+    } else if (manual?.auto?.source && manual.auto.source !== "amazon") {
+      await t.set("publish", "warning", "Saved as draft: the Amazon page could not be read, so check the details before publishing.");
     } else {
       const blockers = await publishBlockers(product.id);
       if (blockers.length) {

@@ -113,7 +113,7 @@ export const GET = adminRoute(async (req) => {
       asin: true,
       error: true,
       currentStage: true,
-      product: { select: { id: true, title: true, status: true, completeness: true } },
+      product: { select: { id: true, title: true, status: true, completeness: true, seoScore: true } },
     },
   });
   return json({ jobs });

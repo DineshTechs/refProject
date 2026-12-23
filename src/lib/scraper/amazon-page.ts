@@ -197,24 +197,36 @@ const BROWSER_HEADERS: Record<string, string> = {
   "Upgrade-Insecure-Requests": "1",
 };
 
-/**
- * Downloads https://{host}/dp/{asin} with browser-like headers (one request,
- * 15 s timeout). Throws ScrapeBlockedError when Amazon refuses or shows a CAPTCHA.
- */
-export async function fetchAmazonProductHtml(host: string, asin: string, fetchImpl: typeof fetch = fetch): Promise<string> {
-  const url = `https://${host}/dp/${encodeURIComponent(asin)}`;
+async function fetchAmazonHtml(url: string, fetchImpl: typeof fetch): Promise<string> {
   let res: Response;
   try {
     res = await fetchImpl(url, { headers: BROWSER_HEADERS, redirect: "follow", signal: AbortSignal.timeout(15_000), cache: "no-store" });
   } catch (e) {
     throw new Error(`Could not reach Amazon: ${(e as Error).message}`);
   }
-  if (res.status === 404) throw new Error("Amazon says this product page does not exist (404).");
+  if (res.status === 404) throw new Error("Amazon says this page does not exist (404).");
   if (res.status === 503 || res.status === 429 || res.status === 403) {
     throw new ScrapeBlockedError(`Amazon refused the request (HTTP ${res.status}). It is blocking automated requests from this server.`);
   }
   if (!res.ok) throw new Error(`Amazon returned HTTP ${res.status}.`);
-  const html = await res.text();
+  return res.text();
+}
+
+/**
+ * Downloads https://{host}/dp/{asin} with browser-like headers (one request,
+ * 15 s timeout). Throws ScrapeBlockedError when Amazon refuses or shows a CAPTCHA.
+ */
+export async function fetchAmazonProductHtml(host: string, asin: string, fetchImpl: typeof fetch = fetch): Promise<string> {
+  const html = await fetchAmazonHtml(`https://${host}/dp/${encodeURIComponent(asin)}`, fetchImpl);
   if (isBlockedPage(html)) throw new ScrapeBlockedError();
+  return html;
+}
+
+/** Downloads a list page (search results or a chart; see amazon-list.ts). Same rules as above. */
+export async function fetchAmazonListHtml(url: string, fetchImpl: typeof fetch = fetch): Promise<string> {
+  const html = await fetchAmazonHtml(url, fetchImpl);
+  if (/\/errors\/validateCaptcha|Type the characters you see in this image|Enter the characters you see below/i.test(html)) {
+    throw new ScrapeBlockedError("Amazon showed a robot check instead of the product list.");
+  }
   return html;
 }
