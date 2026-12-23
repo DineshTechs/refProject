@@ -10,22 +10,29 @@ import { getMarketplace } from "@/lib/amazon/marketplaces";
 import { audit } from "@/lib/audit";
 import { getAudienceInterests } from "@/lib/audience/interests";
 import { effectivePermissions } from "@/lib/auth/permissions";
+import { BAD_SEO, MAX_SEO_TRIES, pickRepairs, triesUsedUp, type Tries } from "@/lib/autopilot/repair";
 import { lastSlot, nextSlot, planSearches, type PlannedSearch } from "@/lib/autopilot/plan";
 import { db } from "@/lib/db";
 import { FLIPKART_MARKETPLACE } from "@/lib/flipkart/url";
+import type { StageState } from "@/lib/import/stages";
+import { runProductSeo } from "@/lib/products/service";
 import { rateLimit } from "@/lib/rate-limit";
 import type { ListItem } from "@/lib/scraper/amazon-list";
 import { FindLimitError, findProducts, importFoundProducts, onSite } from "@/lib/scraper/find-products";
 import { STORES, type Store } from "@/lib/scraper/stores";
+import { completeProductSeo } from "@/lib/seo/complete";
+import type { SeoReport } from "@/lib/seo/score";
 import { getSettings, saveSettings, type Settings } from "@/lib/settings";
 import { appButton, esc, sendMessage, siteBase } from "@/lib/telegram/api";
 import { reportWhenDone } from "@/lib/telegram/notify";
 
 /**
- * Autopilot adds products on a schedule. Each run is an AIContentJob that the
+ * Autopilot adds products on a schedule, and first improves a few products
+ * already on the site whose SEO is bad (limits in repair.ts). Each run is an AIContentJob that the
  * background worker takes through these steps, saving its state after each one:
  * plan the searches, look in the stores (or on the web when they block the
- * server), let AI choose, queue the imports, and wait for them.
+ * server), let AI choose, queue the imports, wait for them, and finish the SEO
+ * of every product that was added, drafts included.
  *
  * The normal import pipeline does the rest, with its rule that only a product
  * whose facts come from its store page or an official API is published without
@@ -33,6 +40,8 @@ import { reportWhenDone } from "@/lib/telegram/notify";
  */
 
 export const RUN_JOB = "autopilot_run";
+/** One per SEO try of a product, so the tries can be counted. `output` keeps the texts from before it. */
+const SEO_JOB = "autopilot_seo";
 const OPEN = ["QUEUED", "RUNNING"] as const;
 const WAIT_SECONDS = 15;
 const MAX_WAIT_MS = 3 * 60 * 60_000;
@@ -53,7 +62,7 @@ class LaterError extends Error {
 /** The run was stopped while it worked. */
 class GoneError extends Error {}
 
-type Step = "plan" | "find" | "web" | "blocked" | "choose" | "import" | "wait" | "done";
+type Step = "repair" | "plan" | "find" | "web" | "blocked" | "choose" | "import" | "wait" | "seo" | "done";
 type Found = { item: ListItem; words: string };
 
 type RunState = {
@@ -74,6 +83,10 @@ type RunState = {
   picks: Found[];
   jobIds: string[];
   waitingSince?: number;
+  /** Products already on the site to improve, and what came of it. */
+  repairs?: { id: string; title: string; before: number; after?: number; fixed: string[]; problem: string | null; done: boolean }[];
+  /** SEO work done, by product id. Missing in runs from before Dec 23, 2026. */
+  seo?: Record<string, { fixed: string[]; problem: string | null }>;
   notes: string[];
 };
 
@@ -99,7 +112,7 @@ async function startRun(settings: Settings<"autopilot">, manual: boolean): Promi
   // A run still waiting for a store page is replaced by the new one.
   await db.aIContentJob.updateMany({ where: { kind: RUN_JOB, status: "PARTIAL" }, data: { status: "CANCELLED", finishedAt: new Date() } });
   const turn = await db.aIContentJob.count({ where: { kind: RUN_JOB } });
-  const state: RunState = { settings, manual, turn, step: "plan", searches: [], at: 0, found: [], existing: 0, blocked: [], unanswered: [], picks: [], jobIds: [], notes: [] };
+  const state: RunState = { settings, manual, turn, step: "repair", searches: [], at: 0, found: [], existing: 0, blocked: [], unanswered: [], picks: [], jobIds: [], notes: [] };
   await db.aIContentJob.create({ data: { kind: RUN_JOB, output: asJson(state) } });
   return true;
 }
@@ -136,6 +149,7 @@ export async function continueWithPage(id: string, items: ListItem[]) {
 // ---------------------------------------------------------------- what the admin page shows
 
 const STEP_LABEL: Record<Step, string> = {
+  repair: "Improving SEO of existing products",
   plan: "Planning",
   find: "Looking in the stores",
   web: "Searching the web",
@@ -143,6 +157,7 @@ const STEP_LABEL: Record<Step, string> = {
   choose: "Choosing products",
   import: "Adding products",
   wait: "Collecting details and writing",
+  seo: "Fixing the SEO",
   done: "Finished",
 };
 
@@ -153,21 +168,41 @@ async function spentThisMonth() {
   return sumGroups(groups, prices).cost;
 }
 
+/** Products whose SEO is still bad after the last try. */
+async function needsPerson() {
+  const tries = await seoTries();
+  const ids = [...tries.keys()].filter((id) => triesUsedUp(tries, id));
+  const products = await db.product.findMany({
+    where: { ...notArchived, id: { in: ids }, seoScore: { lt: BAD_SEO } },
+    orderBy: { seoScore: "asc" },
+    take: 50,
+    select: { id: true, title: true, status: true, seoScore: true, seoIssues: true },
+  });
+  const weight = { error: 0, warning: 1, info: 2 };
+  return products.map(({ seoIssues, ...p }) => ({
+    ...p,
+    status: p.status as string,
+    issues: ((seoIssues as SeoReport | null)?.issues ?? []).toSorted((a, b) => weight[a.severity] - weight[b.severity]).slice(0, 3).map((i) => i.message),
+  }));
+}
+
 export async function autopilotStatus() {
-  const [settings, spent, rows] = await Promise.all([
+  const [settings, spent, needsYou, rows] = await Promise.all([
     getSettings("autopilot"),
     spentThisMonth(),
+    needsPerson(),
     db.aIContentJob.findMany({ where: { kind: RUN_JOB }, orderBy: { createdAt: "desc" }, take: 15 }),
   ]);
   const runs = rows.map((row) => ({ row, s: row.output as unknown as RunState }));
   const imports = await db.importJob.findMany({
     where: { id: { in: runs.flatMap((r) => r.s.jobIds) } },
-    select: { id: true, status: true, error: true, input: true, product: { select: { id: true, title: true, status: true, seoScore: true } } },
+    select: { id: true, status: true, error: true, input: true, stages: true, product: { select: { id: true, title: true, status: true, seoScore: true, seoIssues: true } } },
   });
   return {
     enabled: settings.enabled,
     nextRun: settings.enabled ? nextSlot(settings, new Date()).toISOString() : null,
     spent,
+    needsYou,
     runs: runs.map(({ row, s }) => ({
       id: row.id,
       at: row.createdAt.toISOString(),
@@ -177,10 +212,26 @@ export async function autopilotStatus() {
       error: row.error,
       notes: s.notes,
       searches: s.searches.map((x) => x.words),
+      repairs: (s.repairs ?? []).filter((r) => r.done),
       blocked: row.status === "PARTIAL" && s.blocked[0] ? s.blocked[0] : null,
       products: s.jobIds.flatMap((id) => {
         const j = imports.find((x) => x.id === id);
-        return j ? [{ jobId: id, status: j.status as string, error: j.error, title: j.product?.title ?? j.input, product: j.product && { id: j.product.id, status: j.product.status as string, seoScore: j.product.seoScore } }] : [];
+        if (!j) return [];
+        const p = j.product;
+        const done = p && s.seo?.[p.id];
+        // What the import itself fixed is in its log.
+        const log = ((j.stages ?? []) as unknown as StageState[]).find((x) => x.key === "seo")?.message?.split("Fixed: ")[1]?.split("; ") ?? [];
+        const open = ((p?.seoIssues as SeoReport | null)?.issues ?? []).filter((i) => i.severity !== "info").map((i) => i.message);
+        return [
+          {
+            jobId: id,
+            status: j.status as string,
+            error: j.error,
+            title: p?.title ?? j.input,
+            product: p && { id: p.id, status: p.status as string, seoScore: p.seoScore },
+            seo: done ? { fixed: [...new Set([...log, ...done.fixed])], open, problem: done.problem } : null,
+          },
+        ];
       }),
     })),
   };
@@ -214,14 +265,69 @@ const addFound = (s: RunState, items: ListItem[], words: string) => {
 /** Newest products of the site, so AI does not add the same model again under another listing. */
 const siteTitles = async (take: number) => (await db.product.findMany({ where: { status: { not: "ARCHIVED" } }, orderBy: { createdAt: "desc" }, take, select: { title: true } })).map((p) => p.title);
 
-async function plan(s: RunState) {
-  const { adminId, keywords, trends, season, audience } = s.settings;
+/** How often Autopilot has worked on the SEO of each product. */
+async function seoTries(): Promise<Tries> {
+  const rows = await db.aIContentJob.groupBy({ by: ["productId"], where: { kind: SEO_JOB }, _count: { _all: true }, _max: { createdAt: true } });
+  return new Map(rows.flatMap((r) => (r.productId && r._max.createdAt ? [[r.productId, { count: r._count._all, last: r._max.createdAt }] as const] : [])));
+}
+
+/** One counted try. It is recorded before the work starts, so a crash can never lead to endless tries. */
+async function trySeo(id: string, s: RunState) {
+  const { title, ...before } = await db.product.findUniqueOrThrow({
+    where: { id },
+    select: { title: true, seoScore: true, shortDescription: true, overview: true, highlights: true, pros: true, cons: true, faqs: true, seo: { select: { metaTitle: true, metaDescription: true, ogTitle: true, ogDescription: true } } },
+  });
+  const row = await db.aIContentJob.create({ data: { kind: SEO_JOB, status: "RUNNING", productId: id, output: asJson({ title, before }) } });
+  const r = await completeProductSeo(id, () => checkSpending(s)).catch((e: Error) => ({ fixed: [], problem: e.message }));
+  await db.aIContentJob.updateMany({ where: { id: row.id }, data: { status: r.problem ? "FAILED" : "COMPLETED", error: r.problem, finishedAt: new Date() } });
+  return r;
+}
+
+const notArchived = { status: { not: "ARCHIVED" as const } };
+
+/** Improves one product already on the site per call. */
+async function repair(s: RunState) {
+  if (!s.repairs) {
+    await checkOwner(s);
+    s.repairs = [];
+    if (s.settings.repairSeo) {
+      const unscored = await db.product.findMany({ where: { ...notArchived, seoScore: null }, select: { id: true }, take: 200 });
+      for (const { id } of unscored) await runProductSeo(id);
+      const bad = await db.product.findMany({ where: { ...notArchived, seoScore: { lt: BAD_SEO } }, select: { id: true, title: true, status: true, seoScore: true } });
+      s.repairs = pickRepairs(bad, await seoTries(), new Date()).map((p) => ({ id: p.id, title: p.title, before: p.seoScore!, fixed: [], problem: null, done: false }));
+    }
+  }
+  const next = s.repairs.find((r) => !r.done);
+  if (!next) {
+    s.step = "plan";
+    return;
+  }
+  await checkSpending(s);
+  next.done = true;
+  try {
+    const { fixed, problem } = await trySeo(next.id, s);
+    const { seoScore } = await db.product.findUniqueOrThrow({ where: { id: next.id }, select: { seoScore: true } });
+    Object.assign(next, { fixed, problem, after: seoScore ?? undefined });
+  } catch (e) {
+    // Deleted meanwhile, for example.
+    next.problem = (e as Error).message;
+  }
+}
+
+/** Autopilot works in someone's name, and only while that person may add products. */
+async function checkOwner(s: RunState) {
+  const { adminId } = s.settings;
   const admin = await db.admin.findUnique({ where: { id: adminId }, select: { isActive: true, role: true, permissions: true } });
   if (!admin?.isActive || !effectivePermissions(admin.role, admin.permissions).includes("products")) {
     throw new AutopilotError("The person who set up Autopilot can no longer add products. Someone else has to save its settings.");
   }
   if (!(await aiConfigured())) throw new AutopilotError("Add an AI key in AI Settings first.");
   await checkSpending(s);
+}
+
+async function plan(s: RunState) {
+  const { keywords, trends, season, audience } = s.settings;
+  await checkOwner(s);
   // One source without ideas is no reason to skip the others.
   const ideas = async (on: boolean, label: string, get: () => Promise<string[]>) => {
     if (!on) return [];
@@ -330,7 +436,25 @@ async function importPicks(s: RunState) {
 async function wait(s: RunState) {
   const busy = await db.importJob.count({ where: { id: { in: s.jobIds }, status: { in: [...OPEN] } } });
   if (busy && Date.now() - (s.waitingSince ?? 0) < MAX_WAIT_MS) throw new LaterError(WAIT_SECONDS);
-  s.step = "done";
+  s.step = "seo";
+}
+
+/** Finishes the SEO of one added product per call. A product it cannot help is noted and never stops the run. */
+async function seo(s: RunState) {
+  s.seo ??= {};
+  const jobs = await db.importJob.findMany({ where: { id: { in: s.jobIds }, status: { in: ["COMPLETED", "PARTIAL"] }, productId: { not: null } }, select: { productId: true } });
+  const next = jobs.find((j) => !s.seo![j.productId!]);
+  if (!next) {
+    s.step = "done";
+    return;
+  }
+  const id = next.productId!;
+  try {
+    s.seo[id] = await trySeo(id, s);
+  } catch (e) {
+    // Deleted meanwhile, for example.
+    s.seo[id] = { fixed: [], problem: (e as Error).message };
+  }
 }
 
 /** The Telegram chat of the person Autopilot works for, when they linked one and want messages. */
@@ -355,6 +479,9 @@ async function tell(s: RunState, text: string) {
 async function runJob(job: AIContentJob, s: RunState) {
   while (true) {
     switch (s.step) {
+      case "repair":
+        await repair(s);
+        break;
       case "plan":
         await plan(s);
         break;
@@ -370,18 +497,24 @@ async function runJob(job: AIContentJob, s: RunState) {
       case "choose":
         await choose(s);
         break;
-      case "import": {
+      case "import":
         await importPicks(s);
-        await save(job, s);
-        const chat = await chatOf(s);
-        if (chat) await reportWhenDone(s.jobIds, chat).catch((e: Error) => console.error("[autopilot] could not report to Telegram", e.message));
         break;
-      }
       case "wait":
         await wait(s);
         break;
-      case "done":
-        return save(job, s, { status: "COMPLETED", error: null, finishedAt: new Date(), lockedAt: null });
+      case "seo":
+        await seo(s);
+        break;
+      case "done": {
+        await save(job, s, { status: "COMPLETED", error: null, finishedAt: new Date(), lockedAt: null });
+        // Sent last, so the message shows the final SEO scores.
+        const gaveUp = (await needsPerson()).filter((p) => s.repairs?.some((r) => r.id === p.id)).length;
+        if (gaveUp) await tell(s, `${gaveUp} product${gaveUp === 1 ? " still has" : "s still have"} bad SEO after ${MAX_SEO_TRIES} tries. Open Autopilot to see what is missing.`);
+        const chat = s.jobIds.length ? await chatOf(s) : null;
+        if (chat) await reportWhenDone(s.jobIds, chat).catch((e: Error) => console.error("[autopilot] could not report to Telegram", e.message));
+        return;
+      }
     }
     await save(job, s);
   }

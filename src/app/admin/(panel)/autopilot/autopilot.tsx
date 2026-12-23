@@ -13,6 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { BAD_SEO, MAX_REPAIRS, MAX_SEO_TRIES } from "@/lib/autopilot/repair";
 import { FREQUENCIES } from "@/lib/autopilot/plan";
 import type { AutopilotStatus } from "@/lib/autopilot/run";
 import { STORES, type Store } from "@/lib/scraper/stores";
@@ -158,7 +159,10 @@ export function Autopilot({
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Settings</CardTitle>
-          <CardDescription>Products already on the site are left out, and AI skips accessories, duplicates and unsuitable products.</CardDescription>
+          <CardDescription>
+            Products already on the site are left out, and AI skips accessories, duplicates and unsuitable products. The SEO of every product it adds is fixed by itself, drafts included: search title and description,
+            social tags, picture texts, headings, and any part that is thin or missing.
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
           <div className="grid gap-4 md:grid-cols-4">
@@ -227,6 +231,12 @@ export function Autopilot({
           </div>
 
           <div className="space-y-3 text-sm">
+            <Choice
+              checked={form.repairSeo}
+              onChange={(repairSeo) => set({ repairSeo })}
+              label="Also fix products already on the site that have bad SEO"
+              text={`Only products with an SEO score below ${BAD_SEO}, up to ${MAX_REPAIRS} per run and at most ${MAX_SEO_TRIES} tries per product. Thin or missing texts are written by AI; live products change without asking you.`}
+            />
             {canSearch ? <Choice checked={form.webSearch} onChange={(webSearch) => set({ webSearch })} label="Search the web when a store blocks the server" text="Uses your AI key's paid web search, to find products and their specifications." /> : null}
             <Choice
               checked={form.telegram}
@@ -241,6 +251,31 @@ export function Autopilot({
           </Button>
         </CardContent>
       </Card>
+
+      {status.needsYou.length ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Bad SEO that needs you</CardTitle>
+            <CardDescription>
+              Still below {BAD_SEO} after {MAX_SEO_TRIES} tries. Autopilot leaves these alone now. They disappear from this list once you improve them.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="space-y-3 text-sm">
+              {status.needsYou.map((p) => (
+                <li key={p.id} className="flex flex-wrap items-center gap-2">
+                  <Link href={`/admin/products/${p.id}`} className="min-w-0 max-w-xl truncate text-primary hover:underline">
+                    {p.title}
+                  </Link>
+                  <StatusBadge value={p.status} />
+                  <ScoreBadge score={p.seoScore} />
+                  <p className="w-full text-xs text-muted-foreground">{p.issues.join(" ")}</p>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card>
         <CardHeader>
@@ -309,11 +344,37 @@ function RunRow({ run, busy, onPaste }: { run: Run; busy: boolean; onPaste: (ite
                 <span className="min-w-0 max-w-xl truncate">{p.title}</span>
               )}
               <StatusBadge value={p.product && !ACTIVE.includes(p.status) && p.status !== "FAILED" ? p.product.status : p.status} />
-              {p.product && !ACTIVE.includes(p.status) ? <ScoreBadge score={p.product.seoScore} /> : null}
+              {p.product && !ACTIVE.includes(p.status) ? <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">SEO <ScoreBadge score={p.product.seoScore} /></span> : null}
               {p.error && p.status === "FAILED" ? <span className="text-xs text-red-600">{p.error}</span> : null}
+              {p.seo ? (
+                <p className="w-full text-xs break-words text-muted-foreground">
+                  SEO done automatically. {p.seo.fixed.length ? `Fixed: ${p.seo.fixed.join("; ")}.` : "Nothing needed fixing after writing."}
+                  {p.seo.problem ? <span className="block text-amber-700 dark:text-amber-300">Could not write the missing parts: {p.seo.problem}</span> : null}
+                  {p.seo.open.length ? <span className="block text-amber-700 dark:text-amber-300">Needs you: {p.seo.open.join(" ")}</span> : null}
+                </p>
+              ) : null}
             </li>
           ))}
         </ul>
+      ) : null}
+      {run.repairs.length ? (
+        <div>
+          <p className="font-medium">SEO of products already on the site</p>
+          <ul className="mt-1 space-y-1">
+            {run.repairs.map((r) => (
+              <li key={r.id}>
+                <span className="flex flex-wrap items-center gap-2">
+                  <Link href={`/admin/products/${r.id}`} className="min-w-0 max-w-xl truncate text-primary hover:underline">
+                    {r.title}
+                  </Link>
+                  <ScoreBadge score={r.before} /> <span className="text-xs text-muted-foreground">to</span> <ScoreBadge score={r.after} />
+                </span>
+                <span className="block text-xs break-words text-muted-foreground">{r.fixed.length ? `Fixed: ${r.fixed.join("; ")}.` : "Nothing could be fixed automatically."}</span>
+                {r.problem ? <span className="block text-xs text-amber-700 dark:text-amber-300">Could not write the missing parts: {r.problem}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
       {run.notes.length ? (
         <ul className="list-disc space-y-0.5 pl-5 text-xs break-words text-muted-foreground">

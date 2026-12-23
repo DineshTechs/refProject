@@ -190,6 +190,8 @@ export const autopilotSettingsSchema = z.object({
   season: z.boolean().default(true),
   audience: z.boolean().default(false),
   publish: z.boolean().default(false),
+  /** Also improve products already on the site whose SEO is bad. */
+  repairSeo: z.boolean().default(true),
   /** Paid web search when a store blocks the server. */
   webSearch: z.boolean().default(true),
   telegram: z.boolean().default(true),
