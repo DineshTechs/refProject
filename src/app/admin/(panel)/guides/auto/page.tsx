@@ -19,7 +19,7 @@ export default async function AutoGuidesPage() {
   const missing = [
     ...(aiReady ? [] : [{ href: "/admin/settings/ai", label: "Add an AI key", why: "guides are written by AI, so nothing can be made without it." }]),
     ...(aiReady && !canSearch
-      ? [{ href: "/admin/settings/ai", label: "Add a Claude or OpenAI key", why: "only these can search the web. Until then topics are AI suggestions, not search results." }]
+      ? [{ href: "/admin/settings/ai", label: "Optional: add a Claude or OpenAI key", why: "for web search. Your current AI key (such as Gemini) suggests topics, picks products and writes the guides, but Google's terms do not allow using Gemini's web search to collect topics and ASINs. Without web search, you paste the Amazon or Flipkart page when the store blocks the server." }]
       : []),
     ...(amazon.partnerTag ? [] : [{ href: "/admin/settings/amazon", label: "Set your Amazon tracking ID", why: "without it Amazon products get no affiliate link." }]),
   ];
@@ -36,7 +36,7 @@ export default async function AutoGuidesPage() {
       />
       {missing.length ? (
         <Alert className="mb-4 border-amber-300 bg-amber-50 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
-          <AlertTitle>Set up first</AlertTitle>
+          <AlertTitle>{aiReady && amazon.partnerTag ? "Good to know" : "Set up first"}</AlertTitle>
           <AlertDescription>
             <ul>
               {missing.map((m) => (

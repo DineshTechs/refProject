@@ -96,14 +96,14 @@ export function AutoGuides({ initial, aiReady, canSearch }: { initial: AutoGuide
         <CardHeader>
           <CardTitle className="text-base">1. Choose topics</CardTitle>
           <CardDescription>
-            {canSearch ? "Searches the web for the budget guides people in India look for now. Uses your AI key's paid web search." : "Topics are suggested by AI."} Guides you already have
+            {canSearch ? "Searches the web for the budget guides people in India look for now. Uses your AI key's paid web search." : "AI suggests budget guides for this season. These are its own ideas, not web search results."} Guides you already have
             are marked.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-center gap-3">
             <Button onClick={() => send({ action: "search" })} disabled={busy || search.running || !aiReady}>
-              {search.running ? <Loader2 className="animate-spin" /> : <Search />} {search.running ? "Searching…" : "Search latest"}
+              {search.running ? <Loader2 className="animate-spin" /> : <Search />} {search.running ? "Searching…" : canSearch ? "Search latest" : "Suggest latest topics"}
             </Button>
             {search.at ? (
               <span className="text-xs text-muted-foreground" suppressHydrationWarning>
@@ -151,7 +151,9 @@ export function AutoGuides({ initial, aiReady, canSearch }: { initial: AutoGuide
         <CardHeader>
           <CardTitle className="text-base">2. Create the guides</CardTitle>
           <CardDescription>
-            The products come from what current guides on the web recommend, with the ASIN taken from the pages found, and from the store&apos;s own search within the budget.
+            {canSearch
+              ? "The products come from what current guides on the web recommend, with the ASIN taken from the pages found, and from the store's own search within the budget."
+              : "The products come from the store's own search within the budget. If the store blocks the server, you paste its page once per guide."}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -350,7 +352,8 @@ function Blocked({ id, blocked, busy, send }: { id: string; blocked: NonNullable
       <p className="flex gap-2">
         <AlertTriangle className="mt-0.5 size-4 shrink-0" />
         <span>
-          {blocked.error.replace(/[.\s]*$/, ".")} {blocked.found.length ? `The web search gave the store link of only one product (${blocked.found.join(", ")}).` : "The web search gave no usable store links."} Do one of these to go on:
+          {blocked.error.replace(/[.\s]*$/, ".")} {blocked.found.length ? `The web search gave the store link of only one product (${blocked.found.join(", ")}).` : blocked.searched ? "The web search gave too few store links." : ""}{" "}
+          {blocked.models.length ? "Do one of these to go on:" : "To go on:"}
         </span>
       </p>
       <ol className="list-decimal space-y-1 pl-5">

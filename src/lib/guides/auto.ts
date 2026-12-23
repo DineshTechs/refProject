@@ -225,7 +225,7 @@ export async function autoGuideStatus() {
         sources: s.research?.sources ?? [],
         blocked:
           j.status === "PARTIAL" && s.blocked
-            ? { ...s.blocked, max: s.topic.budget, found: s.research?.products.map((p) => p.title) ?? [], models: (s.research?.models ?? []).filter((m) => !s.research?.products.some((p) => p.title === m)).slice(0, 10) }
+            ? { ...s.blocked, max: s.topic.budget, searched: !!s.research, found: s.research?.products.map((p) => p.title) ?? [], models: (s.research?.models ?? []).filter((m) => !s.research?.products.some((p) => p.title === m)).slice(0, 10) }
             : null,
         guide: g
           ? { id: g.id, slug: g.slug, status: g.status as string, seoScore: g.seoScore, products: g.items.length, drafts: g.items.filter((i) => i.product.status !== "PUBLISHED").length,
@@ -256,7 +256,7 @@ async function save(job: AIContentJob, state: GuideJobState, data: Prisma.AICont
 
 async function research(s: GuideJobState) {
   s.research = null;
-  if (!(await webResearchAvailable())) s.notes.push("Not searched on the web: that needs a Claude or OpenAI key in AI Settings.");
+  if (!(await webResearchAvailable())) s.notes.push("Not searched on the web, because that needs a Claude or OpenAI key. The products come from the store's own list.");
   else {
     try {
       s.research = await researchTopic(s.topic);

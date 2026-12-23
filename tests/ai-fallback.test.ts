@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Each fake provider's behaviour for the current test, keyed by API key.
-const behaviour = new Map<string, () => unknown>();
+const behaviour = new Map<string, (req?: { max_completion_tokens?: number }) => unknown>();
 
 vi.mock("@/lib/db", () => ({ db: { aPIRequestLog: { create: () => Promise.resolve() } } }));
 
@@ -10,10 +10,10 @@ vi.mock("openai", () => {
     apiKey: string;
     chat = {
       completions: {
-        create: async () => {
+        create: async (req: { max_completion_tokens?: number }) => {
           const fn = behaviour.get(this.apiKey);
           if (!fn) throw new Error("no behaviour");
-          return fn();
+          return fn(req);
         },
       },
     };
@@ -112,6 +112,18 @@ describe("AI provider fallback", () => {
     behaviour.set("key-g", okOpenAI({ ok: true }));
     const res = await call([provider("e"), provider("f", "anthropic"), provider("g", "gemini")]);
     expect(res.provider).toContain("Gemini");
+  });
+
+  it("leaves Gemini room to think on top of the answer", async () => {
+    const limits: (number | undefined)[] = [];
+    for (const id of ["gem", "oai"])
+      behaviour.set(`key-${id}`, (req) => {
+        limits.push(req?.max_completion_tokens);
+        return okOpenAI({ ok: true })();
+      });
+    await call([provider("gem", "gemini")]);
+    await call([provider("oai")]);
+    expect(limits).toEqual([16000, 2000]);
   });
 
   it("reports every failure when all providers fail", async () => {

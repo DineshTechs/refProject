@@ -111,7 +111,8 @@ async function callOpenAIStyle(p: ResolvedProvider, req: JsonRequest): Promise<C
     client.chat.completions.create({
       model: p.model,
       messages,
-      max_completion_tokens: req.maxTokens,
+      // Gemini counts its thinking towards this limit, so leave room for it on top of the JSON answer.
+      max_completion_tokens: p.type === "gemini" ? Math.max(16000, req.maxTokens) : req.maxTokens,
       ...withTemp,
       response_format:
         mode === "schema"

@@ -10,7 +10,8 @@ import { getAIContext, logAiRequest, providerName, type ResolvedProvider } from 
  * was based on.
  *
  * Claude and OpenAI only. Gemini is left out on purpose: Google's terms for
- * search grounding do not allow collecting its results into a database.
+ * search grounding do not allow collecting its results into a database, or
+ * using it to find links and pages for another purpose (rechecked Dec 23, 2026).
  */
 
 export type WebFacts = { brand: string | null; features: string[]; specs: { name: string; value: string }[]; sources: string[] };
