@@ -346,6 +346,12 @@
       "namedRegex": "^/admin/ai\\-scraper(?:/)?$"
     },
     {
+      "page": "/admin/ai-usage",
+      "regex": "^/admin/ai\\-usage(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/admin/ai\\-usage(?:/)?$"
+    },
+    {
       "page": "/admin/analytics",
       "regex": "^/admin/analytics(?:/)?$",
       "routeKeys": {},
