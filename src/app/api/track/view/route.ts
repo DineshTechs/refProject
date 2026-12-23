@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requestInfo, deviceTypeFromUA } from "@/lib/request";
 import { classifyPath, isBot, referrerHost, trafficSource, visitorHash } from "@/lib/analytics/track";
+import { SESSION_COOKIE } from "@/lib/auth/session";
 import { rateLimit } from "@/lib/rate-limit";
 
 const schema = z.object({ path: z.string().max(300).startsWith("/"), referrer: z.string().max(500).nullable().optional() });
@@ -10,7 +11,8 @@ const schema = z.object({ path: z.string().max(300).startsWith("/"), referrer: z
 /** First-party, cookieless page-view beacon. */
 export async function POST(req: NextRequest) {
   const info = await requestInfo();
-  if (isBot(info.userAgent)) return new Response(null, { status: 204 });
+  // Bots and the site's own team are not the audience.
+  if (isBot(info.userAgent) || req.cookies.has(SESSION_COOKIE)) return new Response(null, { status: 204 });
   let body: unknown;
   try {
     body = JSON.parse((await req.text()).slice(0, 2000));

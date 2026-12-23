@@ -4,6 +4,7 @@ import { requestInfo, deviceTypeFromUA } from "@/lib/request";
 import { isBot, visitorHash } from "@/lib/analytics/track";
 import { marketplaceForHost, SHORT_LINK_HOSTS } from "@/lib/amazon/marketplaces";
 import { isFlipkartHost } from "@/lib/flipkart/url";
+import { SESSION_COOKIE } from "@/lib/auth/session";
 import { idFromUrl, storeOfMarketplace } from "@/lib/affiliate/ids";
 
 function isAmazonUrl(url: string) {
@@ -47,7 +48,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/go/[id]">) {
   const store = storeOfMarketplace(link.marketplace);
   const trackingTag = (idFromUrl(store, link.url) ?? link.trackingTag)?.slice(0, 64) ?? null;
 
-  if (!isBot(info.userAgent) && link.product.status === "PUBLISHED") {
+  if (!isBot(info.userAgent) && !req.cookies.has(SESSION_COOKIE) && link.product.status === "PUBLISHED") {
     after(() =>
       db.affiliateClick
         .create({

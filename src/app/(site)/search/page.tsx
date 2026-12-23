@@ -1,7 +1,11 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { after } from "next/server";
+import { isBot } from "@/lib/analytics/track";
+import { SESSION_COOKIE } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getCategoryTree, getSiteConfig } from "@/lib/public/data";
+import { requestInfo } from "@/lib/request";
 import { searchProducts, type SearchSort } from "@/lib/public/search";
 import { buildMetadata } from "@/lib/seo/metadata";
 import { Breadcrumbs } from "@/components/site/breadcrumbs";
@@ -31,7 +35,8 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
   const page = Math.max(1, Number(sp.page) || 1);
 
   const [{ baseUrl }, cats, res] = await Promise.all([getSiteConfig(), getCategoryTree(), searchProducts({ q, categorySlug: category, brand, sort, page })]);
-  if (q && page === 1) {
+  // Recorded to learn what visitors look for, so not for bots or the site's own team.
+  if (q && page === 1 && !isBot((await requestInfo()).userAgent) && !(await cookies()).has(SESSION_COOKIE)) {
     after(() => db.searchQuery.create({ data: { query: q.toLowerCase().slice(0, 120), resultCount: res.total } }).catch(() => undefined));
   }
 

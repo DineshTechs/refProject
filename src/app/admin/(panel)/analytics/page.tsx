@@ -74,7 +74,7 @@ export default async function AnalyticsPage({ searchParams }: PageProps<"/admin/
     <>
       <PageHeader
         title="Affiliate Analytics"
-        description="Outbound clicks and page views measured on this site (cookieless, bots excluded). Times in IST."
+        description="Outbound clicks and page views measured on this site (cookieless; bots and signed-in team members excluded). Times in IST."
         actions={
           <>
             <Button asChild variant="outline">
