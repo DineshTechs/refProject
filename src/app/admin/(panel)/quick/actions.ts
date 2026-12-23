@@ -7,9 +7,8 @@ import { requirePermission } from "@/lib/auth/session";
 import { quickAdd } from "@/lib/import/quick-add";
 import type { ImportItem } from "@/lib/import/types";
 import { drainQueue } from "@/lib/jobs/queue";
-import { revalidatePublic } from "@/lib/products/service";
 import { rateLimit } from "@/lib/rate-limit";
-import { applySeoFixes } from "@/lib/seo/apply-autofix";
+import { describeFix, fixProductSeoNow } from "@/lib/seo/fix-now";
 
 /** Adds the products linked in the text, with details, content and SEO done by the import. */
 export async function quickAddAction(text: string, mode: "DRAFT" | "PUBLISH"): Promise<{ items: ImportItem[]; error?: string }> {
@@ -22,12 +21,12 @@ export async function quickAddAction(text: string, mode: "DRAFT" | "PUBLISH"): P
   return { items };
 }
 
-/** The safe automatic SEO fixes for one product. */
-export async function fixProductSeoAction(id: string): Promise<{ message: string }> {
+/** Fixes one product's SEO: missing details, safe fixes, then AI writing for thin texts. */
+export async function fixProductSeoAction(id: string): Promise<{ message: string; ok: boolean }> {
   const admin = await requirePermission("products");
-  const { changes, published, slug } = await applySeoFixes(String(id));
-  if (published && changes.length) revalidatePublic(slug);
-  await audit({ adminId: admin.id, action: "seo.autofix", entityType: "Product", entityId: id, details: { fixes: changes.length } });
+  if (!(await rateLimit(`ai:${admin.id}`, 30, 300)).ok) return { ok: false, message: "Too many fixes at once. Wait a few minutes and try again." };
+  const r = await fixProductSeoNow(String(id));
+  await audit({ adminId: admin.id, action: "seo.autofix", entityType: "Product", entityId: id, details: { fixes: r.fixed.length, before: r.before, after: r.after } });
   revalidatePath("/admin/quick");
-  return { message: changes.length ? `Fixed: ${changes.join("; ")}` : "Nothing left to fix automatically." };
+  return { ok: !r.problem && !r.open.length, message: describeFix(r) };
 }

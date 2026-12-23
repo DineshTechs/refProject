@@ -132,7 +132,9 @@ export function QuickControls({
                       disabled={!!busy}
                       onClick={() =>
                         run(`seo:${d.id}`, async () => {
-                          toast.success((await fixProductSeoAction(d.id)).message);
+                          const r = await fixProductSeoAction(d.id);
+                          (r.ok ? toast.success : toast.warning)(r.message, { duration: 12000 });
+                          router.refresh();
                         })
                       }
                     >
