@@ -272,6 +272,12 @@
       "namedRegex": "^/admin/affiliate\\-ids(?:/)?$"
     },
     {
+      "page": "/admin/ai-scraper",
+      "regex": "^/admin/ai\\-scraper(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/admin/ai\\-scraper(?:/)?$"
+    },
+    {
       "page": "/admin/analytics",
       "regex": "^/admin/analytics(?:/)?$",
       "routeKeys": {},
@@ -402,6 +408,24 @@
       "regex": "^/api/admin/affiliate\\-ids/export(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/api/admin/affiliate\\-ids/export(?:/)?$"
+    },
+    {
+      "page": "/api/admin/ai-scraper/find",
+      "regex": "^/api/admin/ai\\-scraper/find(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/admin/ai\\-scraper/find(?:/)?$"
+    },
+    {
+      "page": "/api/admin/ai-scraper/ideas",
+      "regex": "^/api/admin/ai\\-scraper/ideas(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/admin/ai\\-scraper/ideas(?:/)?$"
+    },
+    {
+      "page": "/api/admin/ai-scraper/import",
+      "regex": "^/api/admin/ai\\-scraper/import(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/admin/ai\\-scraper/import(?:/)?$"
     },
     {
       "page": "/api/admin/analytics/export",
