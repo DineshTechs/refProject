@@ -376,6 +376,12 @@
       "namedRegex": "^/admin/guides(?:/)?$"
     },
     {
+      "page": "/admin/guides/auto",
+      "regex": "^/admin/guides/auto(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/admin/guides/auto(?:/)?$"
+    },
+    {
       "page": "/admin/import",
       "regex": "^/admin/import(?:/)?$",
       "routeKeys": {},
@@ -518,6 +524,12 @@
       "regex": "^/api/admin/analytics/export(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/api/admin/analytics/export(?:/)?$"
+    },
+    {
+      "page": "/api/admin/auto-guides",
+      "regex": "^/api/admin/auto\\-guides(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/admin/auto\\-guides(?:/)?$"
     },
     {
       "page": "/api/admin/import",
