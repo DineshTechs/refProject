@@ -478,6 +478,12 @@
       "namedRegex": "^/admin/settings/amazon(?:/)?$"
     },
     {
+      "page": "/admin/settings/cuelinks",
+      "regex": "^/admin/settings/cuelinks(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/admin/settings/cuelinks(?:/)?$"
+    },
+    {
       "page": "/admin/settings/flipkart",
       "regex": "^/admin/settings/flipkart(?:/)?$",
       "routeKeys": {},
