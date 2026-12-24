@@ -490,6 +490,12 @@
       "namedRegex": "^/admin/settings/flipkart(?:/)?$"
     },
     {
+      "page": "/admin/settings/myntra",
+      "regex": "^/admin/settings/myntra(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/admin/settings/myntra(?:/)?$"
+    },
+    {
       "page": "/admin/settings/telegram",
       "regex": "^/admin/settings/telegram(?:/)?$",
       "routeKeys": {},
