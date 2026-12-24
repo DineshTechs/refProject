@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { permissionForPath } from "@/lib/auth/permissions";
-import { gapOf, needsSeoWork, notGoodEnough, personMustAct, type Draft } from "@/lib/autopilot/draft-rules";
+import { deletableAt, gapOf, needsSeoWork, notGoodEnough, personMustAct, type Draft, type Try } from "@/lib/autopilot/draft-rules";
 import { BAD_SEO, MAX_REPAIRS, MAX_SEO_TRIES, pickRepairs } from "@/lib/autopilot/repair";
 import { lastSlot, MAX_SEARCHES, nextSlot, planSearches } from "@/lib/autopilot/plan";
 import { storeQuerySchema } from "@/lib/scraper/query-schema";
-import { autopilotSettingsSchema } from "@/lib/settings";
+import { autopilotSettingsSchema, settingSchemas } from "@/lib/settings";
 
 vi.mock("@/lib/db", () => ({ db: {} }));
 const { sectionsToWrite } = await import("@/lib/seo/complete");
@@ -134,5 +134,49 @@ describe("publishing drafts", () => {
   it("counts an unclear answer of the AI check as not passed", () => {
     expect(readCheck({ ok: true, problems: [] })).toBeNull();
     for (const bad of [null, {}, { ok: "true", problems: [] }, { ok: false, problems: [] }, { ok: true, problems: ["Wrong model."] }]) expect(readCheck(bad)).not.toBeNull();
+  });
+});
+
+describe("deleting drafts that could not be fixed", () => {
+  const since = at("2026-12-01T09:00");
+  const draft = { status: "DRAFT", publishedAt: null as Date | null, missingFields: ["image"] };
+  const t = (kind: Try["kind"], when: string, change: Partial<Try> = {}): Try => ({ kind, status: "COMPLETED", error: null, at: at(when), ...change });
+  const failed = [t("fill", "2026-12-02T09:00"), t("fill", "2026-12-03T09:00")];
+  const when = (p: Partial<typeof draft> = {}, o = {}) => deletableAt({ ...draft, ...p }, { tries: failed, inUse: false, changed: new Date(0), since, days: 7, ...o });
+
+  it("counts the days from the last try, a later edit, or the moment it was switched on", () => {
+    expect(when()).toEqual(at("2026-12-10T09:00"));
+    expect(when({}, { changed: at("2026-12-05T09:00") })).toEqual(at("2026-12-12T09:00"));
+    expect(when({}, { since: at("2026-12-20T09:00") })).toEqual(at("2026-12-27T09:00"));
+  });
+
+  it("never deletes what was live, is marked, is in a guide or was never tried", () => {
+    expect(when({ publishedAt: new Date() })).toBeNull();
+    expect(when({ status: "REVIEW" })).toBeNull();
+    expect(when({}, { inUse: true })).toBeNull();
+    expect(when({}, { tries: [] })).toBeNull();
+  });
+
+  it("does not blame the draft for a missing affiliate ID or category, or a failing AI", () => {
+    expect(when({ missingFields: ["affiliateLink"] })).toBeNull();
+    expect(when({ missingFields: ["category"] })).toBeNull();
+    expect(when({}, { tries: [...failed, t("check", "2026-12-04T09:00", { status: "FAILED", error: "It could not be checked: no credit" })] })).toBeNull();
+    expect(when({}, { tries: [...failed, t("seo", "2026-12-04T09:00", { status: "FAILED", error: "no credit" })] })).toBeNull();
+    expect(when({}, { tries: [t("check", "2026-12-04T09:00", { status: "FAILED", error: "The page describes other earbuds." })] })).toEqual(at("2026-12-11T09:00"));
+  });
+});
+
+describe("settings saved before the two parts were split", () => {
+  const read = (v: object) => settingSchemas.autopilot.parse(v);
+
+  it("keep working the same way", () => {
+    const old = { enabled: true, everyHours: 12, hour: 7, since: "2026-12-20T00:00:00.000Z", publishDrafts: false, repairSeo: true };
+    expect(read(old)).toMatchObject({ enabled: true, publishNew: false, publishDrafts: false, fixDrafts: true, fixEveryHours: 12, fixHour: 7, fixSince: old.since, deleteSince: null, deleteAfterDays: 7 });
+    expect(read({ ...old, enabled: false }).fixDrafts).toBe(false);
+  });
+
+  it("are left alone once they are split, and start switched off", () => {
+    expect(read({ enabled: true, fixDrafts: false, publishDrafts: false })).toMatchObject({ fixDrafts: false, publishNew: true });
+    expect(read({})).toMatchObject({ enabled: false, fixDrafts: false });
   });
 });

@@ -13,7 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { MAX_CHECKS, MAX_DRAFTS } from "@/lib/autopilot/draft-rules";
+import { MAX_CHECKS } from "@/lib/autopilot/draft-rules";
 import { BAD_SEO, MAX_REPAIRS, MAX_SEO_TRIES } from "@/lib/autopilot/repair";
 import { FREQUENCIES } from "@/lib/autopilot/plan";
 import type { AutopilotStatus } from "@/lib/autopilot/run";
@@ -25,9 +25,10 @@ const SELECT = "h-9 w-full rounded-lg border bg-background px-2 text-sm";
 const ACTIVE = ["QUEUED", "RUNNING"];
 const STORE_CHOICES: Record<string, Store[]> = { both: ["amazon", "flipkart"], amazon: ["amazon"], flipkart: ["flipkart"] };
 
-type Form = Omit<Settings<"autopilot">, "adminId" | "since" | "hold">;
+type Form = Omit<Settings<"autopilot">, "adminId" | "since" | "fixSince" | "deleteSince" | "hold">;
 type Run = AutopilotStatus["runs"][number];
 
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { dateStyle: "medium", timeZone: "Asia/Kolkata" });
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
 const hourLabel = (h: number) => `${h % 12 || 12}:00 ${h < 12 ? "am" : "pm"}`;
 const clamp = (v: string, min: number, max: number, fallback: number) => Math.min(max, Math.max(min, Math.round(Number(v)) || fallback));
@@ -54,11 +55,14 @@ export function Autopilot({
   const [form, setForm] = useState(initial);
   const [keywords, setKeywords] = useState(initial.keywords.join("\n"));
   const [perRun, setPerRun] = useState(String(initial.perRun));
+  const [perCheck, setPerCheck] = useState(String(initial.draftsPerRun));
+  const [days, setDays] = useState(String(initial.deleteAfterDays));
   const [limit, setLimit] = useState(String(initial.monthlyLimit));
   const [busy, setBusy] = useState(false);
   const set = (change: Partial<Form>) => setForm({ ...form, ...change });
 
-  const active = status.runs.some((r) => ACTIVE.includes(r.status));
+  const active = status.runs.find((r) => ACTIVE.includes(r.status));
+  const working = !!active;
   const count = clamp(perRun, 1, 20, 5);
 
   const refresh = useCallback(async () => {
@@ -70,9 +74,9 @@ export function Autopilot({
   }, [adminFetch]);
 
   useEffect(() => {
-    const t = setInterval(refresh, active ? 4000 : 60_000);
+    const t = setInterval(refresh, working ? 4000 : 60_000);
     return () => clearInterval(t);
-  }, [active, refresh]);
+  }, [working, refresh]);
 
   const send = async (json: object): Promise<boolean> => {
     setBusy(true);
@@ -87,104 +91,71 @@ export function Autopilot({
     }
   };
 
-  const save = async (enabled = form.enabled) => {
+  const save = async (change: Partial<Form> = {}) => {
     const settings: Form = {
       ...form,
-      enabled,
+      ...change,
       keywords: [...new Set(keywords.split("\n").map((k) => k.trim()).filter((k) => k.length >= 2))].slice(0, 50),
       perRun: count,
+      draftsPerRun: clamp(perCheck, 1, 30, 10),
+      deleteAfterDays: clamp(days, 1, 365, 7),
       monthlyLimit: clamp(limit, 1, 10_000, 10),
     };
     if (!(await send({ action: "save", settings }))) return false;
     setForm(settings);
     setKeywords(settings.keywords.join("\n"));
     setPerRun(String(settings.perRun));
+    setPerCheck(String(settings.draftsPerRun));
+    setDays(String(settings.deleteAfterDays));
     setLimit(String(settings.monthlyLimit));
     return true;
   };
 
-  const toggle = async (on: boolean) => {
-    if (await save(on)) toast.success(on ? "Autopilot is on." : "Autopilot is off.");
+  const toggle = async (key: "enabled" | "fixDrafts", on: boolean) => {
+    if (await save({ [key]: on })) toast.success(`${key === "enabled" ? "Adding new products" : "Fixing drafts"} is ${on ? "on" : "off"}.`);
   };
-  const runNow = async () => {
-    if ((await save()) && (await send({ action: "run" }))) toast.success("Started. You can leave this page.");
+  const runNow = async (part: Run["part"]) => {
+    if ((await save()) && (await send({ action: "run", part }))) toast.success("Started. You can leave this page.");
   };
+  const saveButton = (
+    <Button onClick={async () => (await save()) && toast.success("Saved.")} disabled={busy}>
+      {busy ? <Loader2 className="animate-spin" /> : <Save />} Save settings
+    </Button>
+  );
+  const head = (part: Run["part"], key: "enabled" | "fixDrafts", title: string, text: string) => (
+    <CardHeader>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <label className="flex cursor-pointer items-center gap-3">
+          <Switch checked={form[key]} onCheckedChange={(on) => toggle(key, on)} disabled={busy || (!aiReady && !form[key])} aria-label={title} />
+          <CardTitle className="text-base">{title}</CardTitle>
+        </label>
+        <span className="text-sm text-muted-foreground">{status.nextRun[part] ? `Next run: ${when(status.nextRun[part])}` : "Off"}</span>
+        <Button className="ml-auto" variant="outline" size="sm" onClick={() => runNow(part)} disabled={busy || working || !aiReady}>
+          <Play /> Run once now
+        </Button>
+      </div>
+      <CardDescription>{text}</CardDescription>
+    </CardHeader>
+  );
 
   return (
     <div className="grid gap-4">
-      <Card>
-        <CardContent className="flex flex-wrap items-center gap-x-6 gap-y-3">
-          <label className="flex cursor-pointer items-center gap-3">
-            <Switch checked={form.enabled} onCheckedChange={toggle} disabled={busy || (!aiReady && !form.enabled)} aria-label="Autopilot" />
-            <span className="font-medium">{form.enabled ? "Autopilot is on" : "Autopilot is off"}</span>
-          </label>
-          <p className="text-sm text-muted-foreground">
-            {status.nextRun ? `Next run: ${when(status.nextRun)}. ` : ""}
-            AI cost this month, whole site: about ${status.spent.toFixed(2)}.
-          </p>
-          <div className="ml-auto flex gap-2">
-            {active ? (
-              <Button variant="outline" onClick={() => send({ action: "stop" })} disabled={busy}>
-                <Square /> Stop this run
-              </Button>
-            ) : (
-              <Button variant="outline" onClick={runNow} disabled={busy || !aiReady}>
-                {busy ? <Loader2 className="animate-spin" /> : <Play />} Run once now
-              </Button>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+      {active ? (
+        <Card>
+          <CardContent className="flex flex-wrap items-center gap-3 text-sm">
+            <Loader2 className="size-4 animate-spin" /> {active.part === "new" ? "New products" : "Fix drafts"}: {active.step}
+            <Button className="ml-auto" variant="outline" size="sm" onClick={() => send({ action: "stop" })} disabled={busy}>
+              <Square /> Stop this run
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card>
-        <CardHeader>
-          <CardTitle className="text-base">What it does when a store blocks the server</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2 text-sm text-muted-foreground">
-          <p>Amazon and Flipkart often refuse automatic visits. Then:</p>
-          <ul className="list-disc space-y-1 pl-5">
-            <li>
-              {canSearch && form.webSearch
-                ? "Autopilot finds products with your AI key's web search instead, using only real store links."
-                : "The run waits, and you paste one store page to let it go on. A Claude or OpenAI key with web search switched on below avoids this."}
-            </li>
-            <li>
-              {apiReady
-                ? "Your Amazon API supplies the details and pictures of Amazon products."
-                : "Products found by web search often have no picture, and those stay drafts until you add one. Connecting the Amazon API later solves this for Amazon products."}
-            </li>
-          </ul>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Settings</CardTitle>
-          <CardDescription>
-            Products already on the site are left out, and AI skips accessories, duplicates and unsuitable products. The SEO of every product it adds is fixed by itself, drafts included: search title and description,
-            social tags, picture texts, headings, and any part that is thin or missing.
-          </CardDescription>
-        </CardHeader>
+        {head("new", "enabled", "New products", "Finds products on Amazon India and Flipkart, picks the good ones, collects their details, writes the content and fixes the SEO. Products already on the site, accessories, duplicates and drafts it deleted before are left out.")}
         <CardContent className="space-y-5">
           <div className="grid gap-4 md:grid-cols-4">
-            <Field label="How often" htmlFor="ap-every">
-              <select id="ap-every" className={SELECT} value={form.everyHours} onChange={(e) => set({ everyHours: Number(e.target.value) as Form["everyHours"] })}>
-                {FREQUENCIES.map((f) => (
-                  <option key={f.hours} value={f.hours}>
-                    {f.label}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Time (India)" htmlFor="ap-hour">
-              <select id="ap-hour" className={SELECT} value={form.hour} onChange={(e) => set({ hour: Number(e.target.value) })}>
-                {Array.from({ length: 24 }, (_, h) => (
-                  <option key={h} value={h}>
-                    {hourLabel(h)}
-                  </option>
-                ))}
-              </select>
-            </Field>
+            <When id="ap" every={form.everyHours} hour={form.hour} onChange={(everyHours, hour) => set({ everyHours, hour })} />
             <Field label="Products per run (up to 20)" htmlFor="ap-count" hint={`At most ${Math.round((count * 720) / form.everyHours)} in 30 days`}>
               <Input id="ap-count" type="number" min={1} max={20} value={perRun} onChange={(e) => setPerRun(e.target.value)} />
             </Field>
@@ -207,13 +178,83 @@ export function Autopilot({
             </Field>
           </fieldset>
 
-          <div className="grid gap-4 md:grid-cols-2">
-            <Field label="Drafts, old and new" htmlFor="ap-mode" hint={form.publishDrafts ? undefined : "Autopilot then publishes nothing by itself."}>
-              <select id="ap-mode" className={SELECT} value={form.publishDrafts ? "publish" : "draft"} onChange={(e) => set({ publishDrafts: e.target.value === "publish" })}>
-                <option value="draft">Leave them for my review</option>
-                <option value="publish">Check them and publish the ones that pass</option>
-              </select>
+          <div className="max-w-md">
+            <Publish
+              id="ap-new"
+              label="After adding a product"
+              value={form.publishNew}
+              onChange={(publishNew) => set({ publishNew })}
+              publish="Check it and publish it when it passes"
+              keep="Leave it as a draft"
+              hint={form.fixDrafts && form.publishDrafts ? "“Fix drafts” below is set to publish, so it can publish these drafts later." : "You publish them yourself."}
+            />
+          </div>
+
+          <div className="space-y-2 rounded-md border p-3 text-sm text-muted-foreground">
+            <p className="font-medium text-foreground">When a store blocks the server</p>
+            <p>
+              Amazon and Flipkart often refuse automatic visits.{" "}
+              {canSearch && form.webSearch
+                ? "Autopilot then finds products with your AI key's web search, using only real store links."
+                : "The run then waits, and you paste one store page to let it go on. A Claude or OpenAI key with web search switched on below avoids this."}
+            </p>
+            <p>
+              {apiReady
+                ? "Your Amazon API supplies the details and pictures of Amazon products."
+                : "Products found by web search often have no picture, and those stay drafts until you add one. Connecting the Amazon API later solves this for Amazon products."}
+            </p>
+          </div>
+          {saveButton}
+        </CardContent>
+      </Card>
+
+      <Card>
+        {head(
+          "fix",
+          "fixDrafts",
+          "Fix drafts",
+          `Fills what a draft is missing, fixes its SEO and publishes it when it passes. Missing categories, links, names, pictures and details come from your site and the stores; pictures and details are never made up. To pass, a draft needs a picture, an affiliate link, a category, complete texts and an SEO score of ${BAD_SEO} or more, and AI must find that its texts match the product. Products you took offline or marked for review are left alone.`,
+        )}
+        <CardContent className="space-y-5">
+          <div className="grid gap-4 md:grid-cols-4">
+            <When id="ap-fix" every={form.fixEveryHours} hour={form.fixHour} onChange={(fixEveryHours, fixHour) => set({ fixEveryHours, fixHour })} />
+            <Field label="Drafts per run (up to 30)" htmlFor="ap-drafts">
+              <Input id="ap-drafts" type="number" min={1} max={30} value={perCheck} onChange={(e) => setPerCheck(e.target.value)} />
             </Field>
+            <Publish id="ap-mode" label="When a draft is fixed" value={form.publishDrafts} onChange={(publishDrafts) => set({ publishDrafts })} publish="Publish it when it passes" keep="Leave it for my review" hint="You publish them yourself." />
+          </div>
+          <div className="space-y-3 text-sm">
+            <Choice
+              checked={form.deleteDrafts}
+              onChange={(deleteDrafts) => set({ deleteDrafts })}
+              label="Delete drafts it could not fix"
+              text="Only after its tries are used up and the days below have passed. Never drafts you keep, took offline, marked for review or used in a guide or comparison, and never because of a missing category or affiliate link. Deleting cannot be undone; the run lists what was deleted, with its store link."
+            />
+            {form.deleteDrafts ? (
+              <div className="max-w-56 pl-6">
+                <Field label="Days to wait" htmlFor="ap-days" hint="Counted from its last try or your last edit.">
+                  <Input id="ap-days" type="number" min={1} max={365} value={days} onChange={(e) => setDays(e.target.value)} />
+                </Field>
+              </div>
+            ) : null}
+            <Choice
+              checked={form.repairSeo}
+              onChange={(repairSeo) => set({ repairSeo })}
+              label="Also fix live products that have bad SEO"
+              text={`Only products with an SEO score below ${BAD_SEO}, up to ${MAX_REPAIRS} per run and at most ${MAX_SEO_TRIES} tries per product. Thin or missing texts are written by AI, and a missing category is set whatever the score. They change without asking you.`}
+            />
+          </div>
+          {saveButton}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">For both</CardTitle>
+          <CardDescription>AI cost this month, whole site: about ${status.spent.toFixed(2)}.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <div className="max-w-md">
             <Field
               label="Stop when the site's AI cost this month reaches (US$)"
               htmlFor="ap-limit"
@@ -230,14 +271,7 @@ export function Autopilot({
               <Input id="ap-limit" type="number" min={1} max={10000} value={limit} onChange={(e) => setLimit(e.target.value)} />
             </Field>
           </div>
-
           <div className="space-y-3 text-sm">
-            <Choice
-              checked={form.repairSeo}
-              onChange={(repairSeo) => set({ repairSeo })}
-              label="Also fix products already on the site that have bad SEO"
-              text={`Only products with an SEO score below ${BAD_SEO}, up to ${MAX_REPAIRS} per run and at most ${MAX_SEO_TRIES} tries per product. Thin or missing texts are written by AI, and a missing category is set whatever the score. Live products change without asking you.`}
-            />
             {canSearch ? <Choice checked={form.webSearch} onChange={(webSearch) => set({ webSearch })} label="Search the web when a store blocks the server" text="Uses your AI key's paid web search, to find products and their specifications." /> : null}
             <Choice
               checked={form.telegram}
@@ -246,14 +280,11 @@ export function Autopilot({
               text={telegramLinked ? "Sent to the Telegram account linked to your admin account." : "Works after you link Telegram on the My Account page."}
             />
           </div>
-
-          <Button onClick={async () => (await save()) && toast.success("Saved.")} disabled={busy}>
-            {busy ? <Loader2 className="animate-spin" /> : <Save />} Save settings
-          </Button>
+          {saveButton}
         </CardContent>
       </Card>
 
-      <Drafts drafts={status.drafts} on={form.publishDrafts} busy={busy} send={send} />
+      <Drafts drafts={status.drafts} on={form.fixDrafts} busy={busy} send={send} />
 
       {status.needsYou.length ? (
         <Card>
@@ -293,7 +324,7 @@ export function Autopilot({
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-muted-foreground">No runs yet. Press “Run once now” to try it.</p>
+            <p className="text-sm text-muted-foreground">No runs yet. Press “Run once now” in either part to try it.</p>
           )}
         </CardContent>
       </Card>
@@ -302,7 +333,7 @@ export function Autopilot({
 }
 
 function Drafts({ drafts, on, busy, send }: { drafts: AutopilotStatus["drafts"]; on: boolean; busy: boolean; send: (json: object) => Promise<boolean> }) {
-  if (!on || !(drafts.next.count + drafts.stay.count + drafts.held.count)) return null;
+  if (!(drafts.next.count + drafts.stay.count + drafts.held.count)) return null;
   const lists = [
     { ...drafts.next, title: "Will be checked", action: "Keep as draft", json: (id: string) => ({ action: "hold", id, hold: true }) },
     { ...drafts.stay, title: "Stay drafts for now", action: "Check again", json: (id: string) => ({ action: "recheck", id }) },
@@ -313,8 +344,8 @@ function Drafts({ drafts, on, busy, send }: { drafts: AutopilotStatus["drafts"];
       <CardHeader>
         <CardTitle className="text-base">Drafts</CardTitle>
         <CardDescription>
-          Each run checks up to {MAX_DRAFTS} of these besides the products it adds. It first fills what is missing: the category from the ones you have, the affiliate link from your ID, and the name, picture and details from the store when it can read them. It never makes up details or pictures. A draft goes live when it has a picture, an affiliate link, a category and complete texts, its SEO score is {BAD_SEO} or more, and AI finds
-          that its details match the product. AI looks at most {MAX_CHECKS} times at a draft. Products you took offline or marked for review are left alone.
+          {on ? "" : "“Fix drafts” is off, so nothing happens to these until you switch it on or run it once. "}
+          Autopilot looks at most {MAX_CHECKS} times at a draft, then waits for you to press “Check again”.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5 text-sm">
@@ -326,14 +357,20 @@ function Drafts({ drafts, on, busy, send }: { drafts: AutopilotStatus["drafts"];
               </p>
               <ul className="mt-2 max-h-96 space-y-2 overflow-y-auto">
                 {l.rows.map((d) => (
-                  <li key={d.id} className="flex items-start gap-3">
-                    <div className="min-w-0 flex-1">
+                  <li key={d.id} className="flex flex-wrap items-start gap-x-3 gap-y-2">
+                    <div className="min-w-0 flex-1 basis-56">
                       <Link href={`/admin/products/${d.id}`} className="block truncate text-primary hover:underline">
                         {d.title}
                       </Link>
                       {d.reason ? <p className="text-xs break-words text-muted-foreground">{d.reason}</p> : null}
+                      {d.deleteAt ? <p className="text-xs text-red-600 dark:text-red-400">Will be deleted by the first run after {day(d.deleteAt)}.</p> : null}
                     </div>
                     <ScoreBadge score={d.seoScore} />
+                    {d.deleteAt ? (
+                      <Button type="button" variant="outline" size="sm" onClick={() => send({ action: "hold", id: d.id, hold: true })} disabled={busy}>
+                        Keep as draft
+                      </Button>
+                    ) : null}
                     {l.action !== "Check again" || d.recheck ? (
                       <Button type="button" variant="outline" size="sm" onClick={() => send(l.json(d.id))} disabled={busy}>
                         {l.action}
@@ -348,6 +385,42 @@ function Drafts({ drafts, on, busy, send }: { drafts: AutopilotStatus["drafts"];
         )}
       </CardContent>
     </Card>
+  );
+}
+
+function When({ id, every, hour, onChange }: { id: string; every: Form["everyHours"]; hour: number; onChange: (every: Form["everyHours"], hour: number) => void }) {
+  return (
+    <>
+      <Field label="How often" htmlFor={`${id}-every`}>
+        <select id={`${id}-every`} className={SELECT} value={every} onChange={(e) => onChange(Number(e.target.value) as Form["everyHours"], hour)}>
+          {FREQUENCIES.map((f) => (
+            <option key={f.hours} value={f.hours}>
+              {f.label}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Time (India)" htmlFor={`${id}-hour`}>
+        <select id={`${id}-hour`} className={SELECT} value={hour} onChange={(e) => onChange(every, Number(e.target.value))}>
+          {Array.from({ length: 24 }, (_, h) => (
+            <option key={h} value={h}>
+              {hourLabel(h)}
+            </option>
+          ))}
+        </select>
+      </Field>
+    </>
+  );
+}
+
+function Publish({ id, label, value, onChange, publish, keep, hint }: { id: string; label: string; value: boolean; onChange: (v: boolean) => void; publish: string; keep: string; hint: string }) {
+  return (
+    <Field label={label} htmlFor={id} hint={value ? undefined : hint}>
+      <select id={id} className={SELECT} value={value ? "publish" : "draft"} onChange={(e) => onChange(e.target.value === "publish")}>
+        <option value="publish">{publish}</option>
+        <option value="draft">{keep}</option>
+      </select>
+    </Field>
   );
 }
 
@@ -370,7 +443,9 @@ function RunRow({ run, busy, onPaste }: { run: Run; busy: boolean; onPaste: (ite
   return (
     <li className="space-y-2 py-4 text-sm first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">{when(run.at)}</span>
+        <span className="font-medium">
+          {run.part === "new" ? "New products" : "Fix drafts"}, {when(run.at)}
+        </span>
         <StatusBadge value={run.status === "PARTIAL" ? "NEEDS_YOU" : run.status} />
         {active ? (
           <span className="inline-flex items-center gap-1 text-muted-foreground">
@@ -409,6 +484,25 @@ function RunRow({ run, busy, onPaste }: { run: Run; busy: boolean; onPaste: (ite
             </li>
           ))}
         </ul>
+      ) : null}
+      {run.deleted.length ? (
+        <div>
+          <p className="font-medium">Deleted drafts: {run.deleted.length}</p>
+          <ul className="mt-1 space-y-1">
+            {run.deleted.map((d) => (
+              <li key={d.id}>
+                {d.url?.startsWith("https://") ? (
+                  <a href={d.url} target="_blank" rel="noopener noreferrer nofollow" className="text-primary hover:underline">
+                    {d.title}
+                  </a>
+                ) : (
+                  d.title
+                )}
+                <span className="block text-xs break-words text-muted-foreground">{d.reason}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
       {run.checked.length ? (
         <div>

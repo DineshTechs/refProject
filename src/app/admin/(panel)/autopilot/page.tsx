@@ -25,10 +25,8 @@ export default async function AutopilotPage() {
     getSettings("flipkart"),
     db.admin.findUnique({ where: { id: admin.id }, select: { telegramId: true } }),
   ]);
-  const { adminId, since, hold, ...form } = settings;
-  void adminId;
-  void since;
-  void hold;
+  const { adminId, since, fixSince, deleteSince, hold, ...form } = settings;
+  void [adminId, since, fixSince, deleteSince, hold];
   const missing = [
     ...(aiReady ? [] : [{ href: "/admin/settings/ai", label: "Add an AI key", why: "Autopilot cannot choose products or write about them without it." }]),
     ...(amazon.partnerTag ? [] : [{ href: "/admin/settings/amazon", label: "Set your Amazon tracking ID", why: "without it Amazon products get no affiliate link." }]),
@@ -36,7 +34,7 @@ export default async function AutopilotPage() {
   ];
   return (
     <>
-      <PageHeader title="Autopilot" description="Adds new products by itself on the schedule you choose: it finds them on Amazon India and Flipkart, picks the good ones, collects their details, writes the content and fixes the SEO." />
+      <PageHeader title="Autopilot" description="Works by itself on the schedule you choose. It has two parts, each with its own switch and settings: one finds and adds new products, the other fixes and publishes your drafts." />
       {missing.length ? (
         <Alert className="mb-4 border-amber-300 bg-amber-50 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
           <AlertTitle>Set up first</AlertTitle>

@@ -2,13 +2,13 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { checkDraftFacts } from "@/lib/ai/autopilot-picks";
 import { applyGeneratedContent, generateProductContent } from "@/lib/ai/product-content";
-import { gapOf, MAX_CHECKS, MAX_DRAFTS, MAX_FILLS, needsSeoWork, NO_NAME, notGoodEnough, personMustAct, type Draft } from "@/lib/autopilot/draft-rules";
+import { deletableAt, gapOf, MAX_CHECKS, MAX_FILLS, needsSeoWork, NO_NAME, notGoodEnough, personMustAct, type Draft, type Try } from "@/lib/autopilot/draft-rules";
 import { fillGaps, hasGaps, type FillOutput } from "@/lib/autopilot/gaps";
 import { MAX_SEO_TRIES, rested } from "@/lib/autopilot/repair";
 import { CHECK_JOB, countTries, FILL_JOB, SEO_JOB, trySeo } from "@/lib/autopilot/seo-tries";
 import { db } from "@/lib/db";
 import type { ManualDetails } from "@/lib/import/pipeline";
-import { refreshCompleteness, runProductSeo, setProductStatus } from "@/lib/products/service";
+import { deleteProducts, refreshCompleteness, runProductSeo, setProductStatus } from "@/lib/products/service";
 import { applySeoFixes } from "@/lib/seo/apply-autofix";
 import type { SeoReport } from "@/lib/seo/score";
 import { getSettings, saveSettings } from "@/lib/settings";
@@ -18,6 +18,7 @@ import { getSettings, saveSettings } from "@/lib/settings";
  * passes when it has a name, picture, link and category, its SEO score is
  * good, and AI finds that the texts, the known facts and the listing's own
  * name describe the same product. Everything else stays a draft, with a reason.
+ * Drafts it could not fix are deleted after a waiting time, when that is on.
  */
 
 const select = { id: true, title: true, status: true, publishedAt: true, missingFields: true, seoScore: true, seoIssues: true } as const;
@@ -27,17 +28,19 @@ const OPEN = { status: { in: ["DRAFT" as const, "REVIEW" as const] } };
 const AGAIN = "Autopilot tries once more in a later run.";
 const lower = (s: string) => s.trim().toLowerCase();
 
-export type DraftRow = { id: string; title: string; seoScore: number | null; reason: string | null; /** A person can let Autopilot look again. */ recheck: boolean };
+export type DraftRow = { id: string; title: string; seoScore: number | null; reason: string | null; /** Tries are used up; a person can let Autopilot look again. */ recheck: boolean; /** When it will be deleted. */ deleteAt?: string };
+const READY = "It is ready. Publish it yourself, or let Autopilot publish drafts.";
 
 /** Every draft: the ones the next run checks (in that order), the ones that stay, and the ones a person keeps back. */
 export async function draftOverview(): Promise<{ next: DraftRow[]; stay: DraftRow[]; held: DraftRow[] }> {
-  const [{ hold }, drafts, checks, seo, fills] = await Promise.all([
+  const [settings, drafts, checks, seo, fills] = await Promise.all([
     getSettings("autopilot"),
     db.product.findMany({ where: OPEN, select, orderBy: { createdAt: "asc" } }),
     countTries(CHECK_JOB),
     countTries(SEO_JOB),
     countTries(FILL_JOB),
   ]);
+  const { hold, publishDrafts } = settings;
   const [live, results] = await Promise.all([
     db.product.findMany({ where: { status: "PUBLISHED" }, select: { title: true } }),
     db.aIContentJob.findMany({ where: { kind: CHECK_JOB, status: { not: "CANCELLED" }, productId: { in: drafts.map((d) => d.id) } }, orderBy: { createdAt: "asc" }, select: { productId: true, error: true, output: true } }),
@@ -59,22 +62,83 @@ export async function draftOverview(): Promise<{ next: DraftRow[]; stay: DraftRo
     else if (gap && (fills.get(row.id)?.count ?? 0) >= MAX_FILLS) add(out.stay, gap, true);
     else if (gap && !rested(fills, row.id, now)) add(out.stay, `${gap} ${AGAIN}`);
     else if (gap) add(out.next, null);
-    else if (checked >= MAX_CHECKS || lastCheck?.final) add(out.stay, lastCheck?.error ?? "It did not pass the check.", true);
+    else if (!publishDrafts && !needsSeoWork(p)) add(out.stay, notGoodEnough(p) ?? READY);
+    else if (publishDrafts && (checked >= MAX_CHECKS || lastCheck?.final)) add(out.stay, lastCheck?.error ?? "It did not pass the check.", true);
     else if (needsSeoWork(p) && (seo.get(row.id)?.count ?? 0) >= MAX_SEO_TRIES) add(out.stay, notGoodEnough(p) ?? "Its SEO could not be fixed.", true);
-    else if (!rested(checks, row.id, now) || (needsSeoWork(p) && !rested(seo, row.id, now))) add(out.stay, `${(checked && lastCheck?.error) || notGoodEnough(p) || "It did not pass the check."} ${AGAIN}`);
+    else if ((publishDrafts && !rested(checks, row.id, now)) || (needsSeoWork(p) && !rested(seo, row.id, now))) add(out.stay, `${(checked && lastCheck?.error) || notGoodEnough(p) || "It did not pass the check."} ${AGAIN}`);
     else add(out.next, null);
   }
+  if (settings.fixDrafts && settings.deleteDrafts) await addDeleteDates(drafts, out.stay.filter((d) => d.recheck), settings);
   return out;
+}
+
+const TRY: Record<string, Try["kind"]> = { [CHECK_JOB]: "check", [SEO_JOB]: "seo", [FILL_JOB]: "fill" };
+
+async function addDeleteDates(drafts: Row[], failed: DraftRow[], settings: { deleteAfterDays: number; deleteSince: string | null }) {
+  if (!failed.length) return;
+  const ids = failed.map((d) => d.id);
+  const [jobs, edits, used, busy] = await Promise.all([
+    db.aIContentJob.findMany({ where: { productId: { in: ids }, kind: { in: Object.keys(TRY) }, status: { not: "CANCELLED" } }, select: { productId: true, kind: true, status: true, error: true, createdAt: true } }),
+    db.auditLog.groupBy({ by: ["entityId"], where: { entityType: "Product", entityId: { in: ids } }, _max: { createdAt: true } }),
+    // A guide or comparison may be waiting for it.
+    db.product.findMany({ where: { id: { in: ids }, OR: [{ guideItems: { some: {} } }, { comparisonItems: { some: {} } }] }, select: { id: true } }),
+    db.importJob.findMany({ where: { productId: { in: ids }, status: { in: ["QUEUED", "RUNNING"] } }, select: { productId: true } }),
+  ]);
+  for (const d of failed) {
+    const at = deletableAt(drafts.find((p) => p.id === d.id)!, {
+      tries: jobs.filter((j) => j.productId === d.id).map((j) => ({ kind: TRY[j.kind], status: j.status, error: j.error, at: j.createdAt })),
+      inUse: used.some((u) => u.id === d.id) || busy.some((b) => b.productId === d.id),
+      changed: edits.find((e) => e.entityId === d.id)?._max.createdAt ?? new Date(0),
+      since: settings.deleteSince ? new Date(settings.deleteSince) : new Date(),
+      days: settings.deleteAfterDays,
+    });
+    if (at) d.deleteAt = at.toISOString();
+  }
+}
+
+/** Remembers a deleted draft, so Autopilot does not add the same product again. */
+const DELETED_JOB = "autopilot_deleted";
+/** Per run, so a wrong setting can never empty the site at once. */
+const MAX_DELETES = 20;
+export type DeletedDraft = { id: string; asin: string; marketplace: string; title: string; url: string | null; reason: string };
+
+/** Deletes the drafts whose waiting time is over. */
+export async function deleteFailedDrafts(adminId: string): Promise<DeletedDraft[]> {
+  const settings = await getSettings("autopilot");
+  if (!settings.fixDrafts || !settings.deleteDrafts) return [];
+  if (!settings.deleteSince) {
+    await saveSettings("autopilot", { ...settings, deleteSince: new Date().toISOString() });
+    return [];
+  }
+  const now = new Date();
+  const due = (await draftOverview()).stay.filter((d) => d.deleteAt && new Date(d.deleteAt) <= now).slice(0, MAX_DELETES);
+  const gone: DeletedDraft[] = [];
+  for (const { id, title, reason } of due) {
+    // Read again: someone may have published or changed it a moment ago.
+    const p = await db.product.findFirst({ where: { id, status: "DRAFT", publishedAt: null }, select: { asin: true, marketplace: true, detailPageUrl: true, affiliateLinks: { select: { url: true }, take: 1 } } });
+    if (!p) continue;
+    const row: DeletedDraft = { id, asin: p.asin, marketplace: p.marketplace, title, url: p.detailPageUrl ?? p.affiliateLinks[0]?.url ?? null, reason: reason ?? "" };
+    await db.aIContentJob.create({ data: { kind: DELETED_JOB, status: "COMPLETED", output: row as unknown as Prisma.InputJsonValue, finishedAt: now } });
+    await deleteProducts([id], adminId);
+    gone.push(row);
+  }
+  return gone;
+}
+
+/** Store ids of the drafts Autopilot deleted. */
+export async function deletedIds(marketplace: string): Promise<Set<string>> {
+  const rows = await db.aIContentJob.findMany({ where: { kind: DELETED_JOB }, select: { output: true } });
+  return new Set(rows.map((r) => r.output as unknown as DeletedDraft).filter((d) => d.marketplace === marketplace).map((d) => d.asin));
 }
 
 /** A failed check that another look at the same draft would not change. */
 const isFinal = (output: unknown) => (output as { final?: boolean } | null)?.final === true;
 
 /** The existing drafts for this run, without products that are still being imported. */
-export async function draftsForRun(): Promise<string[]> {
+export async function draftsForRun(max: number): Promise<string[]> {
   const ids = (await draftOverview()).next.map((d) => d.id);
   const busy = await db.importJob.findMany({ where: { productId: { in: ids }, status: { in: ["QUEUED", "RUNNING"] } }, select: { productId: true } });
-  return ids.filter((id) => !busy.some((b) => b.productId === id)).slice(0, MAX_DRAFTS);
+  return ids.filter((id) => !busy.some((b) => b.productId === id)).slice(0, max);
 }
 
 export type DraftResult = { id: string; title: string; published: boolean; reason: string | null; fixed: string[] };
@@ -91,8 +155,8 @@ async function blocked(id: string, added: boolean) {
   return { p, reason: gone ?? personMustAct(p, { held: hold.includes(id), titleIsLive: !!twin, added }) };
 }
 
-/** Takes one draft through the check. `added`: this run just imported it and already worked on its SEO. */
-export async function handleDraft(id: string, opts: { adminId: string; added: boolean; webSearch: boolean; maySpend: () => Promise<void> }): Promise<DraftResult> {
+/** Takes one draft through the check. `added`: this run just imported it and already worked on its SEO. `publish` off: it is only fixed. */
+export async function handleDraft(id: string, opts: { adminId: string; added: boolean; publish: boolean; webSearch: boolean; maySpend: () => Promise<void> }): Promise<DraftResult> {
   await refreshCompleteness(id);
   await runProductSeo(id);
   const first = await blocked(id, opts.added);
@@ -124,6 +188,7 @@ export async function handleDraft(id: string, opts: { adminId: string; added: bo
   }
   const weak = gapOf(p) ?? notGoodEnough(p);
   if (weak) return stays(weak);
+  if (!opts.publish) return stays(READY);
 
   const checks = await countTries(CHECK_JOB);
   const last = await db.aIContentJob.findFirst({ where: { kind: CHECK_JOB, productId: id, status: { not: "CANCELLED" } }, orderBy: { createdAt: "desc" }, select: { error: true, output: true } });

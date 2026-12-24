@@ -8,8 +8,8 @@ import { listItemSchema } from "@/lib/scraper/query-schema";
 import { autopilotSettingsSchema, getSettings } from "@/lib/settings";
 
 const schema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("save"), settings: autopilotSettingsSchema.omit({ adminId: true, since: true, hold: true }) }),
-  z.object({ action: z.literal("run") }),
+  z.object({ action: z.literal("save"), settings: autopilotSettingsSchema.omit({ adminId: true, since: true, fixSince: true, deleteSince: true, hold: true }) }),
+  z.object({ action: z.literal("run"), part: z.enum(["new", "fix"]) }),
   z.object({ action: z.literal("stop") }),
   /** Keep a draft back from Autopilot, or give it free again. */
   z.object({ action: z.literal("hold"), id: z.string().min(1).max(60), hold: z.boolean() }),
@@ -31,7 +31,7 @@ export const POST = adminRoute(async (req, _ctx, admin) => {
     switch (body.action) {
       case "save": {
         const { settings } = body;
-        if (settings.enabled && !(await aiConfigured())) return apiError("Add an AI key in AI Settings first.", 409);
+        if ((settings.enabled || settings.fixDrafts) && !(await aiConfigured())) return apiError("Add an AI key in AI Settings first.", 409);
         if (settings.enabled && !settings.keywords.length && !settings.trends && !settings.season && !settings.audience) return apiError("Choose at least one way to find products.");
         // What visitors do is analytics data.
         if (settings.audience && !hasPermission(admin, "analytics") && !(await getSettings("autopilot")).audience) return apiError("You need the Affiliate analytics permission to use audience interest.", 403);
@@ -40,7 +40,7 @@ export const POST = adminRoute(async (req, _ctx, admin) => {
       }
       case "run":
         if (!(await aiConfigured())) return apiError("Add an AI key in AI Settings first.", 409);
-        await runNow(admin.id);
+        await runNow(body.part, admin.id);
         break;
       case "stop":
         await stopRun();

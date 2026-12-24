@@ -176,13 +176,17 @@ export const aiUsageSettingsSchema = z.object({
 });
 
 /** Autopilot: adds products on a schedule without anyone starting it. Saved only by the Autopilot page. */
+const everyHours = z.union([z.literal(6), z.literal(12), z.literal(24), z.literal(72), z.literal(168)]).default(24);
+
+/** Two parts with their own switch and schedule: adding new products, and fixing drafts. */
 export const autopilotSettingsSchema = z.object({
+  // ---- New products
   enabled: z.boolean().default(false),
   /** Who saved it last: the products are added in this person's name. */
   adminId: z.string().max(60).default(""),
   /** The schedule counts from this moment. */
   since: z.string().datetime().default("2026-01-01T00:00:00.000Z"),
-  everyHours: z.union([z.literal(6), z.literal(12), z.literal(24), z.literal(72), z.literal(168)]).default(24),
+  everyHours,
   /** Hour of the day in India. */
   hour: z.number().int().min(0).max(23).default(9),
   perRun: z.number().int().min(1).max(20).default(5),
@@ -191,18 +195,48 @@ export const autopilotSettingsSchema = z.object({
   trends: z.boolean().default(true),
   season: z.boolean().default(true),
   audience: z.boolean().default(false),
-  /** Check drafts, old and new, and publish the ones that pass. Off: Autopilot publishes nothing. */
+  /** Check the added products and publish the ones that pass. Off: they stay drafts. */
+  publishNew: z.boolean().default(true),
+
+  // ---- Fix drafts
+  fixDrafts: z.boolean().default(false),
+  fixSince: z.string().datetime().default("2026-01-01T00:00:00.000Z"),
+  fixEveryHours: everyHours,
+  fixHour: z.number().int().min(0).max(23).default(9),
+  draftsPerRun: z.number().int().min(1).max(30).default(10),
+  /** Publish the drafts that pass. Off: they are only fixed. */
   publishDrafts: z.boolean().default(true),
   /** Drafts (product ids) a person keeps back from it. */
   hold: z.array(z.string().max(60)).max(5000).default([]),
   /** Also improve products already on the site whose SEO is bad. */
   repairSeo: z.boolean().default(true),
+  /** Delete drafts that Autopilot could not fix, this many days after its last try. */
+  deleteDrafts: z.boolean().default(true),
+  deleteAfterDays: z.number().int().min(1).max(365).default(7),
+  /** The days count from this moment at the earliest, so nothing goes right after a change. Set by the first run. */
+  deleteSince: z.string().datetime().nullable().default(null),
+
+  // ---- Both
   /** Paid web search when a store blocks the server. */
   webSearch: z.boolean().default(true),
   telegram: z.boolean().default(true),
   /** No run while the site's estimated AI cost this month (US dollars) is at or above this. */
   monthlyLimit: z.number().min(1).max(10_000).default(10),
 });
+
+/** Settings saved when Autopilot was one switch: the drafts part starts out the way it worked then. */
+export function splitAutopilot(stored: unknown): unknown {
+  const old = stored as Record<string, unknown> | null | undefined;
+  if (!old || typeof old !== "object" || !("enabled" in old) || "fixDrafts" in old) return stored;
+  return {
+    ...old,
+    publishNew: old.publishDrafts,
+    fixDrafts: old.enabled === true && (old.publishDrafts !== false || old.repairSeo !== false),
+    fixSince: old.since,
+    fixEveryHours: old.everyHours,
+    fixHour: old.hour,
+  };
+}
 
 export const settingSchemas = {
   site: siteSettingsSchema,
@@ -216,7 +250,7 @@ export const settingSchemas = {
   google: googleSettingsSchema,
   telegram: telegramSettingsSchema,
   aiUsage: aiUsageSettingsSchema,
-  autopilot: autopilotSettingsSchema,
+  autopilot: z.preprocess(splitAutopilot, autopilotSettingsSchema),
 } as const;
 
 export type SettingGroup = keyof typeof settingSchemas;

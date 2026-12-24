@@ -2,8 +2,6 @@
 import { BAD_SEO } from "@/lib/autopilot/repair";
 import type { SeoIssue } from "@/lib/seo/score";
 
-/** Existing drafts checked per run. Products the run itself added come on top. */
-export const MAX_DRAFTS = 10;
 /** AI checks per draft. After that a person has to look, or press "Check again". */
 export const MAX_CHECKS = 2;
 
@@ -37,8 +35,33 @@ export function gapOf(p: Pick<Draft, "title" | "missingFields">): string | null 
   if (NO_NAME.test(p.title)) return "Its product name is missing and could not be read from the store.";
   if (p.missingFields.includes("image")) return "It has no picture, and none could be read from the store. Add one.";
   if (p.missingFields.includes("affiliateLink")) return "It has no affiliate link, and none could be made. Check your affiliate ID in the settings, or add the link.";
-  if (p.missingFields.includes("category")) return "None of your categories fits it. Choose or add one.";
+  if (p.missingFields.includes("category")) return "It has no category, and none could be set. Choose or add one.";
   return null;
+}
+
+const DAY_MS = 24 * 3600_000;
+/** The AI or the server failed, which says nothing about the draft. */
+const NOT_ITS_FAULT = /^(It could not be checked|The check did not finish)/;
+
+export type Try = { kind: "check" | "seo" | "fill"; status: string; error: string | null; at: Date };
+
+/**
+ * When a draft that Autopilot could not fix may be deleted, or null for never.
+ * Only called for drafts whose tries are used up and that no person keeps back,
+ * took offline or marked. `changed` is the last time a person or import changed it.
+ */
+export function deletableAt(p: Pick<Draft, "status" | "publishedAt" | "missingFields">, opts: { tries: Try[]; inUse: boolean; changed: Date; since: Date; days: number }): Date | null {
+  if (p.status !== "DRAFT" || p.publishedAt || opts.inUse) return null;
+  // Without an affiliate ID in the settings every draft would fail, and a category is missing only when AI did not answer.
+  if (p.missingFields.includes("affiliateLink") || p.missingFields.includes("category")) return null;
+  const last = (kind: Try["kind"]) => opts.tries.filter((t) => t.kind === kind).sort((a, b) => b.at.getTime() - a.at.getTime())[0];
+  const [check, seo, fill] = [last("check"), last("seo"), last("fill")];
+  if (!check && !seo && !fill) return null;
+  if (check && (check.status === "RUNNING" || NOT_ITS_FAULT.test(check.error ?? ""))) return null;
+  // These two end as FAILED only when the work itself broke off.
+  if ([seo, fill].some((t) => t && t.status !== "COMPLETED")) return null;
+  const from = Math.max(opts.since.getTime(), opts.changed.getTime(), ...opts.tries.map((t) => t.at.getTime()));
+  return new Date(from + opts.days * DAY_MS);
 }
 
 /** Errors that new text can solve. */
