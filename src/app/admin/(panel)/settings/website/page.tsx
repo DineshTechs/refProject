@@ -100,6 +100,12 @@ export default async function WebsiteSettingsPage() {
                 label: "Allow publishing products with missing fields",
                 hint: "Affiliate link and title are always required.",
               },
+              {
+                type: "switch",
+                name: "autoAccentColor",
+                label: "Auto-pick product page color from the product image",
+                hint: "On by default. New products get it when imported, existing ones within the hour. A color you set on the product's Images tab is never replaced.",
+              },
             ]}
           />
         </TabsContent>

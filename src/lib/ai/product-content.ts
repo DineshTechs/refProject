@@ -312,6 +312,7 @@ export async function generateProductContent(productId: string, sections: Produc
 
 /** Persists generated content onto a product (used by the import pipeline). */
 import { verifyCategory } from "@/lib/categories/verify";
+import { autoAccent } from "@/lib/accent-auto";
 
 export async function applyGeneratedContent(productId: string, g: Partial<GeneratedFull>) {
   const p = await db.product.findUniqueOrThrow({ where: { id: productId }, include: { images: { orderBy: { position: "asc" } } } });
@@ -374,6 +375,8 @@ export async function applyGeneratedContent(productId: string, g: Partial<Genera
   });
   // Every import that writes content passes here: check the category the import picked by matching words.
   await verifyCategory(productId).catch((e) => console.error(`[category] ${productId}`, e));
+  // New products get their page color right away instead of at the next hourly run.
+  await autoAccent(productId).catch((e) => console.error(`[accent] ${productId}`, e));
 }
 
 /** Converts generated values into product-editor form fields (for section regeneration). */

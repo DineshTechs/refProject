@@ -261,6 +261,8 @@ model Product {
   editorialNote      String?
   /// Product page accent color (#rrggbb), picked from the product image or set by an admin.
   accentColor        String?
+  /// When the accent color was last picked automatically (or the image could not be read).
+  accentTriedAt      DateTime?
   /// When the category was last checked by AI (imports and SEO fixes); null = not checked yet.
   categoryCheckedAt  DateTime?
   /// A person chose the category in the editor: automatic checks leave it alone.

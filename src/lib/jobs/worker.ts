@@ -10,6 +10,7 @@ import { purgeExpiredChallenges } from "@/lib/auth/login-challenge";
 import { purgeExpiredResets } from "@/lib/auth/password-reset";
 import { purgeOldAnalytics } from "@/lib/analytics/retention";
 import { checkAffiliateLinks } from "@/lib/amazon/link-check";
+import { autoAccentBatch } from "@/lib/accent-auto";
 
 let started = false;
 
@@ -93,6 +94,18 @@ export function startWorker(opts: { label: string }) {
     }
   };
   setInterval(housekeeping, 60 * 60_000).unref?.();
+
+  // Product page colors from product images (on by default; see Website Settings > Publishing).
+  const accents = async () => {
+    try {
+      const n = await autoAccentBatch(200);
+      if (n) console.log(`[worker] accent colors picked: ${n}`);
+    } catch (e) {
+      console.error("[worker] accent error", e);
+    }
+  };
+  setInterval(accents, 60 * 60_000).unref?.();
+  setTimeout(() => void accents(), 90_000).unref?.();
   setTimeout(() => void housekeeping(), 15_000).unref?.();
   setTimeout(() => void refresh(), 60_000).unref?.();
 }

@@ -148,6 +148,8 @@ export const publishingSettingsSchema = z.object({
   defaultImportMode: z.enum(["DRAFT", "PUBLISH"]).default("DRAFT"),
   allowPublishIncomplete: z.boolean().default(false),
   minSeoScoreToPublish: z.number().int().min(0).max(100).default(0),
+  /** Product pages take their accent color from the product image when none was set by hand. */
+  autoAccentColor: z.boolean().default(true),
 });
 
 export const complianceSettingsSchema = z.object({
