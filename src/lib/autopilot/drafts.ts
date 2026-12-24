@@ -241,6 +241,7 @@ async function rewrite(id: string) {
 const SOURCE: Record<string, string> = {
   amazon: "read from its Amazon page",
   flipkart: "read from its Flipkart page",
+  myntra: "read from its Myntra page",
   web: "found by a web search for this name, so they may belong to another model",
   title: "taken from the listing's name only",
 };

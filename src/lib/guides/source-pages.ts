@@ -3,6 +3,7 @@ import { lookup } from "node:dns/promises";
 import { BlockList, isIP } from "node:net";
 import type { SearchAnswer } from "@/lib/ai/web-research";
 import { matchModels, readStoreLinks, storeLink, type StoreLink } from "@/lib/guides/web-products";
+import type { Store } from "@/lib/scraper/stores";
 import type { ListItem } from "@/lib/scraper/amazon-list";
 
 /** Reads the articles a web search returned, to find the store links in them. */
@@ -72,6 +73,15 @@ export async function fetchSourcePage(raw: string, fetchImpl: typeof fetch = fet
   return null;
 }
 
+/** The product pages a web search should look for. Flipkart only when it is the only choice, as its pages rarely come up. */
+export function productPages(stores: readonly Store[]): string {
+  const pages = [
+    ...(stores.includes("amazon") ? ["Amazon India product pages (amazon.in/dp)"] : []),
+    ...(stores.includes("myntra") ? ["Myntra product pages (myntra.com links that end in a number and /buy)"] : []),
+  ];
+  return pages.join(" and ") || "Flipkart product pages (flipkart.com links with /p/itm)";
+}
+
 /** The recommended models that a store page or article in the search results links to a product. */
 export async function findModelProducts(models: string[], answer: Pick<SearchAnswer, "sources" | "titles">): Promise<ListItem[]> {
   const direct: StoreLink[] = [];
@@ -79,7 +89,7 @@ export async function findModelProducts(models: string[], answer: Pick<SearchAns
   for (const url of answer.sources) {
     const link = storeLink(url, answer.titles[url]);
     if (link) direct.push(link);
-    else if (!/(?:^|\.)(?:amazon\.[a-z.]+|flipkart\.com|youtube\.com|google\.[a-z.]+)$/i.test(hostOf(url))) articles.push(url);
+    else if (!/(?:^|\.)(?:amazon\.[a-z.]+|flipkart\.com|myntra\.com|youtube\.com|google\.[a-z.]+)$/i.test(hostOf(url))) articles.push(url);
   }
   const pages = await Promise.all(articles.slice(0, MAX_PAGES).map((u) => fetchSourcePage(u)));
   return matchModels(models, [...direct, ...pages.flatMap((p) => (p ? readStoreLinks(p.html, p.url) : []))]);

@@ -9,7 +9,7 @@ export const MAX_CHECKS = 2;
 export const MAX_FILLS = 2;
 
 /** Stand-in names given when an import knew nothing. */
-export const NO_NAME = /^\s*$|^(?:amazon|flipkart) product\b/i;
+export const NO_NAME = /^\s*$|^(?:amazon|flipkart|myntra) product\b/i;
 
 export type Draft = {
   title: string;

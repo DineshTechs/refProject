@@ -5,6 +5,7 @@ import { getMarketplace } from "@/lib/amazon/marketplaces";
 import { db } from "@/lib/db";
 import { flipkartConfigured, searchFlipkartApi } from "@/lib/flipkart/api";
 import { FLIPKART_MARKETPLACE } from "@/lib/flipkart/url";
+import { MYNTRA_MARKETPLACE } from "@/lib/myntra/url";
 import type { ImportItem } from "@/lib/import/types";
 import { enqueueImport } from "@/lib/jobs/queue";
 import { rateLimit } from "@/lib/rate-limit";
@@ -12,12 +13,13 @@ import type { ListItem, PriceRange } from "@/lib/scraper/amazon-list";
 import { fetchAmazonListHtml, ScrapeBlockedError } from "@/lib/scraper/amazon-page";
 import { flipkartKeyword } from "@/lib/scraper/flipkart-list";
 import { fetchFlipkartHtml } from "@/lib/scraper/flipkart-page";
+import { fetchMyntraHtml } from "@/lib/scraper/myntra-page";
 import { withinBudget } from "@/lib/scraper/list-prices";
 import type { listItemSchema } from "@/lib/scraper/query-schema";
-import { STORES, storeListUrl, type StoreQuery } from "@/lib/scraper/stores";
+import { STORES, storeListUrl, type Store, type StoreQuery } from "@/lib/scraper/stores";
 import { getSettings } from "@/lib/settings";
 
-const MAX_PAGES = 3;
+const FETCH: Record<Store, (url: string) => Promise<string>> = { amazon: fetchAmazonListHtml, flipkart: fetchFlipkartHtml, myntra: fetchMyntraHtml };
 
 /** Too many requests to a store in a short time; try again in a minute. */
 export class FindLimitError extends Error {}
@@ -26,11 +28,17 @@ export type FindResult =
   | { items: ListItem[]; found: number; existing: number; url: string; error?: undefined }
   | { blocked: boolean; error: string; url: string; items?: undefined };
 
-/** Which of these store products the site already has. An Amazon product can also carry a Flipkart link. */
+/** The marketplace code products of a store are saved under. */
+export async function marketplaceOf(store: Store): Promise<string> {
+  if (store === "myntra") return MYNTRA_MARKETPLACE;
+  return store === "flipkart" ? FLIPKART_MARKETPLACE : getMarketplace((await getSettings("amazon")).marketplace).code;
+}
+
+/** Which of these store products the site already has. A product can also carry other stores' links. */
 export async function onSite(marketplace: string, ids: string[]): Promise<Set<string>> {
   const [products, links] = await Promise.all([
     db.product.findMany({ where: { marketplace, asin: { in: ids } }, select: { asin: true } }),
-    marketplace === FLIPKART_MARKETPLACE ? db.affiliateLink.findMany({ where: { marketplace, externalId: { in: ids } }, select: { externalId: true } }) : [],
+    marketplace === FLIPKART_MARKETPLACE || marketplace === MYNTRA_MARKETPLACE ? db.affiliateLink.findMany({ where: { marketplace, externalId: { in: ids } }, select: { externalId: true } }) : [],
   ]);
   return new Set([...products.map((p) => p.asin), ...links.flatMap((l) => (l.externalId ? [l.externalId] : []))]);
 }
@@ -50,7 +58,8 @@ async function flipkartApiSearch(keyword: string, price?: PriceRange): Promise<L
 export async function findProducts(search: StoreQuery, limit: number, adminId: string, pasted?: ListItem[], opts: { keepExisting?: boolean } = {}): Promise<FindResult> {
   const price = search.query.kind === "search" ? search.query.price : undefined;
   const marketplace = getMarketplace((await getSettings("amazon")).marketplace);
-  const { label, parseList } = STORES[search.store];
+  const code = await marketplaceOf(search.store);
+  const { label, parseList, pages } = STORES[search.store];
   const url = storeListUrl(search, marketplace.host);
 
   const seen = new Set<string>();
@@ -59,7 +68,7 @@ export async function findProducts(search: StoreQuery, limit: number, adminId: s
   /** Adds the new products of a page; returns how many products it had that were not seen before. */
   const collect = async (list: ListItem[]) => {
     const fresh = list.filter((i) => !seen.has(i.asin) && seen.add(i.asin));
-    const known = await onSite(search.store === "flipkart" ? FLIPKART_MARKETPLACE : marketplace.code, fresh.map((i) => i.asin));
+    const known = await onSite(code, fresh.map((i) => i.asin));
     existing += known.size;
     items.push(...fresh.filter((i) => opts.keepExisting || !known.has(i.asin)));
     return fresh.length;
@@ -73,9 +82,9 @@ export async function findProducts(search: StoreQuery, limit: number, adminId: s
     const all = await rateLimit("scrape:all", 30, 600);
     if (!mine.ok || !all.ok) throw new FindLimitError(`Too many searches in a short time. Wait a minute so ${label} doesn't block the server.`);
     try {
-      for (let page = 1; page <= MAX_PAGES && items.length < limit; page++) {
+      for (let page = 1; page <= pages && items.length < limit; page++) {
         const pageUrl = storeListUrl(search, marketplace.host, page);
-        const html = await (search.store === "flipkart" ? fetchFlipkartHtml(pageUrl) : fetchAmazonListHtml(pageUrl));
+        const html = await FETCH[search.store](pageUrl);
         const list = parseList(html);
         if (!(await collect(price ? withinBudget(list, html, price.max) : list))) break;
       }

@@ -19,7 +19,7 @@ export default async function AutoGuidesPage() {
   const missing = [
     ...(aiReady ? [] : [{ href: "/admin/settings/ai", label: "Add an AI key", why: "guides are written by AI, so nothing can be made without it." }]),
     ...(aiReady && !canSearch
-      ? [{ href: "/admin/settings/ai", label: "Optional: add a Claude or OpenAI key", why: "for web search. Your current AI key (such as Gemini) suggests topics, picks products and writes the guides, but Google's terms do not allow using Gemini's web search to collect topics and ASINs. Without web search, you paste the Amazon or Flipkart page when the store blocks the server." }]
+      ? [{ href: "/admin/settings/ai", label: "Optional: add a Claude or OpenAI key", why: "for web search. Your current AI key (such as Gemini) suggests topics, picks products and writes the guides, but Google's terms do not allow using Gemini's web search to collect topics and ASINs. Without web search, you paste the store's page when the store blocks the server." }]
       : []),
     ...(amazon.partnerTag ? [] : [{ href: "/admin/settings/amazon", label: "Set your Amazon tracking ID", why: "without it Amazon products get no affiliate link." }]),
   ];

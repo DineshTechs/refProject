@@ -9,6 +9,9 @@ import { isFlipkartHost } from "@/lib/flipkart/url";
 import { addPictures, AutoGuideError, autoGuideStatus, continueWithProducts, MAX_GUIDES_AT_ONCE, publishWithProducts, removeGuideJob, retryGuide, startGuideFromTitle, startGuides, startTopicSearch } from "@/lib/guides/auto";
 import { MAX_BUDGET, MIN_BUDGET } from "@/lib/guides/topic";
 import { storeLink } from "@/lib/guides/web-products";
+import { MyntraImportError, resolveMyntraShortUrl } from "@/lib/myntra/import";
+import { isMyntraHost } from "@/lib/myntra/url";
+import { STORE_KEYS } from "@/lib/scraper/stores";
 import { rateLimit } from "@/lib/rate-limit";
 import type { ListItem } from "@/lib/scraper/amazon-list";
 import { listItemSchema, storeImageSchema } from "@/lib/scraper/query-schema";
@@ -22,7 +25,7 @@ const schema = z.discriminatedUnion("action", [
       .array(z.object({ product: z.string().trim().min(2).max(60), budget: z.number().int().min(MIN_BUDGET).max(MAX_BUDGET) }))
       .min(1, "Choose at least one topic.")
       .max(MAX_GUIDES_AT_ONCE),
-    stores: z.array(z.enum(["amazon", "flipkart"])).min(1).max(2),
+    stores: z.array(z.enum(STORE_KEYS)).min(1).max(STORE_KEYS.length),
     count: z.number().int().min(3).max(10),
     publish: z.boolean(),
   }),
@@ -42,6 +45,7 @@ const schema = z.discriminatedUnion("action", [
 async function productFromLink({ model, url }: { model: string; url: string }): Promise<ListItem> {
   let page = url;
   if (isFlipkartHost(url)) page = await resolveFlipkartShortUrl(url);
+  else if (isMyntraHost(url)) page = await resolveMyntraShortUrl(url);
   else {
     const parsed = parseAmazonInput(url);
     if (parsed.kind === "asin") return { asin: parsed.asin, title: model, image: null };
@@ -77,7 +81,7 @@ export const POST = adminRoute(async (req, _ctx, admin) => {
         const limit = await rateLimit(`auto-guides:${admin.id}`, 10, 600);
         if (!limit.ok) return apiError("Too many guides started. Wait a few minutes and try again.", 429);
         if (body.action === "title") {
-          await startGuideFromTitle(body, { stores: ["amazon", "flipkart"], count: 5, publish: false, adminId: admin.id });
+          await startGuideFromTitle(body, { stores: [...STORE_KEYS], count: 5, publish: false, adminId: admin.id });
           return json({ ok: true }, 202);
         }
         const { topics, stores, count, publish } = body;
@@ -104,7 +108,7 @@ export const POST = adminRoute(async (req, _ctx, admin) => {
     }
     return json({ ok: true });
   } catch (e) {
-    if (e instanceof AutoGuideError || e instanceof EditorialError || e instanceof AmazonUrlError || e instanceof FlipkartImportError) return apiError(e.message, 409);
+    if (e instanceof AutoGuideError || e instanceof EditorialError || e instanceof AmazonUrlError || e instanceof FlipkartImportError || e instanceof MyntraImportError) return apiError(e.message, 409);
     throw e;
   }
 }, "guides");

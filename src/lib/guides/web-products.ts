@@ -1,5 +1,5 @@
 /**
- * Finds the store product (ASIN or Flipkart pid) of a recommended model in what
+ * Finds the store product (ASIN, Flipkart pid or Myntra number) of a recommended model in what
  * a web search returned: store pages among the results, and store links inside
  * the articles. An id counts only when it stands in a real link whose own words
  * name exactly that model; ids stated by the AI are never used. Pure.
@@ -7,9 +7,11 @@
 import { parse, type HTMLElement } from "node-html-parser";
 import { extractAsinFromUrl } from "@/lib/amazon/url";
 import { flipkartPageUrl, inspectFlipkartUrl } from "@/lib/flipkart/url";
+import { inspectMyntraUrl, myntraNameFromUrl } from "@/lib/myntra/url";
 import { decodeEntities, type ListItem } from "@/lib/scraper/amazon-list";
 import { fullSizeImage } from "@/lib/scraper/amazon-page";
 import { flipkartImage } from "@/lib/scraper/flipkart-page";
+import { myntraImage } from "@/lib/scraper/myntra-page";
 
 export type StoreLink = { asin: string; url?: string; label: string };
 
@@ -68,6 +70,8 @@ export function storeLink(raw: string, label = ""): StoreLink | null {
     const first = url.pathname.split("/")[1];
     return asin ? { asin, label: label.trim() || (/^(?:dp|gp|exec|o|product-reviews)$/i.test(first) ? "" : slug(first)) } : null;
   }
+  const myntra = inspectMyntraUrl(raw);
+  if (myntra.id && myntra.page) return { asin: myntra.id, url: myntra.page, label: label.trim() || (myntraNameFromUrl(myntra.page) ?? "") };
   const { pid } = inspectFlipkartUrl(raw);
   const page = pid ? flipkartPageUrl(raw) : null;
   return pid && page ? { asin: pid, url: page, label: label.trim() || slug(url.pathname.split("/")[1]) } : null;
@@ -79,8 +83,9 @@ export function readPictures(html: string, products: { id: string; model: string
     .querySelectorAll("img")
     .flatMap((img) => {
       const src = decodeEntities(img.getAttribute("src") ?? "");
-      const url = /^https:\/\/[a-z0-9.-]*(?:media-amazon|ssl-images-amazon)\.com\/images\/I\//i.test(src) ? fullSizeImage(src) : flipkartImage(src);
-      const alt = decodeEntities(img.getAttribute("alt") ?? "");
+      const url = /^https:\/\/[a-z0-9.-]*(?:media-amazon|ssl-images-amazon)\.com\/images\/I\//i.test(src) ? fullSizeImage(src) : (flipkartImage(src) ?? myntraImage(src));
+      // Myntra names its pictures in the title.
+      const alt = decodeEntities(img.getAttribute("alt") || img.getAttribute("title") || "");
       return url && alt ? [{ url, alt }] : [];
     });
   return products.flatMap(({ id, model }) => {
@@ -89,7 +94,7 @@ export function readPictures(html: string, products: { id: string; model: string
   });
 }
 
-const NAMELESS = /^(?:[₹\d,.\s]*|(?:buy|check|view|see|get|shop|order|visit)\b.*|amazon(?:\.in)?|flipkart|.*\b(?:on|at|from) (?:amazon|flipkart)\b.*|here|link|click here|price)$/i;
+const NAMELESS = /^(?:[₹\d,.\s]*|(?:buy|check|view|see|get|shop|order|visit)\b.*|amazon(?:\.in)?|flipkart|myntra|.*\b(?:on|at|from) (?:amazon|flipkart|myntra)\b.*|here|link|click here|price)$/i;
 const text = (e: HTMLElement) => decodeEntities(e.textContent).replace(/\s+/g, " ").trim();
 
 /** Store links in an article, each named by its own text or, for "Buy on Amazon" buttons, the heading above it. */

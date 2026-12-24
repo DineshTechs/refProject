@@ -164,7 +164,7 @@ export function AiScraper({
   const getIdeas = async () => {
     setBusy("ideas");
     try {
-      setIdeas((await adminFetch<{ ideas: string[] }>("/api/admin/ai-scraper/ideas", { method: "POST", json: {} })).ideas);
+      setIdeas((await adminFetch<{ ideas: string[] }>("/api/admin/ai-scraper/ideas", { method: "POST", json: { store } })).ideas);
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -316,7 +316,7 @@ export function AiScraper({
                   ))}
                 </select>
               </Field>
-              <Field label={store === "flipkart" ? "Type of product" : "Amazon department"} htmlFor="ai-department" hint="Your site's category is chosen for each product.">
+              <Field label={store === "amazon" ? "Amazon department" : "Type of product"} htmlFor="ai-department" hint="Your site's category is chosen for each product.">
                 <select id="ai-department" className={SELECT} value={department} onChange={(e) => setDepartment(e.target.value)}>
                   {departments.map((d) => (
                     <option key={d.key} value={d.key}>

@@ -220,7 +220,9 @@ export const autopilotSettingsSchema = z.object({
   /** Hour of the day in India. */
   hour: z.number().int().min(0).max(23).default(9),
   perRun: z.number().int().min(1).max(20).default(5),
-  stores: z.array(z.enum(["amazon", "flipkart"])).min(1, "Choose at least one store.").max(2).default(["amazon", "flipkart"]),
+  stores: z.array(z.enum(["amazon", "flipkart", "myntra"])).min(1, "Choose at least one store.").max(3).default(["amazon", "flipkart", "myntra"]),
+  /** Tells settings saved since Myntra became a choice from older ones (see addMyntra). */
+  myntraOffered: z.literal(true).default(true),
   keywords: z.array(z.string().trim().min(2).max(100)).max(50).default([]),
   trends: z.boolean().default(true),
   season: z.boolean().default(true),
@@ -268,6 +270,13 @@ export function splitAutopilot(stored: unknown): unknown {
   };
 }
 
+/** "Amazon and Flipkart" meant every store before Dec 24, 2026, so it goes on meaning that with Myntra. */
+export function addMyntra(stored: unknown): unknown {
+  const old = stored as Record<string, unknown> | null | undefined;
+  if (!old || typeof old !== "object" || "myntraOffered" in old || !Array.isArray(old.stores) || old.stores.length < 2) return stored;
+  return { ...old, stores: [...old.stores, "myntra"] };
+}
+
 export const settingSchemas = {
   site: siteSettingsSchema,
   amazon: amazonSettingsSchema,
@@ -281,7 +290,7 @@ export const settingSchemas = {
   google: googleSettingsSchema,
   telegram: telegramSettingsSchema,
   aiUsage: aiUsageSettingsSchema,
-  autopilot: z.preprocess(splitAutopilot, autopilotSettingsSchema),
+  autopilot: z.preprocess((v) => addMyntra(splitAutopilot(v)), autopilotSettingsSchema),
 } as const;
 
 export type SettingGroup = keyof typeof settingSchemas;

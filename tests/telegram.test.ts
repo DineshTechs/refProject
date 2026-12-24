@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { canOpenPath, ALL_PERMISSIONS } from "@/lib/auth/permissions";
 import { storeQuerySchema } from "@/lib/scraper/query-schema";
-import { STORES } from "@/lib/scraper/stores";
+import { STORE_KEYS, STORES } from "@/lib/scraper/stores";
 import { INIT_DATA_TTL_MS, safeAdminPath, verifyInitData } from "@/lib/telegram/init-data";
 import { choiceQuery, decodeChoice, encodeChoice, FIND_COUNTS, readProductText } from "@/lib/telegram/parse";
 
@@ -77,7 +77,7 @@ describe("product links in messages", () => {
 
 describe("find choices in buttons", () => {
   it("survives the round trip, fits in a button and makes a valid search for every option", () => {
-    for (const store of ["amazon", "flipkart"] as const)
+    for (const store of STORE_KEYS)
       for (const count of FIND_COUNTS)
         for (let trend = 0; trend < STORES[store].trends.length; trend++)
           for (let dept = 0; dept < STORES[store].departments.length; dept++)

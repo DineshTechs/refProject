@@ -6,7 +6,6 @@ import { AIError, aiConfigured } from "@/lib/ai/client";
 import { suggestTrendIdeas } from "@/lib/ai/trend-ideas";
 import { istStarts, sumGroups, usageGroups } from "@/lib/ai/usage-report";
 import { webResearchAvailable } from "@/lib/ai/web-research";
-import { getMarketplace } from "@/lib/amazon/marketplaces";
 import { audit } from "@/lib/audit";
 import { getAudienceInterests } from "@/lib/audience/interests";
 import { effectivePermissions } from "@/lib/auth/permissions";
@@ -15,15 +14,14 @@ import { deletedIds, deleteFailedDrafts, draftOverview, draftsForRun, handleDraf
 import { MAX_FILLS } from "@/lib/autopilot/draft-rules";
 import { fillGaps, hasGaps } from "@/lib/autopilot/gaps";
 import { countTries, FILL_JOB, SEO_JOB, trySeo } from "@/lib/autopilot/seo-tries";
-import { lastSlot, nextSlot, planSearches, type PlannedSearch } from "@/lib/autopilot/plan";
+import { lastSlot, nextSlot, planSearches, storeOrder, wordsFor, type PlannedSearch } from "@/lib/autopilot/plan";
 import { db } from "@/lib/db";
-import { FLIPKART_MARKETPLACE } from "@/lib/flipkart/url";
 import type { StageState } from "@/lib/import/stages";
 import { runProductSeo } from "@/lib/products/service";
 import { rateLimit } from "@/lib/rate-limit";
 import type { ListItem } from "@/lib/scraper/amazon-list";
-import { FindLimitError, findProducts, importFoundProducts, onSite } from "@/lib/scraper/find-products";
-import { STORES, type Store } from "@/lib/scraper/stores";
+import { FindLimitError, findProducts, importFoundProducts, marketplaceOf, onSite } from "@/lib/scraper/find-products";
+import { itemStore, STORES, storesFor, type Store } from "@/lib/scraper/stores";
 import type { SeoReport } from "@/lib/seo/score";
 import { getSettings, saveSettings, settingSchemas, type Settings } from "@/lib/settings";
 import { appButton, esc, sendMessage, siteBase } from "@/lib/telegram/api";
@@ -289,7 +287,7 @@ async function checkSpending(s: RunState) {
 }
 
 async function notOnSite(items: ListItem[], store: Store): Promise<ListItem[]> {
-  const marketplace = store === "flipkart" ? FLIPKART_MARKETPLACE : getMarketplace((await getSettings("amazon")).marketplace).code;
+  const marketplace = await marketplaceOf(store);
   const [known, deleted] = await Promise.all([onSite(marketplace, items.map((i) => i.asin)), deletedIds(marketplace)]);
   return items.filter((i) => !known.has(i.asin) && !deleted.has(i.asin));
 }
@@ -417,7 +415,7 @@ async function plan(s: RunState) {
   };
   const fromSeason = await ideas(season, "Seasonal ideas", async () => {
     const categories = await db.category.findMany({ where: { isActive: true }, select: { name: true }, take: 60 });
-    return suggestTrendIdeas(categories.map((c) => c.name));
+    return suggestTrendIdeas(categories.map((c) => c.name), s.settings.stores);
   });
   const fromAudience = await ideas(audience, "Audience interest", async () => {
     const { enough, needed, actions, signals } = await getAudienceInterests();
@@ -429,7 +427,7 @@ async function plan(s: RunState) {
   s.step = "find";
 }
 
-/** One search in one store; the other store is asked when the first does not answer. */
+/** One search in one store; the next store is asked when the first does not answer. */
 async function find(s: RunState) {
   const search = s.searches[s.at];
   if (!search) {
@@ -438,7 +436,7 @@ async function find(s: RunState) {
     return;
   }
   const { stores, adminId, perRun } = s.settings;
-  const order = stores.map((_, i) => stores[(s.at + s.turn + i) % stores.length]);
+  const order = storeOrder(search, stores, s.at + s.turn);
   const limit = Math.max(5, Math.ceil((perRun * 3) / s.searches.length));
   let answered = false;
   for (const store of order) {
@@ -452,14 +450,14 @@ async function find(s: RunState) {
     }
     if (r.items) {
       s.existing += r.existing;
-      addFound(s, await notOnSite(r.items, store), search.words);
+      addFound(s, await notOnSite(r.items, store), wordsFor(search, store));
       answered = true;
       break;
     }
-    s.blocked.push({ store, url: r.url, error: r.error, words: search.words });
+    s.blocked.push({ store, url: r.url, error: r.error, words: wordsFor(search, store) });
     s.notes.push(`${STORES[store].label} did not answer: ${r.error}`);
   }
-  if (!answered) s.unanswered.push(search.words);
+  if (!answered) s.unanswered.push(wordsFor(search, order[0]));
   s.at++;
 }
 
@@ -470,8 +468,8 @@ async function web(s: RunState) {
     for (const words of s.unanswered.slice(0, MAX_WEB_SEARCHES)) {
       await checkSpending(s);
       try {
-        const items = await findOnWeb(words, have);
-        for (const store of s.settings.stores) addFound(s, await notOnSite(items.filter((i) => (i.url ? "flipkart" : "amazon") === store), store), words);
+        const items = await findOnWeb(words, have, storesFor(s.settings.stores, words));
+        for (const store of s.settings.stores) addFound(s, await notOnSite(items.filter((i) => itemStore(i) === store), store), words);
       } catch (e) {
         s.notes.push(`Web search for "${words}" failed: ${(e as Error).message}`);
       }

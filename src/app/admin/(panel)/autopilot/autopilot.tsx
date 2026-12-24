@@ -7,6 +7,7 @@ import { AlertTriangle, ExternalLink, Loader2, Play, Save, Square } from "lucide
 import { useAdminFetch } from "@/components/admin/csrf";
 import { Field } from "@/components/admin/form-fields";
 import { ScoreBadge, StatusBadge } from "@/components/admin/status-badge";
+import { StorePicker } from "@/components/admin/store-picker";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -17,13 +18,12 @@ import { MAX_CHECKS } from "@/lib/autopilot/draft-rules";
 import { BAD_SEO, MAX_REPAIRS, MAX_SEO_TRIES } from "@/lib/autopilot/repair";
 import { FREQUENCIES } from "@/lib/autopilot/plan";
 import type { AutopilotStatus } from "@/lib/autopilot/run";
-import { STORES, type Store } from "@/lib/scraper/stores";
+import { STORES } from "@/lib/scraper/stores";
 import type { Settings } from "@/lib/settings";
 
 const API = "/api/admin/autopilot";
 const SELECT = "h-9 w-full rounded-lg border bg-background px-2 text-sm";
 const ACTIVE = ["QUEUED", "RUNNING"];
-const STORE_CHOICES: Record<string, Store[]> = { both: ["amazon", "flipkart"], amazon: ["amazon"], flipkart: ["flipkart"] };
 
 type Form = Omit<Settings<"autopilot">, "adminId" | "since" | "fixSince" | "deleteSince" | "hold">;
 type Run = AutopilotStatus["runs"][number];
@@ -152,20 +152,14 @@ export function Autopilot({
       ) : null}
 
       <Card>
-        {head("new", "enabled", "New products", "Finds products on Amazon India and Flipkart, picks the good ones, collects their details, writes the content and fixes the SEO. Products already on the site, accessories, duplicates and drafts it deleted before are left out.")}
+        {head("new", "enabled", "New products", "Finds products on Amazon India, Flipkart and Myntra, picks the good ones, collects their details, writes the content and fixes the SEO. Products already on the site, accessories, duplicates and drafts it deleted before are left out.")}
         <CardContent className="space-y-5">
           <div className="grid gap-4 md:grid-cols-4">
             <When id="ap" every={form.everyHours} hour={form.hour} onChange={(everyHours, hour) => set({ everyHours, hour })} />
             <Field label="Products per run (up to 20)" htmlFor="ap-count" hint={`At most ${Math.round((count * 720) / form.everyHours)} in 30 days`}>
               <Input id="ap-count" type="number" min={1} max={20} value={perRun} onChange={(e) => setPerRun(e.target.value)} />
             </Field>
-            <Field label="Store" htmlFor="ap-store">
-              <select id="ap-store" className={SELECT} value={form.stores.length > 1 ? "both" : form.stores[0]} onChange={(e) => set({ stores: STORE_CHOICES[e.target.value] })}>
-                <option value="both">Amazon and Flipkart</option>
-                <option value="amazon">Amazon</option>
-                <option value="flipkart">Flipkart</option>
-              </select>
-            </Field>
+            <StorePicker value={form.stores} onChange={(stores) => set({ stores })} />
           </div>
 
           <fieldset className="space-y-3 text-sm">
@@ -193,7 +187,7 @@ export function Autopilot({
           <div className="space-y-2 rounded-md border p-3 text-sm text-muted-foreground">
             <p className="font-medium text-foreground">When a store blocks the server</p>
             <p>
-              Amazon and Flipkart often refuse automatic visits.{" "}
+              Amazon, Flipkart and Myntra often refuse automatic visits.{" "}
               {canSearch && form.webSearch
                 ? "Autopilot then finds products with your AI key's web search, using only real store links."
                 : "The run then waits, and you paste one store page to let it go on. A Claude or OpenAI key with web search switched on below avoids this."}

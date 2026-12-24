@@ -7,6 +7,7 @@ import { AlertTriangle, ExternalLink, Loader2, RotateCw, Search, Sparkles, Trash
 import { useAdminFetch } from "@/components/admin/csrf";
 import { Field } from "@/components/admin/form-fields";
 import { useKeptState } from "@/components/admin/kept-state";
+import { StorePicker } from "@/components/admin/store-picker";
 import { ScoreBadge, StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,12 +18,11 @@ import type { AutoGuideStatus } from "@/lib/guides/auto";
 import { parseTopic, type GuideTopic } from "@/lib/guides/topic";
 import { readPictures } from "@/lib/guides/web-products";
 import { withinBudget } from "@/lib/scraper/list-prices";
-import { STORES, type Store } from "@/lib/scraper/stores";
+import { STORE_KEYS, STORES, storeSearchUrl, type Store } from "@/lib/scraper/stores";
 
 const API = "/api/admin/auto-guides";
 const MAX = 10;
 const SELECT = "h-9 w-full rounded-lg border bg-background px-2 text-sm";
-const STORE_ORDER: Record<string, Store[]> = { both: ["amazon", "flipkart"], amazon: ["amazon"], flipkart: ["flipkart"] };
 const ACTIVE = ["QUEUED", "RUNNING"];
 
 type GuideRow = AutoGuideStatus["guides"][number];
@@ -40,7 +40,7 @@ export function AutoGuides({ initial, aiReady, canSearch }: { initial: AutoGuide
   const [status, setStatus] = useState(initial);
   const [chosen, setChosen] = useKeptState<string[]>("auto-guides:chosen", []);
   const [own, setOwn] = useKeptState("auto-guides:own", "");
-  const [stores, setStores] = useState("both");
+  const [stores, setStores] = useState<Store[]>([...STORE_KEYS]);
   const [count, setCount] = useState("5");
   const [publish, setPublish] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -88,7 +88,7 @@ export function AutoGuides({ initial, aiReady, canSearch }: { initial: AutoGuide
 
   const create = async () => {
     const n = Math.min(10, Math.max(3, Math.round(Number(count)) || 5));
-    const r = await send<{ started: number; skipped: string[] }>({ action: "create", topics, stores: STORE_ORDER[stores], count: n, publish });
+    const r = await send<{ started: number; skipped: string[] }>({ action: "create", topics, stores, count: n, publish });
     if (!r) return;
     if (r.started) toast.success(`${r.started} guide${r.started === 1 ? "" : "s"} started. You can leave this page.`);
     if (r.skipped.length) toast.info(`Already on the site or being made: ${r.skipped.join(", ")}`);
@@ -164,13 +164,7 @@ export function AutoGuides({ initial, aiReady, canSearch }: { initial: AutoGuide
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-4 md:grid-cols-3">
-            <Field label="Store" htmlFor="ag-store">
-              <select id="ag-store" className={SELECT} value={stores} onChange={(e) => setStores(e.target.value)}>
-                <option value="both">Amazon, then Flipkart</option>
-                <option value="amazon">Amazon only</option>
-                <option value="flipkart">Flipkart only</option>
-              </select>
-            </Field>
+            <StorePicker value={stores} onChange={setStores} />
             <Field label="Products per guide (3 to 10)" htmlFor="ag-count">
               <Input id="ag-count" type="number" min={3} max={10} value={count} onChange={(e) => setCount(e.target.value)} />
             </Field>
@@ -293,9 +287,6 @@ function GuideItem({ g, busy, send }: { g: GuideRow; busy: boolean; send: <T>(js
   );
 }
 
-const searchUrl = (store: Store, words: string) =>
-  store === "flipkart" ? `https://www.flipkart.com/search?q=${encodeURIComponent(words)}` : `https://www.amazon.in/s?k=${encodeURIComponent(words)}`;
-
 /** Products known only from a web search have no picture, and a product needs one to be published. */
 function Pictures({
   guideId,
@@ -323,7 +314,7 @@ function Pictures({
       <ul className="list-disc space-y-0.5 pl-5">
         {products.map((p) => (
           <li key={p.id}>
-            <a href={searchUrl(p.store, p.model)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline">
+            <a href={storeSearchUrl(p.store, p.model)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline">
               {p.model} <ExternalLink className="size-3 shrink-0" />
             </a>
           </li>
@@ -380,7 +371,7 @@ function Blocked({ id, blocked, busy, send }: { id: string; blocked: NonNullable
             {blocked.models.map((m) => (
               <div key={m} className="grid items-center gap-2 sm:grid-cols-[1fr_2fr]">
                 <a
-                  href={searchUrl(blocked.store, m)}
+                  href={storeSearchUrl(blocked.store, m)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 underline"

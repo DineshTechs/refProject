@@ -20,7 +20,9 @@ export function myntraImage(raw: unknown): string | null {
     .replace(/^(http:)?\/\//, "https://")
     .replace("($height)", "1080")
     .replace("($width)", "810")
-    .replace("($qualityPercentage)", "85");
+    .replace("($qualityPercentage)", "85")
+    // List pages show small versions: "/f_webp,dpr_2,q_60,w_210,.../assets/images/x.jpg".
+    .replace(/(\.myntassets\.com\/)[a-z]+_[^/]*\/(?=(?:v1\/)?assets\/)/i, "$1h_1080,q_85,w_810/");
   return /^https:\/\/[a-z0-9-]+\.myntassets\.com\//i.test(url) && !url.includes("($") ? url : null;
 }
 
@@ -49,10 +51,16 @@ function readObject(text: string, start: number): unknown {
   return null;
 }
 
-function readPdpData(html: string): Json | null {
+/** The data a Myntra page's own script starts from. */
+export function readMyntraState(html: string): Json | null {
   const at = html.search(/window\.__myx\s*=\s*\{/);
   const state = at < 0 ? null : readObject(html, html.indexOf("{", at));
-  return isObject(state) && isObject(state.pdpData) ? state.pdpData : null;
+  return isObject(state) ? state : null;
+}
+
+function readPdpData(html: string): Json | null {
+  const pdp = readMyntraState(html)?.pdpData;
+  return isObject(pdp) ? pdp : null;
 }
 
 /** True when the HTML is Myntra's bot check or maintenance page rather than a real page. */
@@ -133,11 +141,11 @@ export function parseMyntraProductHtml(html: string): ScrapedProduct & { page: s
   };
 }
 
-/** Downloads a Myntra product page. Throws ScrapeBlockedError when Myntra refuses or shows a bot check. */
+/** Downloads a Myntra product or search page. Throws ScrapeBlockedError when Myntra refuses or shows a bot check. */
 export async function fetchMyntraHtml(url: string, fetchImpl: typeof fetch = fetch): Promise<string> {
   // Myntra turns automated visitors away by dropping the connection, not with an error page.
   const dropped = () => Promise.reject(new ScrapeBlockedError("Myntra did not answer this server. It often turns automated visitors away."));
   const html = await fetchStoreHtml("Myntra", url, (...args) => fetchImpl(...args).catch(dropped));
-  if (isMyntraBlockedPage(html) && !readPdpData(html)) throw new ScrapeBlockedError("Myntra showed a bot check instead of the page.");
+  if (isMyntraBlockedPage(html) && !readMyntraState(html)) throw new ScrapeBlockedError("Myntra showed a bot check instead of the page.");
   return html;
 }

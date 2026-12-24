@@ -10,13 +10,13 @@ import { parse, type HTMLElement } from "node-html-parser";
 import { fullSizeImage } from "@/lib/scraper/amazon-page";
 
 export type ListItem = {
-  /** The store's product id: an ASIN, or a Flipkart pid. */
+  /** The store's product id: an ASIN, a Flipkart pid or a Myntra product number. */
   asin: string;
   title: string;
   image: string | null;
-  /** Flipkart only: the product link (a pid alone does not lead to the page). */
+  /** Flipkart and Myntra only: the product link. */
   url?: string;
-  /** Flipkart only: the key specifications its list shows under a product. */
+  /** Flipkart and Myntra only: the facts their list states about a product. */
   features?: string[];
 };
 

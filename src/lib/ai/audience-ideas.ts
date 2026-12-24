@@ -16,7 +16,7 @@ export async function ideasFromInterests(signals: Signal[]): Promise<Suggestion[
       "Signals, strongest first (id, kind, evidence, strength):",
       ...signals.map((s) => JSON.stringify([s.id, s.kind, s.detail.slice(0, 200), Math.round(s.score * 10) / 10])),
       "",
-      "Suggest up to 10 product searches to run on Amazon India or Flipkart, to add products these visitors are likely to want.",
+      "Suggest up to 10 product searches to run on Amazon India, Flipkart or Myntra, to add products these visitors are likely to want.",
       "Each search is 2 to 4 words naming a type of product, with no prices or years, and a brand only if visitors searched for that brand.",
       "Fix spelling mistakes, merge searches that mean the same, and turn a popular product into its product type or a natural companion product.",
       "Favour searches that found little on the site. List in \"signals\" the ids each idea is based on; leave out any idea no signal supports.",

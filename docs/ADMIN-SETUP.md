@@ -75,6 +75,11 @@ Bulk Import, Quick actions or the Telegram bot, or paste it in the **Myntra
 link** field of an existing product. Myntra has no product API, so its details
 are read from the product page and no Myntra price is shown.
 
+Myntra is also a store in the AI Bulk Scraper, Autopilot, automatic guides and
+the Telegram bot's product search. Autopilot and guides ask it only for fashion,
+beauty and home textiles. Myntra usually refuses servers; then paste its page
+once, as with the other stores.
+
 ## 4. AI provider (Admin > AI Settings)
 
 1. Choose **OpenAI** or **OpenAI-compatible** (any provider with the OpenAI chat API; enter its base URL).

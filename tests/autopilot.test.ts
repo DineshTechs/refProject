@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { permissionForPath } from "@/lib/auth/permissions";
 import { deletableAt, gapOf, needsSeoWork, notGoodEnough, personMustAct, type Draft, type Try } from "@/lib/autopilot/draft-rules";
 import { BAD_SEO, MAX_REPAIRS, MAX_SEO_TRIES, pickRepairs } from "@/lib/autopilot/repair";
-import { lastSlot, MAX_SEARCHES, nextSlot, planSearches } from "@/lib/autopilot/plan";
+import { lastSlot, MAX_SEARCHES, nextSlot, planSearches, storeOrder, wordsFor } from "@/lib/autopilot/plan";
 import { storeQuerySchema } from "@/lib/scraper/query-schema";
 import { autopilotSettingsSchema, settingSchemas } from "@/lib/settings";
 
@@ -58,10 +58,21 @@ describe("planned searches", () => {
     const seen = new Set<string>();
     for (let t = 0; t < 27; t++) {
       const [s] = planSearches({ ...none, trends: true }, t);
-      expect(storeQuerySchema.safeParse(s.queries.amazon).success && storeQuerySchema.safeParse(s.queries.flipkart).success).toBe(true);
+      for (const q of Object.values(s.queries)) expect(storeQuerySchema.safeParse(q).success).toBe(true);
       seen.add(JSON.stringify(s.queries.amazon));
     }
     expect(seen.size).toBe(27);
+  });
+
+  it("asks Myntra only for what it sells, unless it is the only store", () => {
+    const [shoes, heater] = planSearches({ ...none, keywords: ["running shoes", "room heater"] }, 0);
+    const all = ["amazon", "flipkart", "myntra"] as const;
+    expect(storeOrder(shoes, all, 2)).toEqual(["myntra", "amazon", "flipkart"]);
+    expect(storeOrder(heater, all, 2)).toEqual(["amazon", "flipkart"]);
+    expect(storeOrder(heater, ["myntra"], 1)).toEqual(["myntra"]);
+    const [chart] = planSearches({ ...none, trends: true }, 0);
+    expect(storeOrder(chart, all, 2)[0]).toBe("myntra");
+    expect([wordsFor(chart, "amazon"), wordsFor(chart, "myntra"), wordsFor(shoes, "myntra")]).toEqual(["electronics", "men's t-shirts", "running shoes"]);
   });
 });
 
@@ -164,6 +175,13 @@ describe("deleting drafts that could not be fixed", () => {
     expect(when({}, { tries: [...failed, t("seo", "2026-12-04T09:00", { status: "FAILED", error: "no credit" })] })).toBeNull();
     expect(when({}, { tries: [t("check", "2026-12-04T09:00", { status: "FAILED", error: "The page describes other earbuds." })] })).toEqual(at("2026-12-11T09:00"));
   });
+});
+
+it("settings saved with both stores now include Myntra, once", () => {
+  const read = (v: object) => settingSchemas.autopilot.parse(v).stores;
+  expect(read({ stores: ["flipkart", "amazon"] })).toEqual(["flipkart", "amazon", "myntra"]);
+  expect(read({ stores: ["amazon"] })).toEqual(["amazon"]);
+  expect(read({ stores: ["amazon", "flipkart"], myntraOffered: true })).toEqual(["amazon", "flipkart"]);
 });
 
 describe("settings saved before the two parts were split", () => {

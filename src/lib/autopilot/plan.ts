@@ -1,7 +1,8 @@
 /** When Autopilot runs and what it looks for. Pure, so it can be tested without a database. */
 import { DEPARTMENTS, TRENDS } from "@/lib/scraper/amazon-list";
 import { FLIPKART_DEPARTMENTS, FLIPKART_TRENDS } from "@/lib/scraper/flipkart-list";
-import type { Store, StoreQuery } from "@/lib/scraper/stores";
+import { MYNTRA_DEPARTMENTS, MYNTRA_TRENDS } from "@/lib/scraper/myntra-list";
+import { STORES, storesFor, type Store, StoreQuery } from "@/lib/scraper/stores";
 
 const HOUR = 3600_000;
 /** India is UTC+5:30 all year. */
@@ -55,7 +56,20 @@ const rotate = <T>(list: readonly T[], by: number) => (list.length ? [...list.sl
 
 function byWords(words: string, from: PlannedSearch["from"]): PlannedSearch {
   const query = { kind: "search", keyword: words, sort: "best" } as const;
-  return { words, from, queries: { amazon: { store: "amazon", query }, flipkart: { store: "flipkart", query } } };
+  return { words, from, queries: { amazon: { store: "amazon", query }, flipkart: { store: "flipkart", query }, myntra: { store: "myntra", query } } };
+}
+
+/** The stores to ask for a search, in order: every search starts with another one. */
+export function storeOrder(search: PlannedSearch, stores: readonly Store[], shift: number): Store[] {
+  // Every store has its own charts, but not every store sells what a search names.
+  const fit = search.from === "trend" ? [...stores] : storesFor(stores, search.words);
+  return fit.map((_, i) => fit[(shift + i) % fit.length]);
+}
+
+/** What a store was asked for, in words. Each store's charts are about its own departments. */
+export function wordsFor(search: PlannedSearch, store: Store): string {
+  const { query } = search.queries[store];
+  return query.kind === "trend" ? (STORES[store].departments.find((d) => d.key === query.department)?.label.toLowerCase() ?? search.words) : search.words;
 }
 
 function byTrend(turn: number): PlannedSearch {
@@ -66,12 +80,14 @@ function byTrend(turn: number): PlannedSearch {
   });
   const a = pick(TRENDS, DEPARTMENTS.filter((d) => d.key));
   const f = pick(FLIPKART_TRENDS, FLIPKART_DEPARTMENTS);
+  const m = pick(MYNTRA_TRENDS, MYNTRA_DEPARTMENTS);
   return {
     words: a.department.label.toLowerCase(),
     from: "trend",
     queries: {
       amazon: { store: "amazon", query: { kind: "trend", trend: a.trend.key, department: a.department.key } },
       flipkart: { store: "flipkart", query: { kind: "trend", trend: f.trend.key, department: f.department.key } },
+      myntra: { store: "myntra", query: { kind: "trend", trend: m.trend.key, department: m.department.key } },
     },
   };
 }

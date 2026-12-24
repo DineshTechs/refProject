@@ -9,12 +9,13 @@ import { audit } from "@/lib/audit";
 import { EditorialError, saveGuide, setGuideStatus } from "@/lib/content/editorial";
 import { db } from "@/lib/db";
 import { FLIPKART_MARKETPLACE } from "@/lib/flipkart/url";
+import { MYNTRA_MARKETPLACE } from "@/lib/myntra/url";
 import { budgetOf, formatBudget, isPlainTopic, parseTopic, titleTopic, topicKey, topicSlug, topicTitle, type GuideTopic, type TitleTopic } from "@/lib/guides/topic";
 import { applyManualMedia } from "@/lib/import/manual-media";
 import { refreshCompleteness, runProductSeo, setProductStatus } from "@/lib/products/service";
 import type { ListItem, PriceRange } from "@/lib/scraper/amazon-list";
 import { FindLimitError, findProducts, importFoundProducts } from "@/lib/scraper/find-products";
-import { STORES, type Store } from "@/lib/scraper/stores";
+import { itemStore, STORES, storesFor, type Store } from "@/lib/scraper/stores";
 import { getSettings } from "@/lib/settings";
 import { slugify, uniqueSlug } from "@/lib/slug";
 import type { AIContentJob, Prisma } from "@prisma/client";
@@ -65,7 +66,7 @@ export type GuideJobState = {
   /** Title and language chosen in the guide editor. Without a title the guide is named after its topic. */
   title?: string;
   language?: string;
-  /** Stores to try, in order. */
+  /** Stores to try. */
   stores: Store[];
   count: number;
   publish: boolean;
@@ -87,7 +88,7 @@ export const priceRange = (budget: number): PriceRange => ({ min: Math.floor(bud
 
 const titleOf = (s: GuideJobState) => s.title ?? topicTitle(s.topic);
 
-const pausedUntil: Record<Store, number> = { amazon: 0, flipkart: 0 };
+const pausedUntil: Record<Store, number> = { amazon: 0, flipkart: 0, myntra: 0 };
 
 // ---------------------------------------------------------------- starting jobs
 
@@ -258,7 +259,7 @@ export async function autoGuideStatus() {
                 .map(({ product: p }) => ({
                   id: p.id,
                   model: s.picks?.find((x) => x.productId === p.id)?.title ?? p.title,
-                  store: (p.marketplace === FLIPKART_MARKETPLACE ? "flipkart" : "amazon") as Store,
+                  store: (p.marketplace === FLIPKART_MARKETPLACE ? "flipkart" : p.marketplace === MYNTRA_MARKETPLACE ? "myntra" : "amazon") as Store,
                 })) }
           : null,
       };
@@ -292,7 +293,7 @@ async function research(s: GuideJobState) {
   if (!(await webResearchAvailable())) s.notes.push("Not searched on the web, because that needs a Claude or OpenAI key. The products come from the store's own list.");
   else {
     try {
-      s.research = await researchTopic(s.topic, titleOf(s));
+      s.research = await researchTopic(s.topic, titleOf(s), storesFor(s.stores, s.topic.product));
       if (!s.research) s.notes.push("The web search found no usable recommendations, so products were chosen from the store's list.");
     } catch (e) {
       s.notes.push(`Web search failed, so products were chosen from the store's list. ${(e as Error).message}`);
@@ -307,11 +308,13 @@ async function research(s: GuideJobState) {
  * two products from the web are enough to go on without it.
  */
 async function find(s: GuideJobState) {
-  const web = (s.research?.products ?? []).filter((i) => s.stores.includes(i.url ? "flipkart" : "amazon"));
+  const web = (s.research?.products ?? []).filter((i) => s.stores.includes(itemStore(i)));
   const price = s.topic.budget ? priceRange(s.topic.budget) : undefined;
   let blocked: GuideJobState["blocked"] = null;
-  for (const store of s.stores) {
-    if (Date.now() < pausedUntil[store] && s.stores.some((x) => Date.now() >= pausedUntil[x])) continue;
+  // Fashion and beauty start at Myntra; other things are not asked there.
+  const stores = storesFor(s.stores, s.topic.product).sort((a, b) => Number(b === "myntra") - Number(a === "myntra"));
+  for (const store of stores) {
+    if (Date.now() < pausedUntil[store] && stores.some((x) => Date.now() >= pausedUntil[x])) continue;
     let r;
     try {
       r = await findProducts({ store, query: { kind: "search", keyword: s.topic.product, sort: "featured", price } }, LIST_SIZE, s.adminId, undefined, { keepExisting: true });
@@ -358,8 +361,8 @@ async function importPicks(s: GuideJobState) {
   const amazon = getMarketplace((await getSettings("amazon")).marketplace).code;
   const ids = items.map((i) => i.asin);
   const [products, links] = await Promise.all([
-    db.product.findMany({ where: { marketplace: { in: [amazon, FLIPKART_MARKETPLACE] }, asin: { in: ids } }, select: { id: true, asin: true } }),
-    db.affiliateLink.findMany({ where: { marketplace: FLIPKART_MARKETPLACE, externalId: { in: ids } }, select: { productId: true, externalId: true } }),
+    db.product.findMany({ where: { marketplace: { in: [amazon, FLIPKART_MARKETPLACE, MYNTRA_MARKETPLACE] }, asin: { in: ids } }, select: { id: true, asin: true } }),
+    db.affiliateLink.findMany({ where: { marketplace: { in: [FLIPKART_MARKETPLACE, MYNTRA_MARKETPLACE] }, externalId: { in: ids } }, select: { productId: true, externalId: true } }),
   ]);
   const existing = new Map([...links.map((l) => [l.externalId!, l.productId] as const), ...products.map((p) => [p.asin, p.id] as const)]);
   const results = await importFoundProducts(

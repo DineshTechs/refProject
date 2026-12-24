@@ -1,7 +1,7 @@
 import { isFlipkartHost } from "@/lib/flipkart/url";
 import { isMyntraHost } from "@/lib/myntra/url";
 import { marketplaceForHost, SHORT_LINK_HOSTS } from "@/lib/amazon/marketplaces";
-import { STORES, type Store, type StoreQuery } from "@/lib/scraper/stores";
+import { STORE_KEYS, STORES, type Store, type StoreQuery } from "@/lib/scraper/stores";
 
 /** Pure helpers for what people type or tap in the bot. */
 
@@ -53,12 +53,12 @@ export type FindChoice = { kind: "q" | "t"; store: Store; count: number; publish
 export const FIND_COUNTS = [5, 10, 20, 30, 50];
 
 export const encodeChoice = (c: FindChoice) =>
-  [c.kind, c.store === "amazon" ? "a" : "f", c.count, c.publish ? "p" : "d", c.trend, c.dept].join(".");
+  [c.kind, c.store[0], c.count, c.publish ? "p" : "d", c.trend, c.dept].join(".");
 
 export function decodeChoice(s: string): FindChoice | null {
-  const m = s.match(/^([qt])\.([af])\.(\d{1,2})\.([pd])\.(\d{1,2})\.(\d{1,2})$/);
+  const m = s.match(/^([qt])\.([afm])\.(\d{1,2})\.([pd])\.(\d{1,2})\.(\d{1,2})$/);
   if (!m) return null;
-  const store: Store = m[2] === "a" ? "amazon" : "flipkart";
+  const store = STORE_KEYS.find((s) => s[0] === m[2])!;
   const count = Number(m[3]);
   const within = (n: string, list: readonly unknown[]) => (Number(n) < list.length ? Number(n) : 0);
   return {

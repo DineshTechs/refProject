@@ -14,7 +14,7 @@ import { deleteProducts, refreshCompleteness, revalidatePublic, setProductsCateg
 import { rateLimit } from "@/lib/rate-limit";
 import { FindLimitError, findProducts, importFoundProducts } from "@/lib/scraper/find-products";
 import { listItemSchema, storeQuerySchema } from "@/lib/scraper/query-schema";
-import { STORES } from "@/lib/scraper/stores";
+import { STORE_KEYS, STORES } from "@/lib/scraper/stores";
 import { applySeoFixes } from "@/lib/seo/apply-autofix";
 import { describeFix, fixAllSeo, fixProductSeoNow } from "@/lib/seo/fix-now";
 import { appButton, botToken, callTelegram, editMessage, esc, sendMessage, siteBase, type Keyboard } from "@/lib/telegram/api";
@@ -300,7 +300,7 @@ function findScreen(ctx: Ctx, c: FindChoice): Screen {
     text: c.kind === "q" ? `Find new products for “${esc(shorten(keyword, 100))}”` : "Find trending products",
     keyboard: [
       [
-        { text: `Store: ${s.label}`, callback_data: set({ store: c.store === "amazon" ? "flipkart" : "amazon", trend: 0, dept: 0 }) },
+        { text: `Store: ${s.label}`, callback_data: set({ store: STORE_KEYS[(STORE_KEYS.indexOf(c.store) + 1) % STORE_KEYS.length], trend: 0, dept: 0 }) },
         { text: `How many: ${c.count}`, callback_data: set({ count }) },
       ],
       ...(c.kind === "t"
@@ -628,7 +628,7 @@ async function runFind(ctx: Ctx, c: FindChoice) {
   }
   if (!found.items) {
     return ctx.show({
-      text: `⚠️ ${esc(found.error)}\n\n${label} is refusing this server right now. Try the other store or try later. On a computer, the AI Bulk Scraper page can read a list you copy from ${label}. Adding single links here may still work.`,
+      text: `⚠️ ${esc(found.error)}\n\n${label} is refusing this server right now. Try another store or try later. On a computer, the AI Bulk Scraper page can read a list you copy from ${label}. Adding single links here may still work.`,
       keyboard: [[{ text: "« Change search", callback_data: `fo:${encodeChoice(c)}` }], ...MENU_ROW],
     });
   }
