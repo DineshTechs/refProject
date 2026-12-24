@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { cuelinksUrl, outboundUrl, parseCuelinksId, routedId, routedLinkStatus, type LinkRoutes } from "@/lib/affiliate/route";
 import { inspectMyntraUrl, isMyntraHost, myntraNameFromUrl } from "@/lib/myntra/url";
 import { ScrapeBlockedError } from "@/lib/scraper/fetch-page";
-import { isMyntraHtml, parseMyntraProductHtml } from "@/lib/scraper/myntra-page";
+import { fetchMyntraHtml, isMyntraHtml, parseMyntraProductHtml } from "@/lib/scraper/myntra-page";
 import { cuelinksSettingsSchema } from "@/lib/settings";
 import { readProductText } from "@/lib/telegram/parse";
 
@@ -131,5 +131,9 @@ describe("Myntra product page", () => {
   });
   it("recognises a block page", () => {
     expect(() => parseMyntraProductHtml("<html><head><title>Site Maintenance</title></head></html>")).toThrow(ScrapeBlockedError);
+  });
+  it("treats a dropped connection as being blocked, so the page source can be pasted", async () => {
+    const drop = (() => Promise.reject(new TypeError("fetch failed"))) as typeof fetch;
+    await expect(fetchMyntraHtml(MYNTRA, drop)).rejects.toThrow(ScrapeBlockedError);
   });
 });

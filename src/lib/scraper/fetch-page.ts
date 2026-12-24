@@ -21,6 +21,7 @@ export async function fetchStoreHtml(store: "Amazon" | "Flipkart" | "Myntra", ur
   try {
     res = await fetchImpl(url, { headers: BROWSER_HEADERS, redirect: "follow", signal: AbortSignal.timeout(15_000), cache: "no-store" });
   } catch (e) {
+    if (e instanceof ScrapeBlockedError) throw e;
     throw new Error(`Could not reach ${store}: ${(e as Error).message}`);
   }
   if (res.status === 404) throw new Error(`${store} says this page does not exist (404).`);

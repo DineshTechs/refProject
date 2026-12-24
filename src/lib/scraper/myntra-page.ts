@@ -135,7 +135,9 @@ export function parseMyntraProductHtml(html: string): ScrapedProduct & { page: s
 
 /** Downloads a Myntra product page. Throws ScrapeBlockedError when Myntra refuses or shows a bot check. */
 export async function fetchMyntraHtml(url: string, fetchImpl: typeof fetch = fetch): Promise<string> {
-  const html = await fetchStoreHtml("Myntra", url, fetchImpl);
+  // Myntra turns automated visitors away by dropping the connection, not with an error page.
+  const dropped = () => Promise.reject(new ScrapeBlockedError("Myntra did not answer this server. It often turns automated visitors away."));
+  const html = await fetchStoreHtml("Myntra", url, (...args) => fetchImpl(...args).catch(dropped));
   if (isMyntraBlockedPage(html) && !readPdpData(html)) throw new ScrapeBlockedError("Myntra showed a bot check instead of the page.");
   return html;
 }
