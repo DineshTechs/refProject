@@ -106,7 +106,7 @@ self.__SERVER_FILES_MANIFEST={
         "transform": "lodash/{{member}}"
       }
     },
-    "outputFileTracingRoot": "/tmp/refProject",
+    "outputFileTracingRoot": "/home/user/refproject",
     "enablePrerenderSourceMaps": true,
     "cacheComponents": false,
     "cacheLife": {
@@ -345,14 +345,14 @@ self.__SERVER_FILES_MANIFEST={
     "serverExternalPackages": [
       "@node-rs/argon2"
     ],
-    "repoRoot": "/tmp/refProject",
+    "repoRoot": "/home/user/refproject",
     "turbopack": {
-      "root": "/tmp/refProject"
+      "root": "/home/user/refproject"
     },
     "distDirRoot": ".next",
     "supportsImmutableAssets": false
   },
-  "appDir": "/tmp/refProject",
+  "appDir": "/home/user/refproject",
   "relativeAppDir": "",
   "files": [
     ".next/package.json",
