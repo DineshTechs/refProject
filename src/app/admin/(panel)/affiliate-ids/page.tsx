@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { parseRange } from "@/lib/analytics/report";
 import { requirePermissionPage } from "@/lib/auth/session";
 import { affiliateIdDetail, affiliateIdReport } from "@/lib/affiliate/registry";
-import { STORE_LABEL, type Store } from "@/lib/affiliate/ids";
+import { STORE_LABEL, STORES, type Store } from "@/lib/affiliate/ids";
 import { PageHeader } from "@/components/admin/page-header";
 import { BarChart } from "@/components/admin/bar-chart";
 import { Badge } from "@/components/ui/badge";
@@ -17,14 +17,14 @@ import { AddIdForm, RowActions, SwitchLinksForm } from "./id-manager";
 export const metadata = { title: "Affiliate IDs" };
 
 const NONE = "__none__";
-const KIND_LABEL = { default: "Default", site: "Site", member: "Team member" } as const;
+const KIND_LABEL = { default: "Default", site: "Site", member: "Team member", network: "Affiliate network" } as const;
 
 export default async function AffiliateIdsPage({ searchParams }: PageProps<"/admin/affiliate-ids">) {
   const admin = await requirePermissionPage("affiliateIds");
   const sp = (await searchParams) as Record<string, string | undefined>;
   const range = parseRange(sp);
   const days = range.days ?? 30;
-  const selStore: Store | null = sp.store === "AMAZON" || sp.store === "FLIPKART" ? sp.store : null;
+  const selStore: Store | null = STORES.find((s) => s === sp.store) ?? null;
   const selId = selStore && typeof sp.id === "string" ? (sp.id === NONE ? null : sp.id.slice(0, 64)) : undefined;
 
   const [report, members, detail] = await Promise.all([
@@ -42,7 +42,7 @@ export default async function AffiliateIdsPage({ searchParams }: PageProps<"/adm
     <div>
       <PageHeader
         title="Affiliate IDs"
-        description="Every Amazon tracking ID and Flipkart affiliate ID in one place: who owns it, how many links carry it, and how many clicks it got."
+        description="Every Amazon tracking ID and Flipkart affiliate ID in one place, plus the links that go through Cuelinks: who owns it, how many links carry it, and how many clicks it got."
         actions={
           <>
             {[7, 30, 90, 365].map((d) => (
@@ -70,7 +70,7 @@ export default async function AffiliateIdsPage({ searchParams }: PageProps<"/adm
         <CardHeader>
           <CardTitle className="text-base">IDs and clicks</CardTitle>
           <CardDescription>
-            Clicks are counted on your site when a visitor presses a store button, by the ID the visitor was sent with. Sales and earnings are only in your Amazon Associates and Flipkart Affiliate dashboards.
+            Clicks are counted on your site when a visitor presses a store button, by the ID the visitor was sent with. Sales and earnings are only in your Amazon Associates, Flipkart Affiliate and Cuelinks dashboards. Cuelinks is set up in <Link className="underline" href="/admin/settings/cuelinks">Cuelinks &amp; Myntra</Link>.
           </CardDescription>
         </CardHeader>
         <CardContent className="overflow-x-auto">
@@ -123,7 +123,7 @@ export default async function AffiliateIdsPage({ searchParams }: PageProps<"/adm
                     <TableCell className="text-right tabular-nums">{formatNumber(r.uniqueClickers)}</TableCell>
                     <TableCell className="whitespace-nowrap text-sm text-muted-foreground">{r.lastClickAt ? formatDateTime(r.lastClickAt) : "—"}</TableCell>
                     <TableCell>
-                      {r.registered && r.id ? (
+                      {r.registered && r.id && r.store !== "MYNTRA" && r.registered.kind !== "network" ? (
                         <RowActions store={r.store} id={r.id} kind={r.registered.kind} canEdit={r.registered.kind !== "member" || isOwner} />
                       ) : null}
                     </TableCell>
@@ -213,7 +213,7 @@ export default async function AffiliateIdsPage({ searchParams }: PageProps<"/adm
             <CardDescription>Rewrites the ID in every matching link and keeps the rest of the link. Past clicks stay with the ID they were made on.</CardDescription>
           </CardHeader>
           <CardContent>
-            <SwitchLinksForm options={report.rows.map((r) => ({ store: r.store, id: r.id, links: r.links, owner: ownerOf(r) }))} />
+            <SwitchLinksForm options={report.rows.flatMap((r) => (r.store === "MYNTRA" || r.registered?.kind === "network" ? [] : { store: r.store, id: r.id, links: r.links, owner: ownerOf(r) }))} />
           </CardContent>
         </Card>
       </div>

@@ -5,7 +5,9 @@ import { mapCreatorsItem } from "@/lib/amazon/mapper";
 import { applyApiData } from "@/lib/amazon/sync";
 import { refreshCompleteness, runProductSeo } from "@/lib/products/service";
 import { audit } from "@/lib/audit";
-import { AMAZON_LINKS, FLIPKART_MARKETPLACE } from "@/lib/flipkart/url";
+import { AMAZON_ONLY } from "@/lib/affiliate/marketplace";
+import { FLIPKART_MARKETPLACE } from "@/lib/flipkart/url";
+import { MYNTRA_MARKETPLACE } from "@/lib/myntra/url";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -14,13 +16,14 @@ export const POST = adminRoute<Ctx>(async (_req, { params }, admin) => {
   const { id } = await params;
   const p = await db.product.findUnique({ where: { id }, select: { id: true, asin: true, language: true, marketplace: true } });
   if (!p) return apiError("Product not found", 404);
+  if (p.marketplace === MYNTRA_MARKETPLACE) return apiError("This product was imported from Myntra, which has no API to refresh it from.", 409);
   if (p.marketplace === FLIPKART_MARKETPLACE) return apiError("This product was imported from Flipkart. Use Fetch Flipkart price on the Affiliate links tab.", 409);
   try {
     const res = await getItems([p.asin], { language: p.language === "hi" ? "hi" : "en" });
     const item = res.items.find((i) => i.asin === p.asin);
     if (!item) {
       const msg = res.errors[0]?.message ?? "Amazon returned no data for this ASIN.";
-      await db.affiliateLink.updateMany({ where: { productId: id, ...AMAZON_LINKS }, data: { status: "BROKEN", statusNote: msg, lastCheckedAt: new Date() } });
+      await db.affiliateLink.updateMany({ where: { productId: id, ...AMAZON_ONLY }, data: { status: "BROKEN", statusNote: msg, lastCheckedAt: new Date() } });
       return apiError(msg, 404);
     }
     await applyApiData(id, mapCreatorsItem(item), item);

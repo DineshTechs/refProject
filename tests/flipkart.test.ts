@@ -65,14 +65,14 @@ describe("price comparison", () => {
 
   it("marks the lower price only when both stores have one", () => {
     const r = comparePrices([amazon(1000), flipkart(950)]);
-    expect(r.bothPriced).toBe(true);
+    expect(r.allPriced).toBe(true);
     expect(r.rows.map((x) => x.lowest)).toEqual([false, true]);
     expect(r.rows[0].difference).toBe(50);
   });
 
   it("marks nothing when Amazon has no API price (Check Price button instead)", () => {
     const r = comparePrices([amazon(null), flipkart(950)]);
-    expect(r.bothPriced).toBe(false);
+    expect(r.allPriced).toBe(false);
     expect(r.rows.every((x) => !x.lowest)).toBe(true);
   });
 

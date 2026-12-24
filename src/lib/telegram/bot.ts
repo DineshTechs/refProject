@@ -160,12 +160,12 @@ async function onMessage(ctx: Ctx, text: string, m: TgMessage) {
   if (!can(ctx.admin, "products")) return ctx.show(menu(ctx));
   if (readProductText(text).inputs.length) return offerAdd(ctx, text);
   if (m.reply_to_message?.text === FIND_PROMPT) return offerFind(ctx);
-  if (/https?:\/\//i.test(text)) return ctx.show({ text: "Only Amazon India and Flipkart product links can be added.", keyboard: MENU_ROW });
+  if (/https?:\/\//i.test(text)) return ctx.show({ text: "Only Amazon India, Flipkart and Myntra product links can be added.", keyboard: MENU_ROW });
   return searchProducts(ctx, text.trim());
 }
 
 const ADD_HELP =
-  "Send me an Amazon India or Flipkart product link. You can also share a product to this chat straight from the Amazon or Flipkart app. That works best, because the product's name comes along and helps when the store hides its page. Several links in one message work too.";
+  "Send me an Amazon India, Flipkart or Myntra product link. You can also share a product to this chat straight from the store's app. That works best, because the product's name comes along and helps when the store hides its page. Several links in one message work too.";
 
 const HELP = [
   "<b>What you can do here</b>",

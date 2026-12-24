@@ -8,14 +8,14 @@ Most admin work goes through Next.js server actions (forms in `/admin`). The end
 
 Outbound affiliate redirect used by every buy button.
 
-- Responds `302` to the stored Amazon URL **unchanged** (tracking tag kept). `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`.
+- Responds `302`. An Amazon URL is used **unchanged** (tracking tag kept); Flipkart and Myntra links go through Cuelinks when that is set up (`outboundUrl()` in `src/lib/affiliate/route.ts`). `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`.
 - Records an `AffiliateClick` after the response (placement, source page, device, referrer, daily cookieless visitor hash). Bots, and clicks on products that are not published (admin previews), are redirected but not counted.
-- `404` if the link does not exist or its stored URL is not an https Amazon.in (or Amazon short-link) URL, so the endpoint cannot be used as an open redirect.
+- `404` if the link does not exist or its stored URL is not an https Amazon.in, Flipkart or Myntra URL (or one of their short links), so the endpoint cannot be used as an open redirect.
 - `pl` is a free-form placement label (for example `hero`, `sticky`, `comparison`), max 40 characters.
 
 ### `POST /go/:linkId?pl=<placement>`
 
-Records the same click without redirecting (`204`). On phones the buy buttons link straight to the store, because iPhones only open an app from the tapped link itself and not after a redirect; the button sends this request on tap. The direct URL comes from `appLinkUrl()` (`src/lib/affiliate/app-link.ts`): Amazon as stored (short links become the product link with the same tag), Flipkart in its `dl.flipkart.com/dl/` app form. Links it cannot convert keep using `GET /go`.
+Records the same click without redirecting (`204`). On phones the buy buttons link straight to the store, because iPhones only open an app from the tapped link itself and not after a redirect; the button sends this request on tap. The direct URL comes from `appLinkUrl()` (`src/lib/affiliate/app-link.ts`): Amazon as stored (short links become the product link with the same tag), Flipkart in its `dl.flipkart.com/dl/` app form. Links it cannot convert, and stores that go through Cuelinks, keep using `GET /go`.
 
 ### `GET /api/search/suggest?q=<text>`
 

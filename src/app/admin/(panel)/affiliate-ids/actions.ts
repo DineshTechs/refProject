@@ -4,13 +4,13 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { audit } from "@/lib/audit";
 import { requirePermission } from "@/lib/auth/session";
-import { normalizeAffiliateId, STORE_LABEL, STORES, type Store } from "@/lib/affiliate/ids";
+import { ID_STORES, normalizeAffiliateId, STORE_LABEL, type Store } from "@/lib/affiliate/ids";
 import { addAffiliateId, findAffiliateId, makeDefaultId, moveLinks, removeAffiliateId } from "@/lib/affiliate/registry";
 import { db } from "@/lib/db";
 
 export type IdResult = { ok: true; message: string } | { ok: false; error: string };
 
-const storeSchema = z.enum(STORES);
+const storeSchema = z.enum(ID_STORES);
 
 function done(message: string): IdResult {
   revalidatePath("/admin/affiliate-ids");

@@ -6,7 +6,10 @@ import { amazonDataFresh, offerFresh } from "@/lib/amazon/sync";
 import { getSiteConfig, categoryTrail, productCardSelect, toCards } from "@/lib/public/data";
 import { MARKETPLACES, type MarketplaceCode } from "@/lib/amazon/marketplaces";
 import type { Faq } from "@/lib/products/schema";
+import { isAmazonLink } from "@/lib/affiliate/marketplace";
+import { getLinkRoutes } from "@/lib/affiliate/routes";
 import { isFlipkartLink } from "@/lib/flipkart/url";
+import { isMyntraLink } from "@/lib/myntra/url";
 import { flipkartOfferFresh } from "@/lib/flipkart/api";
 import { comparePrices, type StoreOffer } from "@/lib/public/price-compare";
 
@@ -32,17 +35,18 @@ const loadById = cache((id: string) => db.product.findUnique({ where: { id }, in
 export async function getProductView(by: { slug: string } | { id: string }) {
   const p = "slug" in by ? await loadBySlug(by.slug) : await loadById(by.id);
   if (!p) return null;
-  const { amazon, compliance, flipkart: fkSettings } = await getSiteConfig();
+  const [{ amazon, compliance, flipkart: fkSettings }, routes] = await Promise.all([getSiteConfig(), getLinkRoutes()]);
   const fresh = amazonDataFresh(p.apiFetchedAt, amazon.itemCacheHours);
 
   const images = p.images.filter((i) => i.source !== "AMAZON_API" || fresh);
   const specs = p.specifications.filter((s) => s.verified && (s.source !== "CREATORS_API" || fresh));
   const showOffer = amazon.showPrices && !!p.priceDisplay && offerFresh(p.offerFetchedAt, amazon.offerCacheMinutes);
-  const link = p.affiliateLinks.find((l) => l.status !== "BROKEN" && !isFlipkartLink(l)) ?? null;
+  const link = p.affiliateLinks.find((l) => l.status !== "BROKEN" && isAmazonLink(l)) ?? null;
   const fkLink = p.affiliateLinks.find((l) => l.status !== "BROKEN" && isFlipkartLink(l)) ?? null;
+  const myLink = p.affiliateLinks.find((l) => l.status !== "BROKEN" && isMyntraLink(l)) ?? null;
   const fkPriced =
     !!fkLink && fkSettings.enabled && fkSettings.showPrices && !!fkLink.priceDisplay && flipkartOfferFresh(fkLink.offerFetchedAt, fkSettings.priceCacheHours);
-  // Products imported from Flipkart have marketplace "FLIPKART"; their Amazon links are Amazon.in.
+  // Products imported from Flipkart or Myntra have that store as marketplace; their Amazon links are Amazon.in.
   const marketplace = MARKETPLACES[p.marketplace as MarketplaceCode] ?? MARKETPLACES.IN;
   const faqs = ((p.faqs as Faq[] | null) ?? []).filter((f) => f.question?.trim() && f.answer?.trim());
 
@@ -78,7 +82,7 @@ export async function getProductView(by: { slug: string } | { id: string }) {
       store: "amazon",
       label: storeLabel,
       linkId: link.id,
-      appUrl: appLinkUrl(link),
+      appUrl: appLinkUrl(link, routes),
       price: showOffer ? { amount: p.priceAmount ?? null, display: p.priceDisplay!, at: p.offerFetchedAt! } : null,
     });
   }
@@ -87,11 +91,14 @@ export async function getProductView(by: { slug: string } | { id: string }) {
       store: "flipkart",
       label: "Flipkart",
       linkId: fkLink.id,
-      appUrl: appLinkUrl(fkLink),
+      appUrl: appLinkUrl(fkLink, routes),
       price: fkPriced ? { amount: fkLink.priceAmount ?? null, display: fkLink.priceDisplay!, at: fkLink.offerFetchedAt!, mrp: fkLink.mrpDisplay } : null,
       inStock: fkPriced ? fkLink.inStock : null,
     });
   }
+  // Myntra has no price API, so its row always says to check the price there.
+  if (myLink) offers.push({ store: "myntra", label: "Myntra", linkId: myLink.id, appUrl: appLinkUrl(myLink, routes), price: null });
+  const otherOffers = offers.filter((o) => o.store !== "amazon");
   return {
     product: p,
     highlightsOrFeatures: p.highlights.length ? p.highlights : features,
@@ -101,10 +108,11 @@ export async function getProductView(by: { slug: string } | { id: string }) {
     offer: showOffer
       ? { display: p.priceDisplay!, at: p.offerFetchedAt!, amount: p.priceAmount?.toString() ?? null, currency: p.priceCurrency, availability: p.availabilityText, availabilityType: p.availabilityType }
       : null,
-    link: link ? { ...link, appUrl: appLinkUrl(link) } : null,
-    flipkartLink: fkLink ? { id: fkLink.id, appUrl: appLinkUrl(fkLink) } : null,
-    /** Amazon vs Flipkart rows; only shown when the product has a Flipkart link. */
-    priceComparison: fkLink ? comparePrices(offers) : null,
+    link: link ? { ...link, appUrl: appLinkUrl(link, routes) } : null,
+    /** Buttons for the stores other than Amazon. */
+    otherOffers,
+    /** One row per store; only shown when the product is linked at a store other than Amazon. */
+    priceComparison: otherOffers.length ? comparePrices(offers) : null,
     storeLabel,
     faqs,
     trail,
@@ -112,6 +120,8 @@ export async function getProductView(by: { slug: string } | { id: string }) {
     guides,
     comparisons,
     compliance,
+    /** What has to be said next to the buttons about earning at the other stores. */
+    storeStatements: [fkLink ? compliance.flipkartStatement : "", myLink ? compliance.myntraStatement : ""],
   };
 }
 

@@ -137,7 +137,8 @@ export function ProductView({ v, baseUrl, siteName = "", preview = false }: { v:
     p.pros.length || p.cons.length ? ["pros-cons", "Pros & cons"] : null,
     v.faqs.length ? ["faq", "FAQ"] : null,
   ].filter((x): x is string[] => !!x);
-  const hasBuy = !!(v.link || v.flipkartLink);
+  const storeNames = [...(v.link ? ["Amazon"] : []), ...v.otherOffers.map((o) => o.label)];
+  const hasBuy = !!(v.link || v.otherOffers.length);
 
   return (
     <article lang={lang} style={accentVars} className="pb-24 lg:pb-12">
@@ -225,8 +226,8 @@ export function ProductView({ v, baseUrl, siteName = "", preview = false }: { v:
               <div id="buy-box" className={`${card} space-y-3 p-5`}>
                 {v.priceComparison ? (
                   <>
-                    <PriceComparison rows={v.priceComparison.rows} bothPriced={v.priceComparison.bothPriced} disclaimer={v.compliance.priceDisclaimer} placement="hero" />
-                    <InlineDisclosure text={[v.link ? v.compliance.associateStatement : "", v.compliance.flipkartStatement, v.compliance.disclosureText].filter(Boolean).join(" ")} />
+                    <PriceComparison rows={v.priceComparison.rows} allPriced={v.priceComparison.allPriced} disclaimer={v.compliance.priceDisclaimer} placement="hero" />
+                    <InlineDisclosure text={[v.link ? v.compliance.associateStatement : "", ...v.storeStatements, v.compliance.disclosureText].filter(Boolean).join(" ")} />
                   </>
                 ) : (
                   <>
@@ -297,7 +298,7 @@ export function ProductView({ v, baseUrl, siteName = "", preview = false }: { v:
               </div>
               <p className="mt-3 text-xs text-muted-foreground">
                 Specifications from{" "}
-                {p.dataSource === "CREATORS_API" ? "Amazon product data" : p.marketplace === "FLIPKART" ? "Flipkart product data" : "the manufacturer's published information"}. Check the
+                {p.dataSource === "CREATORS_API" ? "Amazon product data" : p.marketplace === "FLIPKART" ? "Flipkart product data" : p.marketplace === "MYNTRA" ? "Myntra product data" : "the manufacturer's published information"}. Check the
                 listing before buying.
               </p>
             </Section>
@@ -425,17 +426,19 @@ export function ProductView({ v, baseUrl, siteName = "", preview = false }: { v:
               <div className="relative flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                 <div>
                   <div className="text-xl font-semibold tracking-tight">
-                    {v.link && v.flipkartLink ? "Compare the latest price on Amazon and Flipkart" : "Ready to check the latest price and availability?"}
+                    {storeNames.length > 1 ? `Compare the latest price on ${storeNames.slice(0, -1).join(", ")} and ${storeNames[storeNames.length - 1]}` : "Ready to check the latest price and availability?"}
                   </div>
                   <p className="mt-1 text-sm text-muted-foreground">Prices and offers change often. The store page always has today&apos;s price.</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {v.link ? <BuyButton linkId={v.link.id} appUrl={v.link.appUrl} placement="bottom" storeLabel={v.storeLabel} /> : null}
-                  {v.flipkartLink ? <BuyButton linkId={v.flipkartLink.id} appUrl={v.flipkartLink.appUrl} placement="bottom-flipkart" storeLabel="Flipkart" store="flipkart" /> : null}
+                  {v.otherOffers.map((o) => (
+                    <BuyButton key={o.store} linkId={o.linkId} appUrl={o.appUrl} placement={`bottom-${o.store}`} storeLabel={o.label} store={o.store} />
+                  ))}
                 </div>
               </div>
               <div className="relative mt-4">
-                <InlineDisclosure text={[v.link ? v.compliance.associateStatement : "", v.flipkartLink ? v.compliance.flipkartStatement : ""].filter(Boolean).join(" ")} />
+                <InlineDisclosure text={[v.link ? v.compliance.associateStatement : "", ...v.storeStatements].filter(Boolean).join(" ")} />
               </div>
             </div>
           ) : null}
@@ -503,9 +506,11 @@ export function ProductView({ v, baseUrl, siteName = "", preview = false }: { v:
       ) : null}
 
       {hasBuy && !preview ? (
-        <StickyBuyBar watchId="buy-box" endId="final-cta" title={p.title} image={v.images[0]?.url}>
-          {v.link ? <BuyButton linkId={v.link.id} appUrl={v.link.appUrl} placement="sticky" storeLabel={v.link && v.flipkartLink ? "Amazon" : v.storeLabel} size="sm" /> : null}
-          {v.flipkartLink ? <BuyButton linkId={v.flipkartLink.id} appUrl={v.flipkartLink.appUrl} placement="sticky-flipkart" storeLabel="Flipkart" store="flipkart" size="sm" /> : null}
+        <StickyBuyBar watchId="buy-box" endId="final-cta" title={p.title} image={v.images[0]?.url} buttons={storeNames.length}>
+          {v.link ? <BuyButton linkId={v.link.id} appUrl={v.link.appUrl} placement="sticky" storeLabel={v.otherOffers.length ? "Amazon" : v.storeLabel} size="sm" short={storeNames.length > 1} /> : null}
+          {v.otherOffers.map((o) => (
+            <BuyButton key={o.store} linkId={o.linkId} appUrl={o.appUrl} placement={`sticky-${o.store}`} storeLabel={o.label} store={o.store} size="sm" short={storeNames.length > 1} />
+          ))}
         </StickyBuyBar>
       ) : null}
     </article>

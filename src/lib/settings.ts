@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { parseCuelinksId } from "@/lib/affiliate/route";
 import { decryptSecret, encryptSecret, maskSecret } from "@/lib/crypto";
 
 // ---------------------------------------------------------------------------
@@ -63,6 +64,31 @@ export const flipkartSettingsSchema = z.object({
   showPrices: z.boolean().default(true),
   /** A Flipkart price is shown only if fetched within this many hours. */
   priceCacheHours: z.number().int().min(1).max(24).default(6),
+});
+
+/** Cuelinks (affiliate network) for stores without an own affiliate ID yet. */
+export const cuelinksSettingsSchema = z.object({
+  /** Channel ID (cid) or publisher ID. A pasted Cuelinks link is reduced to its ID. */
+  publisherId: z
+    .string()
+    .trim()
+    .max(2048)
+    .default("")
+    .transform((v, ctx) => {
+      if (!v) return "";
+      const id = parseCuelinksId(v);
+      if (!id) ctx.addIssue({ code: "custom", message: "Paste your Cuelinks channel ID (a number), or a linksredirect.com link made in Cuelinks. A short clnk.in link doesn't show the ID." });
+      return id ?? "";
+    }),
+  flipkart: z.boolean().default(true),
+  myntra: z.boolean().default(true),
+  /** Parameters of a direct Myntra partnership, added to Myntra links when Cuelinks is off for Myntra. */
+  myntraParams: z
+    .string()
+    .trim()
+    .max(300)
+    .regex(/^([A-Za-z0-9_.-]+=[^&=\s?#]+(&[A-Za-z0-9_.-]+=[^&=\s?#]+)*)?$/, "Write it as name=value, several joined with &")
+    .default(""),
 });
 
 export const AI_PROVIDER_TYPES = ["openai", "anthropic", "gemini", "openai-compatible"] as const;
@@ -127,6 +153,10 @@ export const complianceSettingsSchema = z.object({
     .string()
     .max(300)
     .default("We may also earn a commission from purchases made on Flipkart through our links."),
+  myntraStatement: z
+    .string()
+    .max(300)
+    .default("We may also earn a commission from purchases made on Myntra through our links."),
   priceDisclaimer: z
     .string()
     .max(300)
@@ -242,6 +272,7 @@ export const settingSchemas = {
   site: siteSettingsSchema,
   amazon: amazonSettingsSchema,
   flipkart: flipkartSettingsSchema,
+  cuelinks: cuelinksSettingsSchema,
   ai: aiSettingsSchema,
   seo: seoSettingsSchema,
   publishing: publishingSettingsSchema,

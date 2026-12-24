@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
  * Mobile-only bar with the store buttons. It appears once the main buy box
  * has scrolled out of view, and hides again near the bottom call to action.
  */
-export function StickyBuyBar({ watchId, endId, title, image, children }: { watchId: string; endId?: string; title: string; image?: string; children: React.ReactNode }) {
+export function StickyBuyBar({ watchId, endId, title, image, buttons = 1, children }: { watchId: string; endId?: string; title: string; image?: string; /** Three store buttons leave no room for the title and picture on a phone. */ buttons?: number; children: React.ReactNode }) {
   const [show, setShow] = useState(false);
   useEffect(() => {
     const box = document.getElementById(watchId);
@@ -42,9 +42,9 @@ export function StickyBuyBar({ watchId, endId, title, image, children }: { watch
       <div className="mx-auto flex max-w-7xl items-center gap-3">
         {image ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={image} alt="" className="size-10 shrink-0 rounded-md border bg-white object-contain p-0.5" />
+          <img src={image} alt="" className={cn("size-10 shrink-0 rounded-md border bg-white object-contain p-0.5", buttons > 2 && "hidden sm:block")} />
         ) : null}
-        <div className="line-clamp-2 min-w-0 flex-1 text-xs font-medium">{title}</div>
+        <div className={cn("min-w-0 flex-1 text-xs font-medium", buttons > 2 ? "hidden sm:line-clamp-2" : "line-clamp-2")}>{title}</div>
         <div className="flex shrink-0 gap-2" inert={!show}>
           {children}
         </div>

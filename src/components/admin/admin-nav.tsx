@@ -29,6 +29,7 @@ import {
   UserCog,
   Users,
   Zap,
+  Link2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -60,6 +61,7 @@ export const ADMIN_NAV = [
   { href: "/admin/ai-usage", label: "AI Usage", icon: Gauge },
   { href: "/admin/settings/amazon", label: "Amazon API Settings", icon: ShoppingCart },
   { href: "/admin/settings/flipkart", label: "Flipkart Settings", icon: ShoppingBag },
+  { href: "/admin/settings/cuelinks", label: "Cuelinks & Myntra", icon: Link2 },
   { href: "/admin/settings/website", label: "Website Settings", icon: Settings },
   { href: "/admin/settings/telegram", label: "Telegram Bot", icon: Send },
   { href: "/admin/team", label: "Team", icon: Users },

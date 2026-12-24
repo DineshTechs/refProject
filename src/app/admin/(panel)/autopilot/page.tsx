@@ -1,3 +1,6 @@
+import { storeUsesCuelinks } from "@/lib/affiliate/route";
+import { getLinkRoutes } from "@/lib/affiliate/routes";
+import { FLIPKART_MARKETPLACE } from "@/lib/flipkart/url";
 import Link from "next/link";
 import { PageHeader } from "@/components/admin/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -15,6 +18,7 @@ export const metadata = { title: "Autopilot" };
 
 export default async function AutopilotPage() {
   const admin = await requirePermissionPage("products");
+  const routes = await getLinkRoutes();
   const [settings, status, aiReady, canSearch, api, amazon, flipkart, me] = await Promise.all([
     getSettings("autopilot"),
     autopilotStatus(),
@@ -30,7 +34,7 @@ export default async function AutopilotPage() {
   const missing = [
     ...(aiReady ? [] : [{ href: "/admin/settings/ai", label: "Add an AI key", why: "Autopilot cannot choose products or write about them without it." }]),
     ...(amazon.partnerTag ? [] : [{ href: "/admin/settings/amazon", label: "Set your Amazon tracking ID", why: "without it Amazon products get no affiliate link." }]),
-    ...(flipkart.affiliateId ? [] : [{ href: "/admin/settings/flipkart", label: "Set your Flipkart affiliate ID", why: "without it Flipkart sales earn you nothing." }]),
+    ...(flipkart.affiliateId || storeUsesCuelinks(FLIPKART_MARKETPLACE, routes) ? [] : [{ href: "/admin/settings/flipkart", label: "Set your Flipkart affiliate ID or Cuelinks", why: "without it Flipkart sales earn you nothing." }]),
   ];
   return (
     <>

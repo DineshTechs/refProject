@@ -65,6 +65,7 @@ export type EditorProduct = {
   aiJobs: { id: string; kind: string; sections: string[]; status: string; model: string | null; createdAt: string; error: string | null }[];
   form: FormState;
   canSeeLinks: boolean;
+  myntra: { status: string; note: string | null } | null;
   flipkart: {
     status: string;
     note: string | null;
@@ -230,6 +231,8 @@ export function ProductEditor({
   };
   const accent = accentPalette(form.accentColor);
 
+  const otherStore = product.marketplace === "FLIPKART" ? "Flipkart" : product.marketplace === "MYNTRA" ? "Myntra" : null;
+
   return (
     <div className="space-y-4">
       {/* Header */}
@@ -243,7 +246,7 @@ export function ProductEditor({
             <span>{product.asin}</span>
             <StatusBadge value={form.status} />
             <StatusBadge value={product.completeness} />
-            <Badge variant="outline">{product.dataSource === "CREATORS_API" ? "Amazon API data" : product.marketplace === "FLIPKART" ? "Imported from Flipkart" : "Manual data"}</Badge>
+            <Badge variant="outline">{product.dataSource === "CREATORS_API" ? "Amazon API data" : otherStore ? `Imported from ${otherStore}` : "Manual data"}</Badge>
           </div>
           <h1 className="mt-1 line-clamp-2 text-xl font-semibold tracking-tight">{form.title || "Untitled product"}</h1>
         </div>
@@ -687,8 +690,8 @@ export function ProductEditor({
                   <CardTitle className="text-base">Flipkart link</CardTitle>
                   <CardDescription>
                     Optional. Paste the Flipkart page for the same product (the link with <code>?pid=</code>). Visitors then see a
-                    &ldquo;Check Price on Flipkart&rdquo; button and an Amazon vs Flipkart price comparison. Your Flipkart affiliate ID is added if the link
-                    has none.
+                    &ldquo;Check Price on Flipkart&rdquo; button and an Amazon vs Flipkart price comparison. It earns through
+                    Cuelinks or your own Flipkart affiliate ID, whichever is set up.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
@@ -717,6 +720,31 @@ export function ProductEditor({
                     Prices come only from the Flipkart Affiliate API (set it up in Flipkart Settings) and are refreshed automatically. Save the product after
                     changing the link.
                   </p>
+                </CardContent>
+              </Card>
+            ) : null}
+            {product.canSeeLinks ? (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Myntra link</CardTitle>
+                  <CardDescription>
+                    Optional. Paste the Myntra page for the same product. Visitors then see a &ldquo;Check Price on Myntra&rdquo; button. It earns through
+                    Cuelinks (see Cuelinks &amp; Myntra settings).
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <Input
+                    value={form.myntraUrl}
+                    aria-label="Myntra link"
+                    placeholder="https://www.myntra.com/tshirts/brand/product-name/12345678/buy"
+                    onChange={(e) => set("myntraUrl", e.target.value)}
+                  />
+                  {product.myntra ? (
+                    <div className="flex flex-wrap items-center gap-3 text-xs">
+                      <StatusBadge value={product.myntra.status} />
+                      {product.myntra.note ? <span className="text-muted-foreground">{product.myntra.note}</span> : null}
+                    </div>
+                  ) : null}
                 </CardContent>
               </Card>
             ) : null}
@@ -944,11 +972,11 @@ export function ProductEditor({
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">{product.marketplace === "FLIPKART" ? "Store data" : "Amazon data"}</CardTitle>
+              <CardTitle className="text-base">{otherStore ? "Store data" : "Amazon data"}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-1 text-sm">
               <div>
-                {product.marketplace === "FLIPKART" ? "Flipkart product id" : "ASIN"}: <code>{product.asin}</code> · {product.marketplace}
+                {otherStore ? `${otherStore} product id` : "ASIN"}: <code>{product.asin}</code> · {product.marketplace}
               </div>
               <div>Last API fetch: {product.apiFetchedAt ? formatDateTime(product.apiFetchedAt) : "never"}</div>
               {product.priceDisplay ? (
@@ -959,7 +987,9 @@ export function ProductEditor({
                 <div className="text-muted-foreground">No price data (hidden on the site).</div>
               )}
               {product.availabilityText ? <div>Availability: {product.availabilityText}</div> : null}
-              {product.marketplace === "FLIPKART" ? (
+              {product.marketplace === "MYNTRA" ? (
+                <p className="text-xs text-muted-foreground">Imported from Myntra. Add an Amazon or Flipkart link on the Affiliate links tab if they sell it too.</p>
+              ) : product.marketplace === "FLIPKART" ? (
                 <p className="text-xs text-muted-foreground">Imported from Flipkart. Its Flipkart price is on the Affiliate links tab; add an Amazon link there to compare prices.</p>
               ) : (
                 <RefreshButton productId={product.id} />

@@ -9,6 +9,9 @@ import { suggestCategoryId } from "@/lib/amazon/sync";
 import { fetchFlipkartProduct, flipkartConfigured, mapFlipkartDetails } from "@/lib/flipkart/api";
 import { FlipkartImportError, resolveFlipkartShortUrl } from "@/lib/flipkart/import";
 import { FLIPKART_MARKETPLACE, flipkartPageUrl, inspectFlipkartUrl, isFlipkartHost } from "@/lib/flipkart/url";
+import { MyntraImportError, resolveMyntraShortUrl } from "@/lib/myntra/import";
+import { inspectMyntraUrl, isMyntraHost, MYNTRA_MARKETPLACE } from "@/lib/myntra/url";
+import { fetchMyntraHtml, isMyntraHtml, parseMyntraProductHtml } from "@/lib/scraper/myntra-page";
 import { fetchAmazonProductHtml, parseAmazonProductHtml, ScrapeBlockedError, type ScrapedProduct } from "@/lib/scraper/amazon-page";
 import { fetchFlipkartHtml, flipkartUrlOf, isFlipkartHtml, parseFlipkartProductHtml } from "@/lib/scraper/flipkart-page";
 
@@ -88,10 +91,53 @@ async function scrapeFlipkart(input: string, html: string | null) {
   });
 }
 
+async function scrapeMyntra(input: string, html: string | null) {
+  let link = inspectMyntraUrl(input);
+  if (input && link.isShortLink) {
+    try {
+      link = inspectMyntraUrl(await resolveMyntraShortUrl(input));
+    } catch (e) {
+      if (e instanceof MyntraImportError) return apiError(e.message, 422);
+      throw e;
+    }
+  }
+  if (input && !link.page) return apiError(link.error ?? "Use a Myntra product page link.", 422);
+
+  let product;
+  try {
+    product = parseMyntraProductHtml(html ?? (await fetchMyntraHtml(link.page!)));
+  } catch (e) {
+    return readFailed(e);
+  }
+  if (link.id && product.asin && product.asin !== link.id) {
+    return apiError(`The page is for Myntra product ${product.asin}, but the link is for ${link.id}.`);
+  }
+  const { page, ...details } = product;
+  const id = link.id ?? details.asin;
+  if (!id) return apiError("Couldn't find the product's number in the page. Paste the product link too.");
+  if (!details.title) return apiError("No product title found on that page. Is it a product page?", 422);
+
+  const [own, owner, categoryId] = await Promise.all([
+    db.product.findUnique({ where: { asin_marketplace: { asin: id, marketplace: MYNTRA_MARKETPLACE } }, select: { id: true, title: true } }),
+    db.affiliateLink.findFirst({ where: { marketplace: MYNTRA_MARKETPLACE, externalId: id }, select: { product: { select: { id: true, title: true } } } }),
+    suggestCategoryId({ text: [details.title, ...details.breadcrumb, ...details.features.slice(0, 3)].join(" ") }),
+  ]);
+  return json({
+    store: "Myntra",
+    asin: id,
+    marketplace: MYNTRA_MARKETPLACE,
+    productUrl: link.page ?? page ?? `https://www.myntra.com/${id}`,
+    source: html ? "pasted" : "fetched",
+    product: details,
+    suggestedCategoryId: categoryId,
+    existingProduct: own ?? owner?.product ?? null,
+  });
+}
+
 /**
  * POST /api/admin/scraper — reads product details (title, brand, bullets,
- * description, images, specs; never the price) from an Amazon India or
- * Flipkart product page, either fetched by the server or pasted as page source. Nothing is
+ * description, images, specs; never the price) from an Amazon India,
+ * Flipkart or Myntra product page, either fetched by the server or pasted as page source. Nothing is
  * saved here: the admin reviews the result and imports it as manual details.
  */
 export const POST = adminRoute(async (req, _ctx, admin) => {
@@ -109,6 +155,8 @@ export const POST = adminRoute(async (req, _ctx, admin) => {
   }
 
   if (input ? isFlipkartHost(input) : pasted && isFlipkartHtml(html!)) return scrapeFlipkart(input, pasted ? html! : null);
+
+  if (input ? isMyntraHost(input) : pasted && isMyntraHtml(html!)) return scrapeMyntra(input, pasted ? html! : null);
 
   const amazon = await getSettings("amazon");
   let marketplace = getMarketplace(amazon.marketplace);
@@ -132,7 +180,7 @@ export const POST = adminRoute(async (req, _ctx, admin) => {
       throw e;
     }
   } else if (!pasted) {
-    return apiError("Paste an Amazon India or Flipkart product link.");
+    return apiError("Paste an Amazon India, Flipkart or Myntra product link.");
   }
 
   let scraped;

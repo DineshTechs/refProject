@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { AMAZON_LINKS, FLIPKART_MARKETPLACE } from "@/lib/flipkart/url";
+import { AMAZON_ONLY } from "@/lib/affiliate/marketplace";
 import { listAffiliateIds } from "@/lib/affiliate/registry";
 import { buildAffiliateUrl, inspectAffiliateUrl, PARTNER_TAG_RE } from "@/lib/amazon/url";
 import { getMarketplace, MARKETPLACES } from "@/lib/amazon/marketplaces";
@@ -41,7 +41,7 @@ export function normalizeTag(raw: string): string | null {
  */
 export async function replaceProductTags(productIds: string[], tag: string) {
   const links = await db.affiliateLink.findMany({
-    where: { productId: { in: productIds }, ...AMAZON_LINKS },
+    where: { productId: { in: productIds }, ...AMAZON_ONLY },
     select: { id: true, productId: true, url: true, asin: true, marketplace: true, trackingTag: true },
   });
   const previous: Record<string, (string | null)[]> = {};
@@ -63,7 +63,7 @@ export async function replaceProductTags(productIds: string[], tag: string) {
   }
   // Products without any link get one with the new tag.
   const withLinks = new Set(links.map((l) => l.productId));
-  const missing = await db.product.findMany({ where: { id: { in: productIds.filter((id) => !withLinks.has(id)) }, marketplace: { not: FLIPKART_MARKETPLACE } }, select: { id: true, asin: true, marketplace: true } });
+  const missing = await db.product.findMany({ where: { id: { in: productIds.filter((id) => !withLinks.has(id)) }, ...AMAZON_ONLY }, select: { id: true, asin: true, marketplace: true } });
   for (const p of missing) {
     await db.affiliateLink.create({
       data: { productId: p.id, asin: p.asin, marketplace: p.marketplace, url: buildAffiliateUrl(getMarketplace(p.marketplace), p.asin, tag), trackingTag: tag, isPrimary: true, status: "ACTIVE", lastCheckedAt: new Date() },

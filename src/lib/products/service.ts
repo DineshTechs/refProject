@@ -4,7 +4,11 @@ import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
 import { slugify, uniqueSlug } from "@/lib/slug";
 import { inspectAffiliateUrl } from "@/lib/amazon/url";
-import { AMAZON_LINKS, FLIPKART_MARKETPLACE, inspectFlipkartUrl, isFlipkartHost, isFlipkartLink, withAffid } from "@/lib/flipkart/url";
+import { AMAZON_ONLY, isAmazonMarketplace } from "@/lib/affiliate/marketplace";
+import { routedLinkStatus } from "@/lib/affiliate/route";
+import { getLinkRoutes } from "@/lib/affiliate/routes";
+import { FLIPKART_MARKETPLACE, inspectFlipkartUrl, isFlipkartHost, isFlipkartLink, withAffid } from "@/lib/flipkart/url";
+import { inspectMyntraUrl, isMyntraHost, isMyntraLink, MYNTRA_MARKETPLACE } from "@/lib/myntra/url";
 import { computeMissingFields, type Faq, type ProductInput } from "@/lib/products/schema";
 import { clip } from "@/lib/seo/llms";
 import { scoreProductSeo, type SeoReport } from "@/lib/seo/score";
@@ -32,7 +36,7 @@ export async function refreshCompleteness(productId: string) {
     shortDescription: p.shortDescription,
     overview: p.overview,
     dataSource: p.dataSource,
-    hasApiData: !!p.apiFetchedAt || p.marketplace === FLIPKART_MARKETPLACE,
+    hasApiData: !!p.apiFetchedAt || !isAmazonMarketplace(p.marketplace),
   });
   await db.product.update({
     where: { id: productId },
@@ -163,9 +167,10 @@ export async function saveProduct(productId: string, input: ProductInput, adminI
   // Affiliate links: validate host/ASIN; never rewrite the URL itself.
   const links = (opts.keepLinks ? [] : input.affiliateLinks).map((l, i) => {
     if (isFlipkartHost(l.url)) throw new ProductError(`Affiliate link ${i + 1} is a Flipkart link: put it in the Flipkart link field instead.`);
+    if (isMyntraHost(l.url)) throw new ProductError(`Affiliate link ${i + 1} is a Myntra link: put it in the Myntra link field instead.`);
     const info = inspectAffiliateUrl(l.url);
     if (!info.valid) throw new ProductError(`Affiliate link ${i + 1}: ${info.error ?? "invalid Amazon URL"}`);
-    if (info.asin && info.asin !== existing.asin && existing.marketplace !== FLIPKART_MARKETPLACE) {
+    if (info.asin && info.asin !== existing.asin && isAmazonMarketplace(existing.marketplace)) {
       throw new ProductError(`Affiliate link ${i + 1} points to ASIN ${info.asin}, but this product is ${existing.asin}.`);
     }
     return { ...l, tag: info.tag, isShort: info.isShortLink, asin: info.asin };
@@ -181,6 +186,16 @@ export async function saveProduct(productId: string, input: ProductInput, adminI
     const url = f.isShortLink ? input.flipkartUrl : withAffid(input.flipkartUrl, affiliateId);
     flipkart = { url, pid: f.pid, affid: new URL(url).searchParams.get("affid") };
   }
+
+  // Myntra: one link per product, stored as the plain product page.
+  let myntra: { url: string; id: string } | null = null;
+  if (!opts.keepLinks && input.myntraUrl) {
+    const m = inspectMyntraUrl(input.myntraUrl);
+    if (!m.valid) throw new ProductError(`Myntra link: ${m.error}`);
+    if (!m.id || !m.page) throw new ProductError("Myntra link: open the short link and paste the full product page link (it ends in a number and /buy).");
+    myntra = { url: m.page, id: m.id };
+  }
+  const routes = await getLinkRoutes();
 
   const images = input.images.map((img, i) => ({ ...img, position: i }));
   if (images.length && !images.some((i) => i.isPrimary)) images[0].isPrimary = true;
@@ -288,13 +303,12 @@ export async function saveProduct(productId: string, input: ProductInput, adminI
     }
 
     const keepIds = links.filter((l) => l.id).map((l) => l.id!);
-    if (!opts.keepLinks) await tx.affiliateLink.deleteMany({ where: { productId, ...AMAZON_LINKS, id: { notIn: keepIds } } });
+    if (!opts.keepLinks) await tx.affiliateLink.deleteMany({ where: { productId, ...AMAZON_ONLY, id: { notIn: keepIds } } });
     if (!opts.keepLinks) {
       const before = existing.affiliateLinks.filter(isFlipkartLink);
       const same = flipkart ? before.find((e) => e.url === flipkart.url || e.url === input.flipkartUrl) : undefined;
       await tx.affiliateLink.deleteMany({ where: { productId, marketplace: FLIPKART_MARKETPLACE, ...(same ? { id: { not: same.id } } : {}) } });
       if (flipkart && !same) {
-        const ok = !!flipkart.affid || !flipkart.pid;
         await tx.affiliateLink.create({
           data: {
             productId,
@@ -304,8 +318,7 @@ export async function saveProduct(productId: string, input: ProductInput, adminI
             externalId: flipkart.pid,
             trackingTag: flipkart.affid,
             isPrimary: false,
-            status: ok ? "ACTIVE" : "MISSING_TAG",
-            statusNote: ok ? null : "No affid in the link. Add your Flipkart affiliate ID in Flipkart Settings.",
+            ...routedLinkStatus({ marketplace: FLIPKART_MARKETPLACE, url: flipkart.url, trackingTag: flipkart.affid }, routes),
             lastCheckedAt: new Date(),
             priceAmount: null,
             priceCurrency: null,
@@ -313,6 +326,24 @@ export async function saveProduct(productId: string, input: ProductInput, adminI
             mrpDisplay: null,
             inStock: null,
             offerFetchedAt: null,
+          },
+        });
+      }
+    }
+    if (!opts.keepLinks) {
+      const same = myntra ? existing.affiliateLinks.find((e) => isMyntraLink(e) && e.url === myntra.url) : undefined;
+      await tx.affiliateLink.deleteMany({ where: { productId, marketplace: MYNTRA_MARKETPLACE, ...(same ? { id: { not: same.id } } : {}) } });
+      if (myntra && !same) {
+        await tx.affiliateLink.create({
+          data: {
+            productId,
+            asin: existing.asin,
+            marketplace: MYNTRA_MARKETPLACE,
+            url: myntra.url,
+            externalId: myntra.id,
+            isPrimary: false,
+            ...routedLinkStatus({ marketplace: MYNTRA_MARKETPLACE, url: myntra.url }, routes),
+            lastCheckedAt: new Date(),
           },
         });
       }
@@ -332,10 +363,10 @@ export async function saveProduct(productId: string, input: ProductInput, adminI
       if (l.id && existing.affiliateLinks.some((e) => e.id === l.id)) {
         await tx.affiliateLink.update({ where: { id: l.id }, data });
       } else {
-        // An Amazon link added to a product imported from Flipkart carries its own ASIN and Amazon marketplace.
-        const fromFlipkart = existing.marketplace === FLIPKART_MARKETPLACE;
+        // An Amazon link added to a product imported from another store carries its own ASIN and Amazon marketplace.
+        const fromOther = !isAmazonMarketplace(existing.marketplace);
         await tx.affiliateLink.create({
-          data: { ...data, productId, asin: fromFlipkart ? (l.asin ?? existing.asin) : existing.asin, marketplace: fromFlipkart ? "IN" : existing.marketplace },
+          data: { ...data, productId, asin: fromOther ? (l.asin ?? existing.asin) : existing.asin, marketplace: fromOther ? "IN" : existing.marketplace },
         });
       }
     }

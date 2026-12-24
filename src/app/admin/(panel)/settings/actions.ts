@@ -1,6 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { OTHER_STORES } from "@/lib/affiliate/marketplace";
+import { checkAffiliateLinks } from "@/lib/amazon/link-check";
 import { requirePermission } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
 import { z } from "zod";
@@ -49,6 +52,9 @@ export async function saveSettingsAction(
     if (value.length > 20000) return { ok: false, error: `${name} is too long.` };
     await setSecret(group as never, name as never, value.trim());
   }
+
+  // These settings decide whether Flipkart and Myntra links earn, so their status is checked again.
+  if (group === "cuelinks" || group === "flipkart") after(() => checkAffiliateLinks({ marketplaces: OTHER_STORES, limit: 5000 }).catch((e) => console.error("link check failed", e)));
 
   await audit({
     adminId: admin.id,

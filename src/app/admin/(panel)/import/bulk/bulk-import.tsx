@@ -14,13 +14,13 @@ import { useAdminFetch } from "@/components/admin/csrf";
 const MAX = 100;
 const STORAGE_KEY = "bulk-import:last";
 
-/** Pulls Amazon links, short links and ASINs out of pasted text or a CSV file. */
+/** Pulls Amazon, Flipkart and Myntra links, short links and ASINs out of pasted text or a CSV file. */
 export function extractItems(text: string): string[] {
   const out: string[] = [];
   for (const raw of text.split(/[\r\n,;\t]+/)) {
     const v = raw.trim().replace(/^["']|["']$/g, "").trim();
     if (!v) continue;
-    if (/amazon\.|amzn\.(to|in)\/|a\.co\//i.test(v) || /^[A-Z0-9]{10}$/i.test(v)) out.push(v);
+    if (/amazon\.|amzn\.(to|in)\/|a\.co\/|flipkart\.com\/|fkrt\.it\/|myntra\.com\/|myntr\.it\//i.test(v) || /^[A-Z0-9]{10}$/i.test(v)) out.push(v);
   }
   return out;
 }
@@ -44,7 +44,7 @@ export function BulkImport({ defaultMode }: { defaultMode: "DRAFT" | "PUBLISH" }
     }
     const list = extractItems(await file.text());
     if (!list.length) {
-      toast.error("No Amazon links or ASINs found in that file.");
+      toast.error("No Amazon, Flipkart or Myntra links or ASINs found in that file.");
       return;
     }
     setText((t) => [t.trim(), ...list].filter(Boolean).join("\n"));
@@ -54,7 +54,7 @@ export function BulkImport({ defaultMode }: { defaultMode: "DRAFT" | "PUBLISH" }
 
   const start = async () => {
     if (!found.length) {
-      toast.error("Paste Amazon product links or ASINs, one per line.");
+      toast.error("Paste Amazon, Flipkart or Myntra product links or ASINs, one per line.");
       return;
     }
     if (found.length > MAX) {

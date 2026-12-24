@@ -9,6 +9,10 @@ import { buildAffiliateUrl } from "@/lib/amazon/url";
 import { NO_NAME } from "@/lib/autopilot/draft-rules";
 import { FILL_JOB } from "@/lib/autopilot/seo-tries";
 import { db } from "@/lib/db";
+import { routedLinkStatus } from "@/lib/affiliate/route";
+import { getLinkRoutes } from "@/lib/affiliate/routes";
+import { isMyntraLink, inspectMyntraUrl } from "@/lib/myntra/url";
+import { fetchMyntraHtml, parseMyntraProductHtml } from "@/lib/scraper/myntra-page";
 import { FLIPKART_MARKETPLACE, flipkartPageUrl, inspectFlipkartUrl, withAffid } from "@/lib/flipkart/url";
 import { autoFillDetails, type DetailsSource } from "@/lib/import/auto-details";
 import { applyManualMedia } from "@/lib/import/manual-media";
@@ -75,9 +79,21 @@ export async function fillGaps(id: string, opts: { webSearch: boolean; maySpend:
 async function addLink(p: Loaded): Promise<boolean> {
   const common = { productId: p.id, asin: p.asin, marketplace: p.marketplace, status: "ACTIVE" as const, lastCheckedAt: new Date() };
   if (p.marketplace === FLIPKART_MARKETPLACE) {
+    if (!p.detailPageUrl || inspectFlipkartUrl(p.detailPageUrl).pid !== p.asin) return false;
     const { affiliateId } = await getSettings("flipkart");
-    if (!affiliateId || !p.detailPageUrl || inspectFlipkartUrl(p.detailPageUrl).pid !== p.asin) return false;
-    await db.affiliateLink.create({ data: { ...common, url: withAffid(p.detailPageUrl, affiliateId), externalId: p.asin, trackingTag: affiliateId, isPrimary: false } });
+    const url = withAffid(p.detailPageUrl, affiliateId);
+    const trackingTag = inspectFlipkartUrl(url).affid;
+    const state = routedLinkStatus({ marketplace: p.marketplace, url, trackingTag }, await getLinkRoutes());
+    if (state.status !== "ACTIVE") return false;
+    await db.affiliateLink.create({ data: { ...common, ...state, url, externalId: p.asin, trackingTag, isPrimary: false } });
+    return true;
+  }
+  if (isMyntraLink(p)) {
+    const { id, page } = inspectMyntraUrl(p.detailPageUrl ?? "");
+    if (!page || id !== p.asin) return false;
+    const state = routedLinkStatus({ marketplace: p.marketplace, url: page }, await getLinkRoutes());
+    if (state.status !== "ACTIVE") return false;
+    await db.affiliateLink.create({ data: { ...common, ...state, url: page, externalId: id, isPrimary: false } });
     return true;
   }
   const { partnerTag } = await getSettings("amazon");
@@ -88,6 +104,7 @@ async function addLink(p: Loaded): Promise<boolean> {
 
 async function addDetails(p: Loaded, opts: { webSearch: boolean; maySpend: () => Promise<void> }, output: FillOutput): Promise<string[]> {
   const flipkart = p.marketplace === FLIPKART_MARKETPLACE;
+  const myntra = isMyntraLink(p);
   const noName = NO_NAME.test(p.title);
   const setName = (title: string) => db.product.update({ where: { id: p.id }, data: { title: title.slice(0, 200) } });
   const filled = async (source: string) => {
@@ -99,7 +116,7 @@ async function addDetails(p: Loaded, opts: { webSearch: boolean; maySpend: () =>
     ];
   };
 
-  if (!flipkart && !missingConfig(await getCreatorsConfig()).length) {
+  if (!flipkart && !myntra && !missingConfig(await getCreatorsConfig()).length) {
     const item = (await getItems([p.asin], { language: p.language === "hi" ? "hi" : "en" }).catch(() => null))?.items.find((i) => i.asin === p.asin);
     if (item) {
       const mapped = mapCreatorsItem(item);
@@ -110,16 +127,17 @@ async function addDetails(p: Loaded, opts: { webSearch: boolean; maySpend: () =>
     }
   }
 
-  const page = flipkart && p.detailPageUrl ? flipkartPageUrl(p.detailPageUrl) : null;
+  const page = !p.detailPageUrl ? null : flipkart ? flipkartPageUrl(p.detailPageUrl) : myntra ? inspectMyntraUrl(p.detailPageUrl).page : null;
   const research = opts.webSearch && !noName && p.sourceFeatures.length + p._count.specifications < FEW_FACTS;
   if (research) await opts.maySpend();
   const { manual } = await autoFillDetails(
     {
-      store: flipkart ? "Flipkart" : "Amazon",
+      store: flipkart ? "Flipkart" : myntra ? "Myntra" : "Amazon",
       id: p.asin,
       read: async () => {
-        if (!flipkart) return parseAmazonProductHtml(await fetchAmazonProductHtml(getMarketplace(p.marketplace).host, p.asin));
+        if (!flipkart && !myntra) return parseAmazonProductHtml(await fetchAmazonProductHtml(getMarketplace(p.marketplace).host, p.asin));
         if (!page) throw new Error("The link does not lead to a product page.");
+        if (myntra) return parseMyntraProductHtml(await fetchMyntraHtml(page));
         return parseFlipkartProductHtml(await fetchFlipkartHtml(page), p.asin);
       },
     },
@@ -128,7 +146,7 @@ async function addDetails(p: Loaded, opts: { webSearch: boolean; maySpend: () =>
   );
   const source = manual.auto?.source;
   if (!source || (source === "title" && noName)) return [];
-  const fromStore = source === "amazon" || source === "flipkart";
+  const fromStore = source === "amazon" || source === "flipkart" || source === "myntra";
   if (fromStore) output.listing = manual.title;
   output.source = source;
   if (noName && fromStore && manual.title) await setName(manual.title);

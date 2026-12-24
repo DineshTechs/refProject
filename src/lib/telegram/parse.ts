@@ -1,11 +1,12 @@
 import { isFlipkartHost } from "@/lib/flipkart/url";
+import { isMyntraHost } from "@/lib/myntra/url";
 import { marketplaceForHost, SHORT_LINK_HOSTS } from "@/lib/amazon/marketplaces";
 import { STORES, type Store, type StoreQuery } from "@/lib/scraper/stores";
 
 /** Pure helpers for what people type or tap in the bot. */
 
 function isStoreLink(url: string): boolean {
-  if (isFlipkartHost(url)) return true;
+  if (isFlipkartHost(url) || isMyntraHost(url)) return true;
   try {
     const host = new URL(url).hostname.toLowerCase();
     return SHORT_LINK_HOSTS.includes(host) || !!marketplaceForHost(host);
@@ -15,7 +16,7 @@ function isStoreLink(url: string): boolean {
 }
 
 /**
- * The Amazon or Flipkart products in a message: links, and ASINs on their own.
+ * The Amazon, Flipkart or Myntra products in a message: links, and ASINs on their own.
  * The store apps share a link together with the product's name; for a single
  * link that name is returned too, because it helps when the page can't be read.
  */
@@ -37,8 +38,8 @@ export function readProductText(text: string): { inputs: string[]; title?: strin
     .split("\n")
     .map((l) =>
       l
-        .replace(/^\W*(?:hi|hey)?[,!\s]*(?:(?:please )?(?:check|take a look|look)(?:\s+(?:this|it))?\s*(?:out|at)?(?:\s+this)?(?:\s+(?:product|item))?(?:\s+on (?:amazon|flipkart))?)\s*[:!-]*\s*/i, "")
-        .replace(/\s*(?:on|at|from) (?:amazon|flipkart)[\s.!:]*$/i, "")
+        .replace(/^\W*(?:hi|hey)?[,!\s]*(?:(?:please )?(?:check|take a look|look)(?:\s+(?:this|it))?\s*(?:out|at)?(?:\s+this)?(?:\s+(?:product|item))?(?:\s+on (?:amazon|flipkart|myntra))?)\s*[:!-]*\s*/i, "")
+        .replace(/\s*(?:on|at|from) (?:amazon|flipkart|myntra)[\s.!:]*$/i, "")
         .replace(/[\s:.,-]+$/, "")
         .trim(),
     )

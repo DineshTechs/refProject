@@ -6,7 +6,9 @@ import type { SeoReport } from "@/lib/seo/score";
 import { aiConfigured } from "@/lib/ai/client";
 import { requirePermissionPage } from "@/lib/auth/session";
 import { describeTag, getTagOwners } from "@/lib/affiliate/tag-owners";
+import { isAmazonLink } from "@/lib/affiliate/marketplace";
 import { isFlipkartLink } from "@/lib/flipkart/url";
+import { isMyntraLink } from "@/lib/myntra/url";
 import { ProductEditor, type EditorProduct } from "./product-editor";
 
 export const metadata = { title: "Edit product" };
@@ -32,8 +34,9 @@ export default async function EditProductPage({ params }: PageProps<"/admin/prod
   });
   if (!p) notFound();
   const owners = canSeeLinks ? await getTagOwners() : new Map();
-  const amazonLinks = p.affiliateLinks.filter((l) => !isFlipkartLink(l));
+  const amazonLinks = p.affiliateLinks.filter(isAmazonLink);
   const fk = p.affiliateLinks.find(isFlipkartLink) ?? null;
+  const my = p.affiliateLinks.find(isMyntraLink) ?? null;
 
   const [categories, aiReady] = await Promise.all([
     db.category.findMany({
@@ -111,6 +114,7 @@ export default async function EditProductPage({ params }: PageProps<"/admin/prod
       })),
       affiliateLinks: canSeeLinks ? amazonLinks.map((l) => ({ id: l.id, url: l.url, isPrimary: l.isPrimary })) : [],
       flipkartUrl: canSeeLinks ? (fk?.url ?? "") : "",
+      myntraUrl: canSeeLinks ? (my?.url ?? "") : "",
       seo: {
         metaTitle: p.seo?.metaTitle ?? "",
         metaDescription: p.seo?.metaDescription ?? "",
@@ -124,6 +128,7 @@ export default async function EditProductPage({ params }: PageProps<"/admin/prod
       },
     },
     canSeeLinks,
+    myntra: canSeeLinks && my ? { status: my.status, note: my.statusNote } : null,
     flipkart:
       canSeeLinks && fk
         ? {

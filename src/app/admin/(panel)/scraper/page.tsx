@@ -13,7 +13,7 @@ export default async function ScraperPage() {
     <>
       <PageHeader
         title="Product Scraper"
-        description="Read a product's details straight from its Amazon India or Flipkart page. Review them, then import the product."
+        description="Read a product's details straight from its Amazon India, Flipkart or Myntra page. Review them, then import the product."
       />
       <Alert className="mb-4">
         <AlertTitle>Details only, no prices</AlertTitle>

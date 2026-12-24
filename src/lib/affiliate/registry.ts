@@ -5,15 +5,18 @@ import { asDocs, mDate, rawDate, rawNum } from "@/lib/mongo";
 import type { Range } from "@/lib/analytics/report";
 import { buildAffiliateUrl } from "@/lib/amazon/url";
 import { getMarketplace, MARKETPLACES } from "@/lib/amazon/marketplaces";
+import { cuelinksTag, routedId, storeUsesCuelinks } from "@/lib/affiliate/route";
+import { getLinkRoutes } from "@/lib/affiliate/routes";
 import { idFromUrl, idKey, retagUrl, storeOfMarketplace, type Store } from "@/lib/affiliate/ids";
 
 /**
  * Where an affiliate ID is kept:
  *  - "default": the store's main site ID (Amazon settings partner tag, Flipkart settings affid),
  *  - "site":    other site IDs (Amazon additional tags, Flipkart additional IDs),
- *  - "member":  a team member's own IDs (Admin.affiliateTags / Admin.flipkartIds).
+ *  - "member":  a team member's own IDs (Admin.affiliateTags / Admin.flipkartIds),
+ *  - "network": Cuelinks, for the stores set to go through it (Cuelinks settings). Only in reports.
  */
-export type IdKind = "default" | "site" | "member";
+export type IdKind = "default" | "site" | "member" | "network";
 
 export type AffiliateId = {
   store: Store;
@@ -130,6 +133,22 @@ export type IdStats = {
   lastClickAt: Date | null;
 };
 
+/** Registered IDs plus Cuelinks for the stores that go through it now. */
+async function reportIds(): Promise<AffiliateId[]> {
+  const [ids, routes] = await Promise.all([listAffiliateIds(), getLinkRoutes()]);
+  // These two stores' names are also their marketplaces.
+  const network = (["FLIPKART", "MYNTRA"] as const)
+    .filter((store) => storeUsesCuelinks(store, routes))
+    .map((store) => ({ store, id: cuelinksTag(routes.cuelinksId), kind: "network" as const, owner: "Cuelinks", ownerId: null }));
+  return [...ids, ...network];
+}
+
+/** The affiliate ID a click on each link is made with today, which for Flipkart and Myntra can be Cuelinks. */
+async function clickIds() {
+  const [links, routes] = await Promise.all([linkIds(), getLinkRoutes()]);
+  return links.map((l) => ({ ...l, tag: l.store === "AMAZON" ? l.tag : routedId({ marketplace: l.marketplace, url: l.url, trackingTag: l.trackingTag }, routes) }));
+}
+
 /** The affiliate ID of each stored link, by store (link.trackingTag, else read from the URL). */
 async function linkIds() {
   const links = await db.affiliateLink.findMany({ select: { id: true, productId: true, asin: true, marketplace: true, trackingTag: true, url: true } });
@@ -155,7 +174,7 @@ async function clickStats(r: Range, match: Record<string, unknown> = {}) {
           productId: 1,
           tag: { $ifNull: ["$trackingTag", { $first: "$l.trackingTag" }] },
           store: {
-            $ifNull: ["$store", { $cond: [{ $eq: [{ $first: "$l.marketplace" }, "FLIPKART"] }, "FLIPKART", "AMAZON"] }],
+            $ifNull: ["$store", { $cond: [{ $in: [{ $first: "$l.marketplace" }, ["FLIPKART", "MYNTRA"]] }, { $first: "$l.marketplace" }, "AMAZON"] }],
           },
         },
       },
@@ -174,7 +193,7 @@ async function clickStats(r: Range, match: Record<string, unknown> = {}) {
   return asDocs(rows).map((d) => {
     const k = d._id as { s: string; t: string };
     return {
-      store: (k.s === "FLIPKART" ? "FLIPKART" : "AMAZON") as Store,
+      store: storeOfMarketplace(k.s),
       id: d.tag ? String(d.tag) : null,
       clicks: rawNum(d.clicks),
       uniques: rawNum(d.uniques),
@@ -188,7 +207,7 @@ async function clickStats(r: Range, match: Record<string, unknown> = {}) {
  * plus any unregistered ID found on links or clicks, plus "no ID" per store.
  */
 export async function affiliateIdReport(r: Range) {
-  const [registry, links, clicks] = await Promise.all([listAffiliateIds(), linkIds(), clickStats(r)]);
+  const [registry, links, clicks] = await Promise.all([reportIds(), clickIds(), clickStats(r)]);
   const rows = new Map<string, IdStats & { products_: Set<string> }>();
   const row = (store: Store, id: string | null) => {
     const k = idKey(store, id);
@@ -215,7 +234,7 @@ export async function affiliateIdReport(r: Range) {
   const out = [...rows.values()]
     .filter((x) => x.id !== null || x.links > 0 || x.clicks > 0)
     .map(({ products_, ...x }) => ({ ...x, products: products_.size, registered: x.id ? (byKey.get(idKey(x.store, x.id)) ?? null) : null }));
-  const order = (x: (typeof out)[number]) => (x.registered ? ["default", "member", "site"].indexOf(x.registered.kind) : x.id ? 3 : 4);
+  const order = (x: (typeof out)[number]) => (x.registered ? ["default", "network", "member", "site"].indexOf(x.registered.kind) : x.id ? 4 : 5);
   out.sort((a, b) => a.store.localeCompare(b.store) || order(a) - order(b) || b.clicks - a.clicks);
   const totals = { clicks: clicks.reduce((n, c) => n + c.clicks, 0), links: links.length };
   return { rows: out, totals };
@@ -223,7 +242,7 @@ export async function affiliateIdReport(r: Range) {
 
 /** Clicks for one ID: per IST day, and its top products and placements. */
 export async function affiliateIdDetail(store: Store, id: string | null, r: Range) {
-  const links = (await linkIds()).filter((l) => idKey(l.store, l.tag) === idKey(store, id));
+  const links = (await clickIds()).filter((l) => idKey(l.store, l.tag) === idKey(store, id));
   const linkIdList = links.map((l) => l.id);
   const tagMatch = id
     ? { $regex: `^${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, $options: "i" }
@@ -232,7 +251,7 @@ export async function affiliateIdDetail(store: Store, id: string | null, r: Rang
   const where = {
     createdAt: { $gte: mDate(r.from), $lte: mDate(r.to) },
     $or: [
-      { trackingTag: tagMatch, ...(store === "FLIPKART" ? { store: "FLIPKART" } : { store: { $ne: "FLIPKART" } }) },
+      { trackingTag: tagMatch, store: store === "AMAZON" ? { $nin: ["FLIPKART", "MYNTRA"] } : store },
       { trackingTag: null, linkId: { $in: linkIdList } },
     ],
   };

@@ -105,7 +105,7 @@ export function ImportForm({
 
   const submit = async (mode: "DEFAULT" | "DRAFT" | "PUBLISH") => {
     if (!input.trim()) {
-      toast.error("Paste an Amazon or Flipkart product link, or an ASIN.");
+      toast.error("Paste an Amazon, Flipkart or Myntra product link, or an ASIN.");
       return;
     }
     setSubmitting(mode);
@@ -151,7 +151,7 @@ export function ImportForm({
         <Card>
           <CardContent className="space-y-4 pt-6">
             <label htmlFor="amazon-input" className="text-sm font-medium">
-              Paste an Amazon or Flipkart Product Link
+              Paste an Amazon, Flipkart or Myntra Product Link
             </label>
             <Input
               id="amazon-input"
@@ -160,7 +160,7 @@ export function ImportForm({
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !busy) submit("DEFAULT");
               }}
-              placeholder="https://www.amazon.in/dp/B0XXXXXXXX?tag=yourtag-21  or  B0XXXXXXXX  or  https://www.flipkart.com/...?pid=XXXXXXXXXXXXXXXX"
+              placeholder="https://www.amazon.in/dp/B0XXXXXXXX?tag=yourtag-21  or  B0XXXXXXXX  or  https://www.flipkart.com/...?pid=XXXXXXXXXXXXXXXX  or  https://www.myntra.com/.../12345678/buy"
               className="h-14 text-base"
               autoFocus
             />

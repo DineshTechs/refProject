@@ -15,9 +15,6 @@ export function isFlipkartLink(l: { marketplace: string }) {
   return l.marketplace === FLIPKART_MARKETPLACE;
 }
 
-/** Prisma filter for Amazon links only (every link has a marketplace). */
-export const AMAZON_LINKS = { marketplace: { not: FLIPKART_MARKETPLACE } };
-
 function parse(raw: string): URL | null {
   try {
     const input = raw.trim();

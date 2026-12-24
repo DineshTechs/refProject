@@ -1,4 +1,4 @@
-/** Downloads one store page the way a browser would. Shared by the Amazon and Flipkart scrapers. */
+/** Downloads one store page the way a browser would. Shared by the Amazon, Flipkart and Myntra scrapers. */
 
 export class ScrapeBlockedError extends Error {
   constructor(message = "Amazon showed a CAPTCHA / robot check instead of the product page.") {
@@ -16,7 +16,7 @@ const BROWSER_HEADERS: Record<string, string> = {
 };
 
 /** One request, 15 s timeout. Throws ScrapeBlockedError when the store refuses it. */
-export async function fetchStoreHtml(store: "Amazon" | "Flipkart", url: string, fetchImpl: typeof fetch): Promise<string> {
+export async function fetchStoreHtml(store: "Amazon" | "Flipkart" | "Myntra", url: string, fetchImpl: typeof fetch): Promise<string> {
   let res: Response;
   try {
     res = await fetchImpl(url, { headers: BROWSER_HEADERS, redirect: "follow", signal: AbortSignal.timeout(15_000), cache: "no-store" });

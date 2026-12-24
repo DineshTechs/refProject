@@ -78,7 +78,7 @@ export function QuickControls({
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Add products</CardTitle>
-          <CardDescription>Paste Amazon India or Flipkart links, or what their apps share. Details, content and SEO are done for you.</CardDescription>
+          <CardDescription>Paste Amazon India, Flipkart or Myntra links, or what their apps share. Details, content and SEO are done for you.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <Textarea aria-label="Product links" rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="https://www.amazon.in/dp/…" />

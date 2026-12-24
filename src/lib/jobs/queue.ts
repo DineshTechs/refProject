@@ -3,6 +3,7 @@ import os from "node:os";
 import { db } from "@/lib/db";
 import { AmazonUrlError, parseAmazonInput } from "@/lib/amazon/url";
 import { FLIPKART_MARKETPLACE, inspectFlipkartUrl, isFlipkartHost } from "@/lib/flipkart/url";
+import { inspectMyntraUrl, isMyntraHost, MYNTRA_MARKETPLACE } from "@/lib/myntra/url";
 import { getMarketplace } from "@/lib/amazon/marketplaces";
 import { getSettings } from "@/lib/settings";
 import { initialStages } from "@/lib/import/stages";
@@ -37,6 +38,11 @@ export async function enqueueImport(params: {
     if (!fk.valid) throw new AmazonUrlError(fk.error ?? "Not a Flipkart product link.", "INVALID_INPUT");
     asin = fk.pid;
     marketplace = FLIPKART_MARKETPLACE;
+  } else if (isMyntraHost(params.input)) {
+    const m = inspectMyntraUrl(params.input);
+    if (!m.valid) throw new AmazonUrlError(m.error ?? "Not a Myntra product link.", "INVALID_INPUT");
+    asin = m.id;
+    marketplace = MYNTRA_MARKETPLACE;
   } else {
     const parsed = parseAmazonInput(params.input); // throws AmazonUrlError with a friendly message
     const amazon = await getSettings("amazon");

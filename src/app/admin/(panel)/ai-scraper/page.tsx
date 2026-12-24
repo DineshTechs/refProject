@@ -1,3 +1,6 @@
+import { storeUsesCuelinks } from "@/lib/affiliate/route";
+import { getLinkRoutes } from "@/lib/affiliate/routes";
+import { FLIPKART_MARKETPLACE } from "@/lib/flipkart/url";
 import Link from "next/link";
 import { PageHeader } from "@/components/admin/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -14,6 +17,7 @@ export const metadata = { title: "AI Bulk Scraper" };
 
 export default async function AiScraperPage() {
   const admin = await requirePermissionPage("products");
+  const routes = await getLinkRoutes();
   const [categories, aiReady, canResearch, amazon, flipkart, audience] = await Promise.all([
     db.category.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     aiConfigured(),
@@ -26,7 +30,7 @@ export default async function AiScraperPage() {
   const missing = [
     ...(aiReady ? [] : [{ href: "/admin/settings/ai", label: "Add an AI key", why: "without it no content is written, so products stay incomplete." }]),
     ...(amazon.partnerTag ? [] : [{ href: "/admin/settings/amazon", label: "Set your Amazon tracking ID", why: "without it Amazon products get no affiliate link." }]),
-    ...(flipkart.affiliateId ? [] : [{ href: "/admin/settings/flipkart", label: "Set your Flipkart affiliate ID", why: "without it Flipkart sales earn you nothing." }]),
+    ...(flipkart.affiliateId || storeUsesCuelinks(FLIPKART_MARKETPLACE, routes) ? [] : [{ href: "/admin/settings/flipkart", label: "Set your Flipkart affiliate ID or Cuelinks", why: "without it Flipkart sales earn you nothing." }]),
   ];
   return (
     <>

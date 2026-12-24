@@ -1,7 +1,10 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { AMAZON_LINKS, FLIPKART_MARKETPLACE, isFlipkartHost } from "@/lib/flipkart/url";
+import { AMAZON_ONLY } from "@/lib/affiliate/marketplace";
+import { FLIPKART_MARKETPLACE, isFlipkartHost } from "@/lib/flipkart/url";
 import { runFlipkartImport } from "@/lib/flipkart/import";
+import { runMyntraImport } from "@/lib/myntra/import";
+import { isMyntraHost, MYNTRA_MARKETPLACE } from "@/lib/myntra/url";
 import { getSettings } from "@/lib/settings";
 import { audit } from "@/lib/audit";
 import { AmazonUrlError, buildAffiliateUrl, parseAmazonInput, resolveShortUrl } from "@/lib/amazon/url";
@@ -71,6 +74,7 @@ export async function runImportJob(job: ImportJob): Promise<{ status: "COMPLETED
 
   // Flipkart links have their own importer (Flipkart Affiliate API).
   if (job.marketplace === FLIPKART_MARKETPLACE || isFlipkartHost(meta.input)) return runFlipkartImport(job, t, meta.input, manual);
+  if (job.marketplace === MYNTRA_MARKETPLACE || isMyntraHost(meta.input)) return runMyntraImport(job, t, meta.input, manual);
 
   // 1. Validate URL
   await t.set("validate", "running");
@@ -167,7 +171,7 @@ export async function runImportJob(job: ImportJob): Promise<{ status: "COMPLETED
   await db.importJob.update({ where: { id: job.id }, data: { productId: product.id } });
 
   // Affiliate link: keep the submitted link exactly as given (never rewrite tags).
-  const existingLinks = await db.affiliateLink.findMany({ where: { productId: product.id, ...AMAZON_LINKS } });
+  const existingLinks = await db.affiliateLink.findMany({ where: { productId: product.id, ...AMAZON_ONLY } });
   if (submittedUrl && !existingLinks.some((l) => l.url === submittedUrl)) {
     await db.affiliateLink.create({
       data: {

@@ -7,11 +7,14 @@ import type { ScrapedProduct } from "@/lib/scraper/amazon-page";
 import { ScrapeBlockedError } from "@/lib/scraper/fetch-page";
 
 /** Where a product's details came from: its store page (or the store's API), web research, or only its listing. */
-export type DetailsSource = "amazon" | "flipkart" | "web" | "title";
+export type DetailsSource = "amazon" | "flipkart" | "myntra" | "web" | "title";
+
+type StoreName = "Amazon" | "Flipkart" | "Myntra";
+const SOURCE_OF = { Amazon: "amazon", Flipkart: "flipkart", Myntra: "myntra" } as const;
 
 type StorePage = {
-  store: "Amazon" | "Flipkart";
-  /** ASIN or Flipkart pid. */
+  store: StoreName;
+  /** ASIN, Flipkart pid or Myntra product id. */
   id: string;
   /** Downloads and reads the product page. */
   read: () => Promise<ScrapedProduct>;
@@ -19,7 +22,7 @@ type StorePage = {
 
 // Once a store blocks this server, asking again for every product only makes it worse.
 const BLOCK_PAUSE_MS = 30 * 60_000;
-const blockedUntil = { Amazon: 0, Flipkart: 0 };
+const blockedUntil = { Amazon: 0, Flipkart: 0, Myntra: 0 };
 
 /**
  * Fills in the details of a product found by the AI Bulk Scraper: its store
@@ -40,7 +43,7 @@ export async function autoFillDetails({ store, id, read }: StorePage, manual: Ma
       if (p.asin && p.asin !== id) notes.push(`${store} showed another product (${p.asin}).`);
       else if (!p.title || (!p.features.length && !p.specs.length)) notes.push(`The ${store} page had no readable details.`);
       else {
-        source = store === "Amazon" ? "amazon" : "flipkart";
+        source = SOURCE_OF[store];
         categoryText = [p.title, ...p.breadcrumb, ...p.features.slice(0, 3)].join(" ");
         out = {
           ...manual,

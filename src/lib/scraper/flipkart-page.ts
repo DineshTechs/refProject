@@ -37,12 +37,12 @@ export function flipkartImage(raw: string | null | undefined): string | null {
 /** Same photo at another size or quality counts once. */
 const imageKey = (url: string) => url.replace(/^https:\/\/[^/]+/, "").replace(/\?.*$/, "");
 
-type Json = Record<string, unknown>;
-const isObject = (v: unknown): v is Json => !!v && typeof v === "object" && !Array.isArray(v);
-const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]);
-const string = (v: unknown) => (typeof v === "string" ? cleanText(v.replace(/<[^>]*>/g, " ")) : "");
+export type Json = Record<string, unknown>;
+export const isObject = (v: unknown): v is Json => !!v && typeof v === "object" && !Array.isArray(v);
+export const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]);
+export const string = (v: unknown) => (typeof v === "string" ? cleanText(v.replace(/<[^>]*>/g, " ")) : "");
 
-function readJsonLd(root: HTMLElement): Json[] {
+export function readJsonLd(root: HTMLElement): Json[] {
   const out: Json[] = [];
   for (const s of root.querySelectorAll('script[type="application/ld+json"]')) {
     try {
@@ -56,7 +56,7 @@ function readJsonLd(root: HTMLElement): Json[] {
   }
   return out;
 }
-const isType = (node: Json, type: string) => list(node["@type"]).includes(type);
+export const isType = (node: Json, type: string) => list(node["@type"]).includes(type);
 
 /** The data the page's own scripts start from. */
 function readState(html: string): unknown {
@@ -87,7 +87,7 @@ function walk(value: unknown, visit: (o: Json) => void) {
 
 const SKIP_SPECS = /price|mrp|offer|warranty service|customer care|country of origin address|generic name|importer|packer|manufacturer'?s? (name|details|address)/i;
 
-class SpecList {
+export class SpecList {
   readonly specs: ScrapedSpec[] = [];
   add(rawName: string, rawValue: string) {
     const name = rawName.replace(/\s*:\s*$/, "");

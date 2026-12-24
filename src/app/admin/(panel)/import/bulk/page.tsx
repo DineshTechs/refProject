@@ -16,7 +16,7 @@ export default async function BulkImportPage() {
     <>
       <PageHeader
         title="Bulk Import"
-        description="Import up to 100 Amazon India products at once: paste links or ASINs, or upload a CSV or text file."
+        description="Import up to 100 Amazon India, Flipkart or Myntra products at once: paste links or ASINs, or upload a CSV or text file."
         actions={
           <Link href="/admin/import" className="text-sm text-primary underline">
             Import a single product

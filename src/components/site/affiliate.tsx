@@ -1,12 +1,18 @@
 import { ExternalLink, Info } from "lucide-react";
 import { formatPriceTimestamp } from "@/lib/format";
-import type { ComparisonRow } from "@/lib/public/price-compare";
+import type { ComparisonRow, StoreKey } from "@/lib/public/price-compare";
 import { cn } from "@/lib/utils";
 import { StoreLink } from "./store-link";
 
+const STORE_COLOR: Record<StoreKey, string> = {
+  amazon: "bg-[var(--buy)] text-black",
+  flipkart: "bg-[#2874f0] text-white",
+  myntra: "bg-[#d1175a] text-white",
+};
+
 /**
- * Outbound store button (Amazon or Flipkart). It points at /go/<linkId>, which records the click
- * and then redirects (302) to the stored affiliate URL exactly as saved. On phones it
+ * Outbound store button. It points at /go/<linkId>, which records the click
+ * and then redirects (302) to the store, through Cuelinks where that is set up. On phones it
  * points at `appUrl` (see appLinkUrl) so the store's app can open. The
  * button is a plain, visible link: no auto-clicks, no hidden links.
  */
@@ -18,6 +24,7 @@ export function BuyButton({
   className,
   size = "lg",
   store = "amazon",
+  short = false,
 }: {
   linkId: string;
   appUrl: string | null;
@@ -25,7 +32,9 @@ export function BuyButton({
   storeLabel?: string;
   className?: string;
   size?: "lg" | "sm";
-  store?: "amazon" | "flipkart";
+  store?: StoreKey;
+  /** Show only the store's name, where several buttons share one row on a phone. */
+  short?: boolean;
 }) {
   return (
     <StoreLink
@@ -33,12 +42,16 @@ export function BuyButton({
       appUrl={appUrl}
       className={cn(
         "inline-flex items-center justify-center gap-2 rounded-lg font-semibold shadow-sm transition hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-        store === "flipkart" ? "bg-[#2874f0] text-white" : "bg-[var(--buy)] text-black",
+        STORE_COLOR[store],
         size === "lg" ? "h-12 px-6 text-base" : "h-9 px-4 text-sm",
         className,
       )}
     >
-      Check Price on {storeLabel} <ExternalLink className="size-4" aria-hidden />
+      <span>
+        <span className={short ? "sr-only" : undefined}>Check Price on </span>
+        {storeLabel}
+      </span>{" "}
+      <ExternalLink className="size-4" aria-hidden />
     </StoreLink>
   );
 }
@@ -79,17 +92,17 @@ export function PriceBlock({
 }
 
 /**
- * Amazon vs Flipkart, side by side. Each store shows its API price with the
+ * The stores side by side. Each store shows its API price with the
  * time it was checked, or a Check Price button when no fresh price exists.
  */
 export function PriceComparison({
   rows,
-  bothPriced,
+  allPriced,
   disclaimer,
   placement = "compare-prices",
 }: {
   rows: ComparisonRow[];
-  bothPriced: boolean;
+  allPriced: boolean;
   disclaimer: string;
   placement?: string;
 }) {
@@ -121,7 +134,7 @@ export function PriceComparison({
         ))}
       </ul>
       <p className="text-xs text-muted-foreground">
-        {bothPriced ? "Prices are checked automatically and can change at any time. " : "Prices change often, so check both stores before you buy. "}
+        {allPriced ? "Prices are checked automatically and can change at any time. " : "Prices change often, so check the store before you buy. "}
         {disclaimer}
       </p>
     </div>

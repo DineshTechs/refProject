@@ -60,7 +60,20 @@ box with Amazon and Flipkart side by side:
   worker and shown with the time they were checked.
 - Amazon prices appear only once the Amazon Creators API is connected (Amazon
   allows only API prices). Until then the Amazon row shows a Check Price button.
-- "Lower price" is marked only when both stores have a fresh price.
+- "Lower price" is marked only when every store shown has a fresh price.
+
+## 3c. Cuelinks and Myntra (Admin > Cuelinks & Myntra)
+
+For stores where you have no affiliate ID of your own yet. Enter your Cuelinks
+channel ID; Flipkart and Myntra clicks then go through Cuelinks. Links are
+stored as the plain store page and wrapped when a visitor clicks, so turning
+Cuelinks off for a store switches all its links back at once: Flipkart to your
+affid, Myntra to your own link parameters if you have any.
+
+Myntra products are added like the others: paste the product link on Import,
+Bulk Import, Quick actions or the Telegram bot, or paste it in the **Myntra
+link** field of an existing product. Myntra has no product API, so its details
+are read from the product page and no Myntra price is shown.
 
 ## 4. AI provider (Admin > AI Settings)
 

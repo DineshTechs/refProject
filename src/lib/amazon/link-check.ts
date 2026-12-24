@@ -1,8 +1,12 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { isAmazonMarketplace } from "@/lib/affiliate/marketplace";
+import { routedLinkStatus, storeUsesCuelinks } from "@/lib/affiliate/route";
+import { getLinkRoutes } from "@/lib/affiliate/routes";
 import { listAffiliateIds } from "@/lib/affiliate/registry";
 import { inspectAffiliateUrl } from "@/lib/amazon/url";
-import { FLIPKART_MARKETPLACE, inspectFlipkartUrl, isFlipkartLink } from "@/lib/flipkart/url";
+import { inspectFlipkartUrl, isFlipkartLink } from "@/lib/flipkart/url";
+import { inspectMyntraUrl, isMyntraLink } from "@/lib/myntra/url";
 
 /**
  * Affiliate link health check. Amazon pages are never fetched (no scraping);
@@ -13,21 +17,32 @@ import { FLIPKART_MARKETPLACE, inspectFlipkartUrl, isFlipkartLink } from "@/lib/
  * Availability problems are detected by the Creators API refresh, which marks
  * links BROKEN when Amazon reports the item as not accessible.
  */
-export async function checkAffiliateLinks(opts: { productId?: string; limit?: number } = {}) {
+export async function checkAffiliateLinks(opts: { productId?: string; marketplaces?: string[]; limit?: number } = {}) {
   // Site and team members' IDs all count as your own (managed in Admin > Affiliate IDs).
-  const ids = await listAffiliateIds();
+  const [ids, routes] = await Promise.all([listAffiliateIds(), getLinkRoutes()]);
   const ownTags = new Set(ids.filter((e) => e.store === "AMAZON").map((e) => e.id.toLowerCase()));
   const ownFlipkart = new Set(ids.filter((e) => e.store === "FLIPKART").map((e) => e.id.toLowerCase()));
   const links = await db.affiliateLink.findMany({
-    where: opts.productId ? { productId: opts.productId } : {},
+    where: { ...(opts.productId ? { productId: opts.productId } : {}), ...(opts.marketplaces ? { marketplace: { in: opts.marketplaces } } : {}) },
     orderBy: { lastCheckedAt: "asc" }, // never-checked (null) links sort first on MongoDB
     take: opts.limit ?? 500,
-    select: { id: true, url: true, asin: true, marketplace: true, externalId: true, status: true, statusNote: true, product: { select: { asin: true, marketplace: true } } },
+    select: { id: true, url: true, asin: true, marketplace: true, trackingTag: true, externalId: true, status: true, statusNote: true, product: { select: { asin: true, marketplace: true } } },
   });
   const counts = { ACTIVE: 0, MISSING_TAG: 0, BROKEN: 0 };
   for (const l of links) {
     let status: "ACTIVE" | "MISSING_TAG" | "BROKEN" = "ACTIVE";
     let note: string | null = null;
+    if (isMyntraLink(l)) {
+      const m = inspectMyntraUrl(l.url);
+      if (m.valid) ({ status, statusNote: note } = routedLinkStatus(l, routes));
+      else {
+        status = "BROKEN";
+        note = m.error ?? "Invalid Myntra URL";
+      }
+      counts[status]++;
+      await db.affiliateLink.update({ where: { id: l.id }, data: { status, statusNote: note, lastCheckedAt: new Date() } });
+      continue;
+    }
     if (isFlipkartLink(l)) {
       const f = inspectFlipkartUrl(l.url);
       if (!f.valid) {
@@ -37,10 +52,9 @@ export async function checkAffiliateLinks(opts: { productId?: string; limit?: nu
         // Keep "Flipkart has no product" until a successful price refresh.
         status = "BROKEN";
         note = l.statusNote;
-      } else if (!f.isShortLink && !f.affid) {
-        status = "MISSING_TAG";
-        note = "No affid in the Flipkart link, so purchases may not be attributed to you.";
-      } else if (f.affid && ownFlipkart.size && !ownFlipkart.has(f.affid.toLowerCase())) {
+      } else if (storeUsesCuelinks(l.marketplace, routes) || !f.affid) {
+        ({ status, statusNote: note } = routedLinkStatus(l, routes));
+      } else if (ownFlipkart.size && !ownFlipkart.has(f.affid.toLowerCase())) {
         status = "MISSING_TAG";
         note = `Flipkart affid "${f.affid}" is not one of your affiliate IDs.`;
       }
@@ -52,9 +66,9 @@ export async function checkAffiliateLinks(opts: { productId?: string; limit?: nu
     if (!r.valid) {
       status = "BROKEN";
       note = r.error ?? "Invalid Amazon URL";
-    } else if (r.asin && r.asin !== (l.product.marketplace === FLIPKART_MARKETPLACE ? l.asin : l.product.asin)) {
+    } else if (r.asin && r.asin !== (isAmazonMarketplace(l.product.marketplace) ? l.product.asin : l.asin)) {
       status = "BROKEN";
-      note = `Link points to ASIN ${r.asin}, but the product is ${l.product.marketplace === FLIPKART_MARKETPLACE ? l.asin : l.product.asin}.`;
+      note = `Link points to ASIN ${r.asin}, but the product is ${isAmazonMarketplace(l.product.marketplace) ? l.product.asin : l.asin}.`;
     } else if (!r.isShortLink && !r.tag) {
       status = "MISSING_TAG";
       note = "No tracking tag in the URL, so purchases may not be attributed to you.";

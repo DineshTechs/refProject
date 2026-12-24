@@ -15,7 +15,7 @@ export async function quickAddAction(text: string, mode: "DRAFT" | "PUBLISH"): P
   const admin = await requirePermission("products");
   if (!(await rateLimit(`import:${admin.id}`, 60, 60)).ok) return { items: [], error: "Too many imports. Wait a minute and try again." };
   const items = await quickAdd(String(text ?? "").slice(0, 20_000), { mode: mode === "PUBLISH" ? "PUBLISH" : "DRAFT", adminId: admin.id });
-  if (!items.length) return { items, error: "No Amazon India or Flipkart product link found in that." };
+  if (!items.length) return { items, error: "No Amazon India, Flipkart or Myntra product link found in that." };
   // The background worker does the rest; this just starts the first ones sooner.
   if (items.some((i) => i.jobId)) after(() => drainQueue(2).catch(() => undefined));
   return { items };

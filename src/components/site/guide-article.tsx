@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { ImageOff } from "lucide-react";
 import { db } from "@/lib/db";
+import { STORE_LABEL, storeOfMarketplace } from "@/lib/affiliate/ids";
+import { isAmazonLink } from "@/lib/affiliate/marketplace";
+import { getLinkRoutes } from "@/lib/affiliate/routes";
 import { isFlipkartLink } from "@/lib/flipkart/url";
+import { isMyntraLink } from "@/lib/myntra/url";
+import type { StoreKey } from "@/lib/public/price-compare";
 import { budgetOf, formatBudget } from "@/lib/guides/topic";
 import { categoryTrail, getSiteConfig, toCard, productCardSelect } from "@/lib/public/data";
 import { guidePath } from "@/lib/content/guide-path";
@@ -53,14 +58,19 @@ export async function guideMetadata(g: NonNullable<Awaited<ReturnType<typeof loa
 
 export async function GuideArticle({ g }: { g: NonNullable<Awaited<ReturnType<typeof loadGuide>>> }) {
   const gift = g.kind === "GIFT";
-  const [{ baseUrl, site, compliance }, trail, publisher] = await Promise.all([getSiteConfig(), categoryTrail(g.categoryId), publisherRef()]);
+  const [{ baseUrl, site, compliance }, trail, publisher, routes] = await Promise.all([getSiteConfig(), categoryTrail(g.categoryId), publisherRef(), getLinkRoutes()]);
   const intro = g.seo?.metaDescription || g.intro?.replace(/[#*_>`[\]]/g, "").replace(/\s+/g, " ").trim().slice(0, 200);
   const items = await Promise.all(g.items.map(async (it) => ({
     ...it,
     card: await toCard(it.product),
-    link: it.product.affiliateLinks.find((l) => !isFlipkartLink(l)) ?? null,
-    flipkartLink: it.product.affiliateLinks.find(isFlipkartLink) ?? null,
+    link: it.product.affiliateLinks.find(isAmazonLink) ?? null,
+    otherLinks: [isFlipkartLink, isMyntraLink].flatMap((is) => it.product.affiliateLinks.find(is) ?? []).map((l) => ({
+      ...l,
+      label: STORE_LABEL[storeOfMarketplace(l.marketplace)],
+      store: l.marketplace.toLowerCase() as StoreKey,
+    })),
   })));
+  const sells = (store: StoreKey) => items.some((i) => i.otherLinks.some((l) => l.store === store));
   const faqs = ((g.faqs as Faq[] | null) ?? []).filter((f) => f.question && f.answer);
   const url = `${baseUrl}${guidePath(g)}`;
   const budget = budgetOf(g.title);
@@ -112,7 +122,7 @@ export async function GuideArticle({ g }: { g: NonNullable<Awaited<ReturnType<ty
         <p className="text-sm text-muted-foreground">
           Updated {formatDate(g.updatedAt)} · {site.name} editorial team
         </p>
-        <InlineDisclosure text={[compliance.associateStatement, compliance.disclosureText, items.some((i) => i.flipkartLink) ? compliance.flipkartStatement : ""].filter(Boolean).join(" ")} />
+        <InlineDisclosure text={[compliance.associateStatement, compliance.disclosureText, sells("flipkart") ? compliance.flipkartStatement : "", sells("myntra") ? compliance.myntraStatement : ""].filter(Boolean).join(" ")} />
         {budget ? (
           <p className="rounded-lg border bg-muted/30 px-3 py-2 text-sm">
             Prices change often, so a product here can cost more than {formatBudget(budget)} today. Check the current price in the store before you buy.
@@ -174,8 +184,10 @@ export async function GuideArticle({ g }: { g: NonNullable<Awaited<ReturnType<ty
               </h3>
               {it.summary ? <p className="text-sm text-foreground/90">{it.summary}</p> : null}
               <div className="flex flex-wrap items-center gap-3 pt-1">
-                {it.link ? <BuyButton linkId={it.link.id} appUrl={appLinkUrl(it.link)} placement={gift ? "gift" : "guide"} size="sm" /> : null}
-                {it.flipkartLink ? <BuyButton linkId={it.flipkartLink.id} appUrl={appLinkUrl(it.flipkartLink)} placement={gift ? "gift-flipkart" : "guide-flipkart"} storeLabel="Flipkart" store="flipkart" size="sm" /> : null}
+                {it.link ? <BuyButton linkId={it.link.id} appUrl={appLinkUrl(it.link, routes)} placement={gift ? "gift" : "guide"} size="sm" /> : null}
+                {it.otherLinks.map((l) => (
+                  <BuyButton key={l.id} linkId={l.id} appUrl={appLinkUrl(l, routes)} placement={`${gift ? "gift" : "guide"}-${l.store}`} storeLabel={l.label} store={l.store} size="sm" />
+                ))}
                 <Link href={`/product/${it.card.slug}`} className="text-sm text-primary hover:underline">
                   Full details
                 </Link>

@@ -85,6 +85,8 @@ export const productInput = z.object({
   affiliateLinks: z.array(affiliateLinkInput).max(10).default([]),
   /** Flipkart product page or affiliate link for the same product ("" = none). */
   flipkartUrl: z.union([z.literal(""), z.string().trim().url().max(2048)]).default(""),
+  /** Myntra product page for the same product ("" = none). */
+  myntraUrl: z.union([z.literal(""), z.string().trim().url().max(2048)]).default(""),
   seo: seoInput,
 });
 export type ProductInput = z.infer<typeof productInput>;

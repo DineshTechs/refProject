@@ -30,7 +30,7 @@ type ScrapeResult =
       asin: string;
       marketplace: string;
       productUrl: string;
-      store: "Amazon" | "Flipkart";
+      store: "Amazon" | "Flipkart" | "Myntra";
       source: "fetched" | "pasted" | "api";
       product: Scraped;
       suggestedCategoryId: string | null;
@@ -77,7 +77,7 @@ export function ScraperForm({ categories }: { categories: { id: string; name: st
 
   const scrape = async () => {
     if (!input.trim() && !html.trim()) {
-      toast.error("Paste an Amazon India or Flipkart product link (or the page source).");
+      toast.error("Paste an Amazon India, Flipkart or Myntra product link (or the page source).");
       return;
     }
     setScraping(true);
@@ -162,7 +162,7 @@ export function ScraperForm({ categories }: { categories: { id: string; name: st
       <Card>
         <CardContent className="space-y-4 pt-6">
           <label htmlFor="scrape-input" className="text-sm font-medium">
-            Amazon India or Flipkart product link
+            Amazon India, Flipkart or Myntra product link
           </label>
           <Input
             id="scrape-input"
@@ -171,7 +171,7 @@ export function ScraperForm({ categories }: { categories: { id: string; name: st
             onKeyDown={(e) => {
               if (e.key === "Enter" && !scraping) scrape();
             }}
-            placeholder="https://www.amazon.in/dp/B0XXXXXXXX  or  B0XXXXXXXX  or  https://www.flipkart.com/...?pid=..."
+            placeholder="https://www.amazon.in/dp/B0XXXXXXXX  or  B0XXXXXXXX  or  https://www.flipkart.com/...?pid=...  or  https://www.myntra.com/.../12345678/buy"
             className="h-12 text-base"
             autoFocus
           />
@@ -185,7 +185,7 @@ export function ScraperForm({ categories }: { categories: { id: string; name: st
                   rows={5}
                   value={html}
                   onChange={(e) => setHtml(e.target.value)}
-                  placeholder="Open the product on amazon.in or flipkart.com in your browser, press Ctrl+U, then Ctrl+A, Ctrl+C, and paste here."
+                  placeholder="Open the product on amazon.in, flipkart.com or myntra.com in your browser, press Ctrl+U, then Ctrl+A, Ctrl+C, and paste here."
                   className="font-mono text-xs"
                 />
                 <p className="text-xs text-muted-foreground">

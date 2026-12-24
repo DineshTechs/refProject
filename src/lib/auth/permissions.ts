@@ -11,7 +11,7 @@
 export const PERMISSIONS = [
   { key: "products", label: "Products", text: "Import (single, bulk, scraper), add and edit products, and see their own imports." },
   { key: "products.delete", label: "Delete products", text: "Delete products from the All Products list.", needs: "products" },
-  { key: "products.links", label: "Affiliate links on products", text: "See and change the Amazon and Flipkart links of products, and whose tracking ID each carries.", needs: "products" },
+  { key: "products.links", label: "Affiliate links on products", text: "See and change the Amazon, Flipkart and Myntra links of products, and whose tracking ID each carries.", needs: "products" },
   { key: "imports.all", label: "Everyone's imports", text: "See imports made by everyone, not just their own.", needs: "products" },
   { key: "categories", label: "Categories", text: "Add, edit and delete categories." },
   { key: "guides", label: "Buying guides and gift ideas", text: "Write, publish and delete guides." },
@@ -21,7 +21,7 @@ export const PERMISSIONS = [
   { key: "analytics", label: "Affiliate analytics", text: "See clicks and earnings reports and export them." },
   { key: "affiliateIds", label: "Affiliate IDs", text: "Manage the site's Amazon and Flipkart affiliate IDs." },
   { key: "seo", label: "SEO manager", text: "SEO fixes, redirects and sitemaps." },
-  { key: "settings", label: "Settings", text: "AI, Amazon, Flipkart and Website settings, including tracking tags and email, and AI usage." },
+  { key: "settings", label: "Settings", text: "AI, Amazon, Flipkart, Cuelinks and Website settings, including tracking tags and email, and AI usage." },
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number]["key"];

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { appLinkUrl } from "@/lib/affiliate/app-link";
 
+const routes = { cuelinksId: "", flipkart: true, myntra: true, flipkartId: "", myntraParams: "" };
+
 describe("appLinkUrl", () => {
-  const fk = (url: string) => appLinkUrl({ marketplace: "FLIPKART", url });
-  const az = (url: string, extra = {}) => appLinkUrl({ marketplace: "IN", url, asin: "B0ABCDEF12", trackingTag: "wise-21", ...extra });
+  const fk = (url: string) => appLinkUrl({ marketplace: "FLIPKART", url }, routes);
+  const az = (url: string, extra = {}) => appLinkUrl({ marketplace: "IN", url, asin: "B0ABCDEF12", trackingTag: "wise-21", ...extra }, routes);
 
   it("turns Flipkart product links into app links and keeps every parameter", () => {
     expect(fk("https://www.flipkart.com/phone/p/itm1?pid=MOBGTAGPTB3VS24W&affid=wise&affExtParam1=x")).toBe(
@@ -30,5 +32,13 @@ describe("appLinkUrl", () => {
   it("rejects other hosts and http", () => {
     expect(az("https://example.com/dp/B0ABCDEF12")).toBeNull();
     expect(az("http://www.amazon.in/dp/B0ABCDEF12")).toBeNull();
+  });
+  it("gives no app link to a store that goes through Cuelinks, so the sale is counted", () => {
+    const on = { ...routes, cuelinksId: "123" };
+    const url = "https://www.flipkart.com/phone/p/itm1?pid=MOBGTAGPTB3VS24W&affid=wise";
+    expect(appLinkUrl({ marketplace: "FLIPKART", url }, on)).toBeNull();
+    expect(appLinkUrl({ marketplace: "MYNTRA", url: "https://www.myntra.com/123456" }, on)).toBeNull();
+    expect(appLinkUrl({ marketplace: "FLIPKART", url }, { ...on, flipkart: false })).toContain("dl.flipkart.com");
+    expect(appLinkUrl({ marketplace: "IN", url: "https://www.amazon.in/dp/B0ABCDEF12?tag=wise-21" }, on)).toBe("https://www.amazon.in/dp/B0ABCDEF12?tag=wise-21");
   });
 });

@@ -1,4 +1,5 @@
 import "server-only";
+import { isAmazonMarketplace } from "@/lib/affiliate/marketplace";
 import { webResearchAvailable } from "@/lib/ai/web-research";
 import { parseAmazonInput, resolveShortUrl } from "@/lib/amazon/url";
 import { getMarketplace } from "@/lib/amazon/marketplaces";
@@ -6,6 +7,8 @@ import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { resolveFlipkartShortUrl } from "@/lib/flipkart/import";
 import { FLIPKART_MARKETPLACE, inspectFlipkartUrl, isFlipkartHost } from "@/lib/flipkart/url";
+import { resolveMyntraShortUrl } from "@/lib/myntra/import";
+import { inspectMyntraUrl, isMyntraHost, MYNTRA_MARKETPLACE } from "@/lib/myntra/url";
 import type { ImportItem } from "@/lib/import/types";
 import { enqueueImport } from "@/lib/jobs/queue";
 import { getSettings } from "@/lib/settings";
@@ -21,6 +24,12 @@ async function identify(input: string): Promise<{ asin: string; marketplace: str
     if (info.isShortLink) info = inspectFlipkartUrl(await resolveFlipkartShortUrl(input));
     return info.pid ? { asin: info.pid, marketplace: FLIPKART_MARKETPLACE } : null;
   }
+  if (isMyntraHost(input)) {
+    let info = inspectMyntraUrl(input);
+    if (!info.valid) throw new Error(info.error);
+    if (info.isShortLink) info = inspectMyntraUrl(await resolveMyntraShortUrl(input));
+    return info.id ? { asin: info.id, marketplace: MYNTRA_MARKETPLACE } : null;
+  }
   let p = parseAmazonInput(input);
   if (p.kind === "short-url") p = parseAmazonInput((await resolveShortUrl(p.url)).toString());
   if (p.kind === "product-url") return { asin: p.asin, marketplace: p.marketplace.code };
@@ -30,7 +39,7 @@ async function identify(input: string): Promise<{ asin: string; marketplace: str
 
 /**
  * Adds every product linked in a piece of text (a pasted link, or what the
- * Amazon and Flipkart apps share). Details, content and SEO are done by the
+ * Amazon, Flipkart and Myntra apps share). Details, content and SEO are done by the
  * import, without an editor. Products already on the site are left as they are.
  */
 export async function quickAdd(text: string, opts: { mode: "DRAFT" | "PUBLISH"; adminId: string }): Promise<ImportItem[]> {
@@ -49,8 +58,8 @@ export async function quickAdd(text: string, opts: { mode: "DRAFT" | "PUBLISH"; 
         }
         const productId =
           (await db.product.findUnique({ where: { asin_marketplace: found }, select: { id: true } }))?.id ??
-          (found.marketplace === FLIPKART_MARKETPLACE
-            ? (await db.affiliateLink.findFirst({ where: { marketplace: FLIPKART_MARKETPLACE, externalId: found.asin }, select: { productId: true } }))?.productId
+          (!isAmazonMarketplace(found.marketplace)
+            ? (await db.affiliateLink.findFirst({ where: { marketplace: found.marketplace, externalId: found.asin }, select: { productId: true } }))?.productId
             : undefined);
         if (productId) {
           results.push({ input, asin, result: "exists", productId });

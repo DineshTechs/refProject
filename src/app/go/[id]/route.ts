@@ -6,6 +6,9 @@ import { marketplaceForHost, SHORT_LINK_HOSTS } from "@/lib/amazon/marketplaces"
 import { isFlipkartHost } from "@/lib/flipkart/url";
 import { SESSION_COOKIE } from "@/lib/auth/session";
 import { idFromUrl, storeOfMarketplace } from "@/lib/affiliate/ids";
+import { outboundUrl, routedId, type LinkRoutes } from "@/lib/affiliate/route";
+import { getLinkRoutes } from "@/lib/affiliate/routes";
+import { isMyntraHost } from "@/lib/myntra/url";
 
 function isAmazonUrl(url: string) {
   try {
@@ -17,12 +20,12 @@ function isAmazonUrl(url: string) {
   }
 }
 
-/** The stored link, or null unless it points at Amazon or Flipkart (no open redirect). */
+/** The stored link, or null unless it points at Amazon, Flipkart or Myntra (no open redirect). */
 async function findLink(id: string) {
   const link = /^[a-z0-9]{10,40}$/i.test(id)
-    ? await db.affiliateLink.findUnique({ where: { id }, select: { id: true, url: true, productId: true, marketplace: true, trackingTag: true, product: { select: { status: true } } } })
+    ? await db.affiliateLink.findUnique({ where: { id }, select: { id: true, url: true, productId: true, marketplace: true, trackingTag: true, product: { select: { status: true, slug: true } } } })
     : null;
-  return link && (isAmazonUrl(link.url) || isFlipkartHost(link.url)) ? link : null;
+  return link && (isAmazonUrl(link.url) || isFlipkartHost(link.url) || isMyntraHost(link.url)) ? link : null;
 }
 
 function notFound() {
@@ -30,7 +33,7 @@ function notFound() {
 }
 
 /** Saves the click after the response is sent; skips bots, the site's own team and unpublished products. */
-async function recordClick(req: NextRequest, link: NonNullable<Awaited<ReturnType<typeof findLink>>>) {
+async function recordClick(req: NextRequest, link: NonNullable<Awaited<ReturnType<typeof findLink>>>, routes: LinkRoutes) {
   const info = await requestInfo();
   const placement = req.nextUrl.searchParams.get("pl")?.slice(0, 40) ?? null;
   const referrer = info.referer?.slice(0, 500) ?? null;
@@ -43,7 +46,8 @@ async function recordClick(req: NextRequest, link: NonNullable<Awaited<ReturnTyp
 
   // Save the affiliate ID the visitor is sent with, so reports stay right after an ID switch.
   const store = storeOfMarketplace(link.marketplace);
-  const trackingTag = (idFromUrl(store, link.url) ?? link.trackingTag)?.slice(0, 64) ?? null;
+  const id = store === "AMAZON" ? (idFromUrl(store, link.url) ?? link.trackingTag) : routedId(link, routes);
+  const trackingTag = id?.slice(0, 64) ?? null;
 
   if (!isBot(info.userAgent) && !req.cookies.has(SESSION_COOKIE) && link.product.status === "PUBLISHED") {
     after(() =>
@@ -68,20 +72,21 @@ async function recordClick(req: NextRequest, link: NonNullable<Awaited<ReturnTyp
 }
 
 /**
- * GET /go/:linkId — records an outbound affiliate click (Amazon or Flipkart), then redirects
- * (302) to the affiliate URL exactly as stored. The URL is never modified,
- * so the Associate tracking tag and Amazon attribution are preserved.
+ * GET /go/:linkId — records an outbound affiliate click (Amazon, Flipkart or Myntra), then
+ * redirects (302). An Amazon URL is never modified, so the Associate tracking tag and Amazon
+ * attribution are preserved. Flipkart and Myntra links can go through Cuelinks (see outboundUrl).
  * Only triggered by a visitor clicking a visible link; never automatic.
  */
 export async function GET(req: NextRequest, ctx: RouteContext<"/go/[id]">) {
   const link = await findLink((await ctx.params).id);
   if (!link) return notFound();
-  await recordClick(req, link);
+  const routes = await getLinkRoutes();
+  await recordClick(req, link, routes);
 
   return new Response(null, {
     status: 302,
     headers: {
-      location: link.url,
+      location: outboundUrl(link, routes, link.product.slug),
       "cache-control": "no-store",
       "x-robots-tag": "noindex, nofollow",
       "referrer-policy": "no-referrer-when-downgrade",
@@ -96,6 +101,6 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/go/[id]">) {
 export async function POST(req: NextRequest, ctx: RouteContext<"/go/[id]">) {
   const link = await findLink((await ctx.params).id);
   if (!link) return notFound();
-  await recordClick(req, link);
+  await recordClick(req, link, await getLinkRoutes());
   return new Response(null, { status: 204 });
 }
