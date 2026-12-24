@@ -11,6 +11,8 @@ export type StoreOffer = {
   store: StoreKey;
   label: string;
   linkId: string;
+  /** Direct store URL for phones (see appLinkUrl). */
+  appUrl: string | null;
   price: { amount: number | null; display: string; at: Date; mrp?: string | null } | null;
   inStock?: boolean | null;
 };

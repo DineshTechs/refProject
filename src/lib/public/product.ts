@@ -1,4 +1,5 @@
 import "server-only";
+import { appLinkUrl } from "@/lib/affiliate/app-link";
 import { cache } from "react";
 import { db } from "@/lib/db";
 import { amazonDataFresh, offerFresh } from "@/lib/amazon/sync";
@@ -77,6 +78,7 @@ export async function getProductView(by: { slug: string } | { id: string }) {
       store: "amazon",
       label: storeLabel,
       linkId: link.id,
+      appUrl: appLinkUrl(link),
       price: showOffer ? { amount: p.priceAmount ?? null, display: p.priceDisplay!, at: p.offerFetchedAt! } : null,
     });
   }
@@ -85,6 +87,7 @@ export async function getProductView(by: { slug: string } | { id: string }) {
       store: "flipkart",
       label: "Flipkart",
       linkId: fkLink.id,
+      appUrl: appLinkUrl(fkLink),
       price: fkPriced ? { amount: fkLink.priceAmount ?? null, display: fkLink.priceDisplay!, at: fkLink.offerFetchedAt!, mrp: fkLink.mrpDisplay } : null,
       inStock: fkPriced ? fkLink.inStock : null,
     });
@@ -98,8 +101,8 @@ export async function getProductView(by: { slug: string } | { id: string }) {
     offer: showOffer
       ? { display: p.priceDisplay!, at: p.offerFetchedAt!, amount: p.priceAmount?.toString() ?? null, currency: p.priceCurrency, availability: p.availabilityText, availabilityType: p.availabilityType }
       : null,
-    link,
-    flipkartLink: fkLink ? { id: fkLink.id } : null,
+    link: link ? { ...link, appUrl: appLinkUrl(link) } : null,
+    flipkartLink: fkLink ? { id: fkLink.id, appUrl: appLinkUrl(fkLink) } : null,
     /** Amazon vs Flipkart rows; only shown when the product has a Flipkart link. */
     priceComparison: fkLink ? comparePrices(offers) : null,
     storeLabel,

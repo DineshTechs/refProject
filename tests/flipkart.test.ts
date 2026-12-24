@@ -53,11 +53,12 @@ describe("Flipkart API mapping", () => {
 
 describe("price comparison", () => {
   const at = new Date();
-  const amazon = (amount: number | null): StoreOffer => ({ store: "amazon", label: "Amazon.in", linkId: "a", price: amount === null ? null : { amount, display: `₹${amount}`, at } });
+  const amazon = (amount: number | null): StoreOffer => ({ store: "amazon", label: "Amazon.in", linkId: "a", appUrl: null, price: amount === null ? null : { amount, display: `₹${amount}`, at } });
   const flipkart = (amount: number | null, inStock: boolean | null = true): StoreOffer => ({
     store: "flipkart",
     label: "Flipkart",
     linkId: "f",
+    appUrl: null,
     price: amount === null ? null : { amount, display: `₹${amount}`, at },
     inStock,
   });

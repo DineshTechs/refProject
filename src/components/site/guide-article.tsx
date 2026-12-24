@@ -11,6 +11,7 @@ import { Markdown } from "@/components/site/markdown";
 import { publisherRef } from "@/lib/seo/entities";
 import { JsonLd } from "@/components/site/json-ld";
 import { BuyButton, InlineDisclosure } from "@/components/site/affiliate";
+import { appLinkUrl } from "@/lib/affiliate/app-link";
 import { formatDate } from "@/lib/format";
 import type { Faq } from "@/lib/products/schema";
 
@@ -27,7 +28,7 @@ export async function loadGuide(slug: string, kind: "BUYING" | "GIFT") {
           product: {
             select: {
               ...productCardSelect,
-              affiliateLinks: { where: { status: { not: "BROKEN" } }, orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }], select: { id: true, marketplace: true } },
+              affiliateLinks: { where: { status: { not: "BROKEN" } }, orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }], select: { id: true, marketplace: true, url: true, asin: true, trackingTag: true } },
             },
           },
         },
@@ -57,8 +58,8 @@ export async function GuideArticle({ g }: { g: NonNullable<Awaited<ReturnType<ty
   const items = await Promise.all(g.items.map(async (it) => ({
     ...it,
     card: await toCard(it.product),
-    linkId: it.product.affiliateLinks.find((l) => !isFlipkartLink(l))?.id ?? null,
-    flipkartLinkId: it.product.affiliateLinks.find(isFlipkartLink)?.id ?? null,
+    link: it.product.affiliateLinks.find((l) => !isFlipkartLink(l)) ?? null,
+    flipkartLink: it.product.affiliateLinks.find(isFlipkartLink) ?? null,
   })));
   const faqs = ((g.faqs as Faq[] | null) ?? []).filter((f) => f.question && f.answer);
   const url = `${baseUrl}${guidePath(g)}`;
@@ -111,7 +112,7 @@ export async function GuideArticle({ g }: { g: NonNullable<Awaited<ReturnType<ty
         <p className="text-sm text-muted-foreground">
           Updated {formatDate(g.updatedAt)} · {site.name} editorial team
         </p>
-        <InlineDisclosure text={[compliance.associateStatement, compliance.disclosureText, items.some((i) => i.flipkartLinkId) ? compliance.flipkartStatement : ""].filter(Boolean).join(" ")} />
+        <InlineDisclosure text={[compliance.associateStatement, compliance.disclosureText, items.some((i) => i.flipkartLink) ? compliance.flipkartStatement : ""].filter(Boolean).join(" ")} />
         {budget ? (
           <p className="rounded-lg border bg-muted/30 px-3 py-2 text-sm">
             Prices change often, so a product here can cost more than {formatBudget(budget)} today. Check the current price in the store before you buy.
@@ -173,8 +174,8 @@ export async function GuideArticle({ g }: { g: NonNullable<Awaited<ReturnType<ty
               </h3>
               {it.summary ? <p className="text-sm text-foreground/90">{it.summary}</p> : null}
               <div className="flex flex-wrap items-center gap-3 pt-1">
-                {it.linkId ? <BuyButton linkId={it.linkId} placement={gift ? "gift" : "guide"} size="sm" /> : null}
-                {it.flipkartLinkId ? <BuyButton linkId={it.flipkartLinkId} placement={gift ? "gift-flipkart" : "guide-flipkart"} storeLabel="Flipkart" store="flipkart" size="sm" /> : null}
+                {it.link ? <BuyButton linkId={it.link.id} appUrl={appLinkUrl(it.link)} placement={gift ? "gift" : "guide"} size="sm" /> : null}
+                {it.flipkartLink ? <BuyButton linkId={it.flipkartLink.id} appUrl={appLinkUrl(it.flipkartLink)} placement={gift ? "gift-flipkart" : "guide-flipkart"} storeLabel="Flipkart" store="flipkart" size="sm" /> : null}
                 <Link href={`/product/${it.card.slug}`} className="text-sm text-primary hover:underline">
                   Full details
                 </Link>

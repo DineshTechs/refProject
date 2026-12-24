@@ -2,14 +2,17 @@ import { ExternalLink, Info } from "lucide-react";
 import { formatPriceTimestamp } from "@/lib/format";
 import type { ComparisonRow } from "@/lib/public/price-compare";
 import { cn } from "@/lib/utils";
+import { StoreLink } from "./store-link";
 
 /**
  * Outbound store button (Amazon or Flipkart). It points at /go/<linkId>, which records the click
- * and then redirects (302) to the stored affiliate URL exactly as saved. The
+ * and then redirects (302) to the stored affiliate URL exactly as saved. On phones it
+ * points at `appUrl` (see appLinkUrl) so the store's app can open. The
  * button is a plain, visible link: no auto-clicks, no hidden links.
  */
 export function BuyButton({
   linkId,
+  appUrl,
   placement,
   storeLabel = "Amazon.in",
   className,
@@ -17,6 +20,7 @@ export function BuyButton({
   store = "amazon",
 }: {
   linkId: string;
+  appUrl: string | null;
   placement: string;
   storeLabel?: string;
   className?: string;
@@ -24,10 +28,9 @@ export function BuyButton({
   store?: "amazon" | "flipkart";
 }) {
   return (
-    <a
-      href={`/go/${linkId}?pl=${encodeURIComponent(placement)}`}
-      target="_blank"
-      rel="sponsored nofollow noopener"
+    <StoreLink
+      goUrl={`/go/${linkId}?pl=${encodeURIComponent(placement)}`}
+      appUrl={appUrl}
       className={cn(
         "inline-flex items-center justify-center gap-2 rounded-lg font-semibold shadow-sm transition hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
         store === "flipkart" ? "bg-[#2874f0] text-white" : "bg-[var(--buy)] text-black",
@@ -36,7 +39,7 @@ export function BuyButton({
       )}
     >
       Check Price on {storeLabel} <ExternalLink className="size-4" aria-hidden />
-    </a>
+    </StoreLink>
   );
 }
 
@@ -113,7 +116,7 @@ export function PriceComparison({
                 <div className="text-sm text-muted-foreground">See today&apos;s price on {r.label}</div>
               )}
             </div>
-            <BuyButton linkId={r.linkId} placement={`${placement}-${r.store}`} storeLabel={r.label} store={r.store} size="sm" className="w-full sm:w-auto" />
+            <BuyButton linkId={r.linkId} appUrl={r.appUrl} placement={`${placement}-${r.store}`} storeLabel={r.label} store={r.store} size="sm" className="w-full sm:w-auto" />
           </li>
         ))}
       </ul>

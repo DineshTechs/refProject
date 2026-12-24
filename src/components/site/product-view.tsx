@@ -233,7 +233,7 @@ export function ProductView({ v, baseUrl, siteName = "", preview = false }: { v:
                     {v.offer ? <PriceBlock display={v.offer.display} at={v.offer.at} availability={v.offer.availability} disclaimer={v.compliance.priceDisclaimer} /> : null}
                     {v.link ? (
                       <>
-                        <BuyButton linkId={v.link.id} placement="hero" storeLabel={v.storeLabel} className="w-full" />
+                        <BuyButton linkId={v.link.id} appUrl={v.link.appUrl} placement="hero" storeLabel={v.storeLabel} className="w-full" />
                         <InlineDisclosure text={`${v.compliance.associateStatement} ${v.compliance.disclosureText}`} />
                       </>
                     ) : (
@@ -430,8 +430,8 @@ export function ProductView({ v, baseUrl, siteName = "", preview = false }: { v:
                   <p className="mt-1 text-sm text-muted-foreground">Prices and offers change often. The store page always has today&apos;s price.</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {v.link ? <BuyButton linkId={v.link.id} placement="bottom" storeLabel={v.storeLabel} /> : null}
-                  {v.flipkartLink ? <BuyButton linkId={v.flipkartLink.id} placement="bottom-flipkart" storeLabel="Flipkart" store="flipkart" /> : null}
+                  {v.link ? <BuyButton linkId={v.link.id} appUrl={v.link.appUrl} placement="bottom" storeLabel={v.storeLabel} /> : null}
+                  {v.flipkartLink ? <BuyButton linkId={v.flipkartLink.id} appUrl={v.flipkartLink.appUrl} placement="bottom-flipkart" storeLabel="Flipkart" store="flipkart" /> : null}
                 </div>
               </div>
               <div className="relative mt-4">
@@ -504,8 +504,8 @@ export function ProductView({ v, baseUrl, siteName = "", preview = false }: { v:
 
       {hasBuy && !preview ? (
         <StickyBuyBar watchId="buy-box" endId="final-cta" title={p.title} image={v.images[0]?.url}>
-          {v.link ? <BuyButton linkId={v.link.id} placement="sticky" storeLabel={v.link && v.flipkartLink ? "Amazon" : v.storeLabel} size="sm" /> : null}
-          {v.flipkartLink ? <BuyButton linkId={v.flipkartLink.id} placement="sticky-flipkart" storeLabel="Flipkart" store="flipkart" size="sm" /> : null}
+          {v.link ? <BuyButton linkId={v.link.id} appUrl={v.link.appUrl} placement="sticky" storeLabel={v.link && v.flipkartLink ? "Amazon" : v.storeLabel} size="sm" /> : null}
+          {v.flipkartLink ? <BuyButton linkId={v.flipkartLink.id} appUrl={v.flipkartLink.appUrl} placement="sticky-flipkart" storeLabel="Flipkart" store="flipkart" size="sm" /> : null}
         </StickyBuyBar>
       ) : null}
     </article>

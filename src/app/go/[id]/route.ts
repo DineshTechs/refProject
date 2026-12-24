@@ -17,23 +17,20 @@ function isAmazonUrl(url: string) {
   }
 }
 
-/**
- * GET /go/:linkId — records an outbound affiliate click (Amazon or Flipkart), then redirects
- * (302) to the affiliate URL exactly as stored. The URL is never modified,
- * so the Associate tracking tag and Amazon attribution are preserved.
- * Only triggered by a visitor clicking a visible link; never automatic.
- */
-export async function GET(req: NextRequest, ctx: RouteContext<"/go/[id]">) {
-  const { id } = await ctx.params;
+/** The stored link, or null unless it points at Amazon or Flipkart (no open redirect). */
+async function findLink(id: string) {
   const link = /^[a-z0-9]{10,40}$/i.test(id)
     ? await db.affiliateLink.findUnique({ where: { id }, select: { id: true, url: true, productId: true, marketplace: true, trackingTag: true, product: { select: { status: true } } } })
     : null;
+  return link && (isAmazonUrl(link.url) || isFlipkartHost(link.url)) ? link : null;
+}
 
-  // Only redirect to Amazon or Flipkart URLs we stored ourselves (no open redirect).
-  if (!link || !(isAmazonUrl(link.url) || isFlipkartHost(link.url))) {
-    return new Response("Link not found", { status: 404, headers: { "x-robots-tag": "noindex, nofollow" } });
-  }
+function notFound() {
+  return new Response("Link not found", { status: 404, headers: { "x-robots-tag": "noindex, nofollow" } });
+}
 
+/** Saves the click after the response is sent; skips bots, the site's own team and unpublished products. */
+async function recordClick(req: NextRequest, link: NonNullable<Awaited<ReturnType<typeof findLink>>>) {
   const info = await requestInfo();
   const placement = req.nextUrl.searchParams.get("pl")?.slice(0, 40) ?? null;
   const referrer = info.referer?.slice(0, 500) ?? null;
@@ -68,6 +65,18 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/go/[id]">) {
         .catch((e) => console.error("click log failed", e)),
     );
   }
+}
+
+/**
+ * GET /go/:linkId — records an outbound affiliate click (Amazon or Flipkart), then redirects
+ * (302) to the affiliate URL exactly as stored. The URL is never modified,
+ * so the Associate tracking tag and Amazon attribution are preserved.
+ * Only triggered by a visitor clicking a visible link; never automatic.
+ */
+export async function GET(req: NextRequest, ctx: RouteContext<"/go/[id]">) {
+  const link = await findLink((await ctx.params).id);
+  if (!link) return notFound();
+  await recordClick(req, link);
 
   return new Response(null, {
     status: 302,
@@ -78,4 +87,15 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/go/[id]">) {
       "referrer-policy": "no-referrer-when-downgrade",
     },
   });
+}
+
+/**
+ * POST /go/:linkId — records the click only. Sent by store buttons on phones, which
+ * link straight to the store so its app can open (see StoreLink).
+ */
+export async function POST(req: NextRequest, ctx: RouteContext<"/go/[id]">) {
+  const link = await findLink((await ctx.params).id);
+  if (!link) return notFound();
+  await recordClick(req, link);
+  return new Response(null, { status: 204 });
 }

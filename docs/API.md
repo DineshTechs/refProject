@@ -13,6 +13,10 @@ Outbound affiliate redirect used by every buy button.
 - `404` if the link does not exist or its stored URL is not an https Amazon.in (or Amazon short-link) URL, so the endpoint cannot be used as an open redirect.
 - `pl` is a free-form placement label (for example `hero`, `sticky`, `comparison`), max 40 characters.
 
+### `POST /go/:linkId?pl=<placement>`
+
+Records the same click without redirecting (`204`). On phones the buy buttons link straight to the store, because iPhones only open an app from the tapped link itself and not after a redirect; the button sends this request on tap. The direct URL comes from `appLinkUrl()` (`src/lib/affiliate/app-link.ts`): Amazon as stored (short links become the product link with the same tag), Flipkart in its `dl.flipkart.com/dl/` app form. Links it cannot convert keep using `GET /go`.
+
 ### `GET /api/search/suggest?q=<text>`
 
 Type-ahead suggestions for the search box (prefix and fuzzy match). Requires 2+ characters. Rate limit: 120 requests per minute per visitor.

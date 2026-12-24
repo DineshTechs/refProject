@@ -68,7 +68,7 @@ export function ComparisonTable({ views, disclaimer }: { views: ProductView[]; d
             {views.map((v) => (
               <td key={v.product.id} className="space-y-2 p-3 align-top">
                 {v.offer ? <PriceBlock display={v.offer.display} at={v.offer.at} disclaimer={disclaimer} /> : null}
-                {v.link ? <BuyButton linkId={v.link.id} placement="compare" size="sm" storeLabel={v.storeLabel} /> : <span className="text-muted-foreground">—</span>}
+                {v.link ? <BuyButton linkId={v.link.id} appUrl={v.link.appUrl} placement="compare" size="sm" storeLabel={v.storeLabel} /> : <span className="text-muted-foreground">—</span>}
               </td>
             ))}
           </tr>
