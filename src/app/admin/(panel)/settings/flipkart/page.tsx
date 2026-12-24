@@ -1,5 +1,7 @@
 import { db } from "@/lib/db";
 import { getSettings, secretStatus } from "@/lib/settings";
+import { getLinkRoutes } from "@/lib/affiliate/routes";
+import { LinkRouteCard } from "@/components/admin/link-route-card";
 import { PageHeader } from "@/components/admin/page-header";
 import { SettingsForm } from "@/components/admin/settings-form";
 import { TestButton } from "@/components/admin/test-button";
@@ -12,11 +14,12 @@ export const metadata = { title: "Flipkart Settings" };
 
 export default async function FlipkartSettingsPage() {
   await requirePermissionPage("settings");
-  const [flipkart, token, links, priced] = await Promise.all([
+  const [flipkart, token, links, priced, routes] = await Promise.all([
     getSettings("flipkart"),
     secretStatus("flipkart", "apiToken"),
     db.affiliateLink.count({ where: { marketplace: FLIPKART_MARKETPLACE } }),
     db.affiliateLink.count({ where: { marketplace: FLIPKART_MARKETPLACE, priceDisplay: { not: null } } }),
+    getLinkRoutes(),
   ]);
 
   return (
@@ -40,6 +43,7 @@ export default async function FlipkartSettingsPage() {
           ]}
         />
         <div className="space-y-4">
+          <LinkRouteCard stores={["flipkart"]} routes={routes} />
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Connection test</CardTitle>

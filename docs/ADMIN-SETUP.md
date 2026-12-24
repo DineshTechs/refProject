@@ -62,13 +62,22 @@ box with Amazon and Flipkart side by side:
   allows only API prices). Until then the Amazon row shows a Check Price button.
 - "Lower price" is marked only when every store shown has a fresh price.
 
-## 3c. Cuelinks and Myntra (Admin > Cuelinks & Myntra)
+## 3c. Cuelinks (Admin > Cuelinks Settings)
 
 For stores where you have no affiliate ID of your own yet. Enter your Cuelinks
 channel ID; Flipkart and Myntra clicks then go through Cuelinks. Links are
 stored as the plain store page and wrapped when a visitor clicks, so turning
 Cuelinks off for a store switches all its links back at once: Flipkart to your
 affid, Myntra to your own link parameters if you have any.
+
+"Use Cuelinks" switches it off for every store and keeps your ID. The sub ID
+setting chooses what Cuelinks shows next to each sale.
+
+## 3d. Myntra (Admin > Myntra Settings)
+
+Choose whether Myntra buttons show always, only when they earn, or never, enter
+your own Myntra link parameters if you have any, edit the affiliate statement,
+and test whether your server can read a Myntra page.
 
 Myntra products are added like the others: paste the product link on Import,
 Bulk Import, Quick actions or the Telegram bot, or paste it in the **Myntra

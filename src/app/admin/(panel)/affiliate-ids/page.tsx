@@ -70,7 +70,7 @@ export default async function AffiliateIdsPage({ searchParams }: PageProps<"/adm
         <CardHeader>
           <CardTitle className="text-base">IDs and clicks</CardTitle>
           <CardDescription>
-            Clicks are counted on your site when a visitor presses a store button, by the ID the visitor was sent with. Sales and earnings are only in your Amazon Associates, Flipkart Affiliate and Cuelinks dashboards. Cuelinks is set up in <Link className="underline" href="/admin/settings/cuelinks">Cuelinks &amp; Myntra</Link>.
+            Clicks are counted on your site when a visitor presses a store button, by the ID the visitor was sent with. Sales and earnings are only in your Amazon Associates, Flipkart Affiliate and Cuelinks dashboards. Cuelinks is set up in <Link className="underline" href="/admin/settings/cuelinks">Cuelinks Settings</Link>.
           </CardDescription>
         </CardHeader>
         <CardContent className="overflow-x-auto">

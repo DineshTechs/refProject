@@ -54,7 +54,7 @@ export async function saveSettingsAction(
   }
 
   // These settings decide whether Flipkart and Myntra links earn, so their status is checked again.
-  if (group === "cuelinks" || group === "flipkart") after(() => checkAffiliateLinks({ marketplaces: OTHER_STORES, limit: 5000 }).catch((e) => console.error("link check failed", e)));
+  if (["cuelinks", "flipkart", "myntra"].includes(group)) after(() => checkAffiliateLinks({ marketplaces: OTHER_STORES, limit: 5000 }).catch((e) => console.error("link check failed", e)));
 
   await audit({
     adminId: admin.id,

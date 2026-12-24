@@ -1,7 +1,8 @@
+import type { LinkRoutes } from "@/lib/affiliate/route";
 import { describe, expect, it } from "vitest";
 import { appLinkUrl } from "@/lib/affiliate/app-link";
 
-const routes = { cuelinksId: "", flipkart: true, myntra: true, flipkartId: "", myntraParams: "" };
+const routes: LinkRoutes = { cuelinksId: "", flipkart: true, myntra: true, flipkartId: "", myntraParams: "", subId: "product", myntraButtons: "always" };
 
 describe("appLinkUrl", () => {
   const fk = (url: string) => appLinkUrl({ marketplace: "FLIPKART", url }, routes);

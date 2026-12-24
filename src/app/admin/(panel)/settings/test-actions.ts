@@ -7,6 +7,10 @@ import { refreshStaleProducts } from "@/lib/amazon/sync";
 import { audit } from "@/lib/audit";
 import { sendOwnerNotification } from "@/lib/email";
 import { flipkartConfigured, getFlipkartProduct, refreshStaleFlipkartOffers } from "@/lib/flipkart/api";
+import { inspectMyntraUrl } from "@/lib/myntra/url";
+import { rateLimit } from "@/lib/rate-limit";
+import { ScrapeBlockedError } from "@/lib/scraper/fetch-page";
+import { fetchMyntraHtml, parseMyntraProductHtml } from "@/lib/scraper/myntra-page";
 import { FLIPKART_PID_RE } from "@/lib/flipkart/url";
 
 export async function testAmazonConnection(testAsin?: string) {
@@ -61,4 +65,21 @@ export async function runFlipkartRefreshNow() {
   const res = await refreshStaleFlipkartOffers(50);
   await audit({ adminId: admin.id, action: "flipkart.manual_refresh", details: { checked: res.checked, refreshed: res.refreshed } });
   return res;
+}
+
+/** Reads one Myntra product page from this server, to show whether imports can do that or need a pasted page. */
+export async function testMyntraPage(url?: string) {
+  const admin = await requirePermission("settings");
+  const { page } = inspectMyntraUrl(url ?? "");
+  if (!page) return { ok: false, message: "Paste a Myntra product link first (it ends in a number and /buy)." };
+  if (!(await rateLimit(`myntra-test:${admin.id}`, 5, 300)).ok) return { ok: false, message: "Wait a few minutes before testing again, so Myntra does not block the server." };
+  try {
+    const p = parseMyntraProductHtml(await fetchMyntraHtml(page));
+    return p.title
+      ? { ok: true, message: `Myntra answered: ${p.title} (${p.specs.length} specifications, ${p.images.length} pictures).` }
+      : { ok: false, message: "Myntra answered, but the page had no readable product details. Paste page sources in Product Scraper instead." };
+  } catch (e) {
+    const { message } = e as Error;
+    return { ok: false, message: e instanceof ScrapeBlockedError ? `${message} Imports then ask you to paste the page.` : message };
+  }
 }

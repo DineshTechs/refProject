@@ -66,8 +66,17 @@ export const flipkartSettingsSchema = z.object({
   priceCacheHours: z.number().int().min(1).max(24).default(6),
 });
 
+/** Link parameters of a direct partnership, e.g. "aff_id=me". */
+const linkParams = z
+  .string()
+  .trim()
+  .max(300)
+  .regex(/^([A-Za-z0-9_.-]+=[^&=\s?#]+(&[A-Za-z0-9_.-]+=[^&=\s?#]+)*)?$/, "Write it as name=value, several joined with &")
+  .default("");
+
 /** Cuelinks (affiliate network) for stores without an own affiliate ID yet. */
 export const cuelinksSettingsSchema = z.object({
+  enabled: z.boolean().default(true),
   /** Channel ID (cid) or publisher ID. A pasted Cuelinks link is reduced to its ID. */
   publisherId: z
     .string()
@@ -82,13 +91,17 @@ export const cuelinksSettingsSchema = z.object({
     }),
   flipkart: z.boolean().default(true),
   myntra: z.boolean().default(true),
-  /** Parameters of a direct Myntra partnership, added to Myntra links when Cuelinks is off for Myntra. */
-  myntraParams: z
-    .string()
-    .trim()
-    .max(300)
-    .regex(/^([A-Za-z0-9_.-]+=[^&=\s?#]+(&[A-Za-z0-9_.-]+=[^&=\s?#]+)*)?$/, "Write it as name=value, several joined with &")
-    .default(""),
+  /** What Cuelinks shows next to a sale: the product's page name, also with the button that was pressed, or nothing. */
+  subId: z.enum(["product", "button", "none"]).default("product"),
+  /** Where the Myntra parameters were saved before Myntra had its own settings (see getSettings). */
+  myntraParams: linkParams,
+});
+
+export const myntraSettingsSchema = z.object({
+  /** "earning": only while Myntra links go through Cuelinks or carry the site's own parameters. */
+  showButtons: z.enum(["always", "earning", "never"]).default("always"),
+  /** Added to Myntra links that do not go through Cuelinks. */
+  linkParams,
 });
 
 export const AI_PROVIDER_TYPES = ["openai", "anthropic", "gemini", "openai-compatible"] as const;
@@ -282,6 +295,7 @@ export const settingSchemas = {
   amazon: amazonSettingsSchema,
   flipkart: flipkartSettingsSchema,
   cuelinks: cuelinksSettingsSchema,
+  myntra: myntraSettingsSchema,
   ai: aiSettingsSchema,
   seo: seoSettingsSchema,
   publishing: publishingSettingsSchema,
@@ -330,7 +344,9 @@ export async function getSettings<G extends SettingGroup>(group: G): Promise<Set
   const fromEnv = Object.fromEntries(
     Object.entries(envDefaults[group] ?? {}).filter(([, v]) => v !== undefined && v !== ""),
   );
-  const stored = (row?.value as Record<string, unknown> | undefined) ?? {};
+  let stored = (row?.value as Record<string, unknown> | undefined) ?? {};
+  // Until Myntra settings are saved once, its parameters are still among the Cuelinks settings.
+  if (group === "myntra" && !row) stored = { linkParams: (await getSettings("cuelinks")).myntraParams };
   const merged = { ...fromEnv, ...stored };
   const parsed = settingSchemas[group].safeParse(merged);
   if (parsed.success) return parsed.data as Settings<G>;

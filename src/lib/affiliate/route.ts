@@ -6,14 +6,14 @@
  * Pure helpers, no database access, so they can be unit tested.
  */
 import { flipkartPageUrl, inspectFlipkartUrl, isFlipkartLink, withAffid } from "@/lib/flipkart/url";
-import { inspectMyntraUrl, isMyntraLink } from "@/lib/myntra/url";
+import { inspectMyntraUrl, isMyntraLink, MYNTRA_MARKETPLACE } from "@/lib/myntra/url";
 
 const CUELINKS_HOSTS = ["linksredirect.com", "www.linksredirect.com"];
 const CID_RE = /^\d{1,12}$/;
 const PUB_ID_RE = /^\d{1,12}CL\d{1,12}$/i;
 
 export type LinkRoutes = {
-  /** Cuelinks channel ID (cid) or publisher ID (123CL456); "" when not set up. */
+  /** Cuelinks channel ID (cid) or publisher ID (123CL456); "" when not set up or switched off. */
   cuelinksId: string;
   /** Send this store's links through Cuelinks. */
   flipkart: boolean;
@@ -22,6 +22,9 @@ export type LinkRoutes = {
   flipkartId: string;
   /** Parameters added to direct Myntra links, e.g. "aff_id=me". */
   myntraParams: string;
+  /** What Cuelinks is told about a click (see subIdOf). */
+  subId: "product" | "button" | "none";
+  myntraButtons: "always" | "earning" | "never";
 };
 
 /** The Cuelinks ID in what an admin pasted: the ID itself, or any link made with Cuelinks' link tool. */
@@ -50,6 +53,13 @@ export function cuelinksUrl(id: string, target: string, subid?: string | null): 
   return u.toString();
 }
 
+/** The sub ID of a click: the product's page name, also with the button that was pressed, or nothing. */
+export function subIdOf(mode: LinkRoutes["subId"], slug: string, placement: string | null): string | null {
+  if (mode === "none") return null;
+  // Cuelinks links carry up to 60 characters, and the button must not be cut off.
+  return mode === "button" && placement ? `${slug.slice(0, 59 - Math.min(placement.length, 25))}_${placement.slice(0, 25)}` : slug;
+}
+
 type RoutedLink = { marketplace: string; url: string; trackingTag?: string | null };
 
 /** True when this store's links go through Cuelinks. */
@@ -57,6 +67,12 @@ export function storeUsesCuelinks(marketplace: string, r: LinkRoutes): boolean {
   if (!r.cuelinksId) return false;
   return isFlipkartLink({ marketplace }) ? r.flipkart : isMyntraLink({ marketplace }) ? r.myntra : false;
 }
+
+/** True when clicks on Myntra links can earn. */
+export const myntraEarns = (r: LinkRoutes) => storeUsesCuelinks(MYNTRA_MARKETPLACE, r) || !!r.myntraParams;
+
+/** Whether visitors see Myntra buttons. */
+export const showsMyntra = (r: LinkRoutes) => r.myntraButtons === "always" || (r.myntraButtons === "earning" && myntraEarns(r));
 
 /** The plain product page to hand to Cuelinks, or null when the link has to go out directly. */
 function cuelinksTarget(link: RoutedLink, r: LinkRoutes): string | null {
@@ -96,7 +112,7 @@ export function routedLinkStatus(link: RoutedLink, r: LinkRoutes): { status: "AC
   if (isMyntraLink(link)) {
     return r.myntraParams
       ? { status: "ACTIVE", statusNote: null }
-      : { status: "MISSING_TAG", statusNote: "Myntra links earn nothing yet. Add your Cuelinks ID in Cuelinks & Myntra settings." };
+      : { status: "MISSING_TAG", statusNote: "Myntra links earn nothing yet. Add your Cuelinks ID in Cuelinks Settings." };
   }
   if (inspectFlipkartUrl(link.url).isShortLink) {
     return {

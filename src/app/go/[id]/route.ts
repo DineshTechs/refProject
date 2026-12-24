@@ -6,7 +6,7 @@ import { marketplaceForHost, SHORT_LINK_HOSTS } from "@/lib/amazon/marketplaces"
 import { isFlipkartHost } from "@/lib/flipkart/url";
 import { SESSION_COOKIE } from "@/lib/auth/session";
 import { idFromUrl, storeOfMarketplace } from "@/lib/affiliate/ids";
-import { outboundUrl, routedId, type LinkRoutes } from "@/lib/affiliate/route";
+import { outboundUrl, routedId, subIdOf, type LinkRoutes } from "@/lib/affiliate/route";
 import { getLinkRoutes } from "@/lib/affiliate/routes";
 import { isMyntraHost } from "@/lib/myntra/url";
 
@@ -86,7 +86,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/go/[id]">) {
   return new Response(null, {
     status: 302,
     headers: {
-      location: outboundUrl(link, routes, link.product.slug),
+      location: outboundUrl(link, routes, subIdOf(routes.subId, link.product.slug, req.nextUrl.searchParams.get("pl"))),
       "cache-control": "no-store",
       "x-robots-tag": "noindex, nofollow",
       "referrer-policy": "no-referrer-when-downgrade",

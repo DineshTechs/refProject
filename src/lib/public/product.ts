@@ -7,6 +7,7 @@ import { getSiteConfig, categoryTrail, productCardSelect, toCards } from "@/lib/
 import { MARKETPLACES, type MarketplaceCode } from "@/lib/amazon/marketplaces";
 import type { Faq } from "@/lib/products/schema";
 import { isAmazonLink } from "@/lib/affiliate/marketplace";
+import { showsMyntra } from "@/lib/affiliate/route";
 import { getLinkRoutes } from "@/lib/affiliate/routes";
 import { isFlipkartLink } from "@/lib/flipkart/url";
 import { isMyntraLink } from "@/lib/myntra/url";
@@ -43,7 +44,7 @@ export async function getProductView(by: { slug: string } | { id: string }) {
   const showOffer = amazon.showPrices && !!p.priceDisplay && offerFresh(p.offerFetchedAt, amazon.offerCacheMinutes);
   const link = p.affiliateLinks.find((l) => l.status !== "BROKEN" && isAmazonLink(l)) ?? null;
   const fkLink = p.affiliateLinks.find((l) => l.status !== "BROKEN" && isFlipkartLink(l)) ?? null;
-  const myLink = p.affiliateLinks.find((l) => l.status !== "BROKEN" && isMyntraLink(l)) ?? null;
+  const myLink = (showsMyntra(routes) && p.affiliateLinks.find((l) => l.status !== "BROKEN" && isMyntraLink(l))) || null;
   const fkPriced =
     !!fkLink && fkSettings.enabled && fkSettings.showPrices && !!fkLink.priceDisplay && flipkartOfferFresh(fkLink.offerFetchedAt, fkSettings.priceCacheHours);
   // Products imported from Flipkart or Myntra have that store as marketplace; their Amazon links are Amazon.in.

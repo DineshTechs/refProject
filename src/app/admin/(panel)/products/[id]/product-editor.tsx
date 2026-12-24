@@ -729,7 +729,7 @@ export function ProductEditor({
                   <CardTitle className="text-base">Myntra link</CardTitle>
                   <CardDescription>
                     Optional. Paste the Myntra page for the same product. Visitors then see a &ldquo;Check Price on Myntra&rdquo; button. It earns through
-                    Cuelinks (see Cuelinks &amp; Myntra settings).
+                    Cuelinks, or your own Myntra link parameters (see Myntra Settings).
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">

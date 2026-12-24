@@ -5,6 +5,7 @@ import { STORE_LABEL, storeOfMarketplace } from "@/lib/affiliate/ids";
 import { isAmazonLink } from "@/lib/affiliate/marketplace";
 import { getLinkRoutes } from "@/lib/affiliate/routes";
 import { isFlipkartLink } from "@/lib/flipkart/url";
+import { showsMyntra } from "@/lib/affiliate/route";
 import { isMyntraLink } from "@/lib/myntra/url";
 import type { StoreKey } from "@/lib/public/price-compare";
 import { budgetOf, formatBudget } from "@/lib/guides/topic";
@@ -64,7 +65,7 @@ export async function GuideArticle({ g }: { g: NonNullable<Awaited<ReturnType<ty
     ...it,
     card: await toCard(it.product),
     link: it.product.affiliateLinks.find(isAmazonLink) ?? null,
-    otherLinks: [isFlipkartLink, isMyntraLink].flatMap((is) => it.product.affiliateLinks.find(is) ?? []).map((l) => ({
+    otherLinks: [isFlipkartLink, ...(showsMyntra(routes) ? [isMyntraLink] : [])].flatMap((is) => it.product.affiliateLinks.find(is) ?? []).map((l) => ({
       ...l,
       label: STORE_LABEL[storeOfMarketplace(l.marketplace)],
       store: l.marketplace.toLowerCase() as StoreKey,

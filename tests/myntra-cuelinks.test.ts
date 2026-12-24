@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { cuelinksUrl, outboundUrl, parseCuelinksId, routedId, routedLinkStatus, type LinkRoutes } from "@/lib/affiliate/route";
+import { cuelinksUrl, outboundUrl, parseCuelinksId, routedId, routedLinkStatus, showsMyntra, subIdOf, type LinkRoutes } from "@/lib/affiliate/route";
 import { inspectMyntraUrl, isMyntraHost, myntraNameFromUrl } from "@/lib/myntra/url";
 import { ScrapeBlockedError } from "@/lib/scraper/fetch-page";
 import { fetchMyntraHtml, isMyntraHtml, parseMyntraProductHtml } from "@/lib/scraper/myntra-page";
-import { cuelinksSettingsSchema } from "@/lib/settings";
+import { cuelinksSettingsSchema, myntraSettingsSchema } from "@/lib/settings";
 import { readProductText } from "@/lib/telegram/parse";
 
 const MYNTRA = "https://www.myntra.com/tshirts/roadster/roadster-men-navy-printed-t-shirt/12345678/buy";
 const FLIPKART = "https://www.flipkart.com/phone/p/itm1?pid=MOBGTAGPTB3VS24W";
-const routes = (r: Partial<LinkRoutes> = {}): LinkRoutes => ({ cuelinksId: "98765", flipkart: true, myntra: true, flipkartId: "", myntraParams: "", ...r });
+const routes = (r: Partial<LinkRoutes> = {}): LinkRoutes => ({ cuelinksId: "98765", flipkart: true, myntra: true, flipkartId: "", myntraParams: "", subId: "product", myntraButtons: "always", ...r });
 const fk = (url = FLIPKART) => ({ marketplace: "FLIPKART", url });
 const my = { marketplace: "MYNTRA", url: MYNTRA };
 
@@ -48,14 +48,31 @@ describe("Cuelinks", () => {
     expect(cuelinksSettingsSchema.parse(saved)).toEqual(saved);
     expect(cuelinksSettingsSchema.parse({}).publisherId).toBe("");
     expect(cuelinksSettingsSchema.safeParse({ publisherId: "https://clnk.in/abcd" }).success).toBe(false);
-    expect(cuelinksSettingsSchema.safeParse({ myntraParams: "a=b&c=d" }).success).toBe(true);
-    expect(cuelinksSettingsSchema.safeParse({ myntraParams: "https://x" }).success).toBe(false);
+    expect(myntraSettingsSchema.safeParse({ linkParams: "a=b&c=d" }).success).toBe(true);
+    expect(myntraSettingsSchema.safeParse({ linkParams: "https://x" }).success).toBe(false);
   });
   it("wraps the store page once, with the product as sub ID", () => {
     const u = new URL(cuelinksUrl("98765", `${MYNTRA}?a=1&b=2`, "navy-tee"));
     expect(u.origin).toBe("https://linksredirect.com");
     expect(Object.fromEntries(u.searchParams)).toEqual({ cid: "98765", source: "linkkit", subid: "navy-tee", url: `${MYNTRA}?a=1&b=2` });
     expect(new URL(cuelinksUrl("1CL2", MYNTRA)).searchParams.get("pub_id")).toBe("1CL2");
+  });
+});
+
+describe("choices for clicks and buttons", () => {
+  it("names the product, the button too, or nothing", () => {
+    expect(subIdOf("product", "navy-tee", "buy-box")).toBe("navy-tee");
+    expect(subIdOf("button", "navy-tee", "buy-box")).toBe("navy-tee_buy-box");
+    expect(subIdOf("button", "navy-tee", null)).toBe("navy-tee");
+    expect(subIdOf("button", "x".repeat(90), "p".repeat(40))).toBe(`${"x".repeat(34)}_${"p".repeat(25)}`);
+    expect(subIdOf("none", "navy-tee", "buy-box")).toBeNull();
+  });
+  it("hides Myntra buttons as chosen", () => {
+    expect(showsMyntra(routes({ cuelinksId: "" }))).toBe(true);
+    expect(showsMyntra(routes({ myntraButtons: "never" }))).toBe(false);
+    expect(showsMyntra(routes({ myntraButtons: "earning" }))).toBe(true);
+    expect(showsMyntra(routes({ myntraButtons: "earning", cuelinksId: "" }))).toBe(false);
+    expect(showsMyntra(routes({ myntraButtons: "earning", cuelinksId: "", myntraParams: "a=b" }))).toBe(true);
   });
 });
 
