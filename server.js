@@ -44,6 +44,14 @@ if (!process.env.__NEXT_PRIVATE_STANDALONE_CONFIG) {
 }
 
 const port = process.env.PORT || 3000;
+
+// After a form action redirects, Next fetches the target page from this same
+// server. Behind the host's HTTPS proxy it would try https:// on this plain
+// HTTP port and log "failed to get redirect response ... wrong version number".
+if (!process.env.__NEXT_PRIVATE_ORIGIN && /^\d+$/.test(String(port))) {
+  process.env.__NEXT_PRIVATE_ORIGIN = `http://localhost:${port}`;
+}
+
 const app = next({ dev: false, dir: __dirname });
 const handle = app.getRequestHandler();
 
@@ -138,7 +146,11 @@ app
       res.on("close", () => open--);
       handle(req, res);
     });
-    server.keepAliveTimeout = 5_000;
+    // Keep idle connections open longer than the proxy in front does (usually
+    // 60 s). If this side closes first, the proxy can send a request on a
+    // connection that is just closing and show visitors a 502.
+    server.keepAliveTimeout = 75_000;
+    server.headersTimeout = 80_000;
     server.listen(port, () => {
       console.log(`[server] ready on ${port}, pid ${process.pid}`);
       if (singleInstance) {

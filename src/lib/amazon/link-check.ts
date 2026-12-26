@@ -8,6 +8,20 @@ import { inspectAffiliateUrl } from "@/lib/amazon/url";
 import { inspectFlipkartUrl, isFlipkartLink } from "@/lib/flipkart/url";
 import { inspectMyntraUrl, isMyntraLink } from "@/lib/myntra/url";
 
+/** Saves one result. A price refresh or admin edit can write the same link at that moment (P2034): retry, then leave it for the next hourly check. */
+async function saveCheck(id: string, status: "ACTIVE" | "MISSING_TAG" | "BROKEN", statusNote: string | null) {
+  for (let i = 0; ; i++) {
+    try {
+      await db.affiliateLink.update({ where: { id }, data: { status, statusNote, lastCheckedAt: new Date() } });
+      return;
+    } catch (e) {
+      if ((e as { code?: string }).code !== "P2034") throw e;
+      if (i >= 4) return console.warn(`[link-check] ${id} is busy, left for the next check`);
+      await new Promise((r) => setTimeout(r, 50 * (i + 1)));
+    }
+  }
+}
+
 /**
  * Affiliate link health check. Amazon pages are never fetched (no scraping);
  * a link is checked structurally:
@@ -40,7 +54,7 @@ export async function checkAffiliateLinks(opts: { productId?: string; marketplac
         note = m.error ?? "Invalid Myntra URL";
       }
       counts[status]++;
-      await db.affiliateLink.update({ where: { id: l.id }, data: { status, statusNote: note, lastCheckedAt: new Date() } });
+      await saveCheck(l.id, status, note);
       continue;
     }
     if (isFlipkartLink(l)) {
@@ -59,7 +73,7 @@ export async function checkAffiliateLinks(opts: { productId?: string; marketplac
         note = `Flipkart affid "${f.affid}" is not one of your affiliate IDs.`;
       }
       counts[status]++;
-      await db.affiliateLink.update({ where: { id: l.id }, data: { status, statusNote: note, lastCheckedAt: new Date() } });
+      await saveCheck(l.id, status, note);
       continue;
     }
     const r = inspectAffiliateUrl(l.url);
@@ -81,7 +95,7 @@ export async function checkAffiliateLinks(opts: { productId?: string; marketplac
       note = l.statusNote;
     }
     counts[status]++;
-    await db.affiliateLink.update({ where: { id: l.id }, data: { status, statusNote: note, lastCheckedAt: new Date() } });
+    await saveCheck(l.id, status, note);
   }
   return { checked: links.length, ...counts };
 }
