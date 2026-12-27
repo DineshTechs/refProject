@@ -200,6 +200,21 @@ model AuditLog {
   @@index([entityType, entityId])
 }
 
+/// Lets another website read (and, when allowed, edit) products through /api/v1.
+model ApiKey {
+  id         String    @id @default(cuid()) @map("_id")
+  name       String
+  /// sha256 of the key. The key itself is shown once and never stored.
+  keyHash    String    @unique
+  /// Last characters of the key, to tell keys apart in the admin.
+  hint       String
+  /// What the key may do besides reading (keys from src/lib/public-api/keys.ts).
+  scopes     String[]  @default([])
+  isActive   Boolean   @default(true)
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+}
+
 model RateLimitBucket {
   key     String   @id @map("_id")
   count   Int

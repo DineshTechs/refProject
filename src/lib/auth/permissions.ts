@@ -104,7 +104,7 @@ export function permissionForPath(href: string): Permission | null {
 }
 
 /** Pages that are never a permission: only the owner opens them. */
-const OWNER_PAGES = ["/admin/team", "/admin/settings/telegram"];
+const OWNER_PAGES = ["/admin/team", "/admin/settings/telegram", "/admin/api-keys"];
 
 /** Whether a sidebar link should show for this account. */
 export function canOpenPath(admin: { role: Role; permissions: readonly Permission[] }, href: string): boolean {

@@ -37,6 +37,10 @@ First-party page view beacon (sent by the site with `navigator.sendBeacon`). Bod
 - `GET /sitemaps/pages.xml`, `categories.xml`, `guides.xml`, `comparisons.xml`, `products-1.xml` … (published, indexable URLs only).
 - `GET /robots.txt`.
 
+## Product API for other websites
+
+`/api/v1/products` and `/api/v1/categories`, with a key from Admin > Product API. See [PRODUCT-API.md](PRODUCT-API.md).
+
 ## Admin endpoints
 
 Authentication: the admin session cookie set by `/admin/login`. Every non-GET request must also send the session's CSRF token in the `x-csrf-token` header (the admin UI does this automatically). Unauthenticated or bad-token requests get `401`; insufficient role gets `403`.

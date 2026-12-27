@@ -16,6 +16,7 @@ import {
   Gauge,
   Gift,
   History,
+  KeyRound,
   LayoutDashboard,
   Menu,
   Package,
@@ -66,6 +67,7 @@ export const ADMIN_NAV = [
   { href: "/admin/settings/cuelinks", label: "Cuelinks Settings", icon: Link2 },
   { href: "/admin/settings/website", label: "Website Settings", icon: Settings },
   { href: "/admin/settings/telegram", label: "Telegram Bot", icon: Send },
+  { href: "/admin/api-keys", label: "Product API", icon: KeyRound },
   { href: "/admin/team", label: "Team", icon: Users },
   { href: "/admin/account", label: "My Account", icon: UserCog },
 ] as const;
