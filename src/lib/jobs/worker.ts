@@ -1,6 +1,7 @@
 import "server-only";
 import { drainGuideJobs } from "@/lib/guides/auto";
 import { drainAutopilot } from "@/lib/autopilot/run";
+import { sendDueSummaries } from "@/lib/telegram/daily-summary";
 import { drainQueue, recoverStaleJobs } from "@/lib/jobs/queue";
 import { refreshStaleProducts } from "@/lib/amazon/sync";
 import { refreshStaleFlipkartOffers } from "@/lib/flipkart/api";
@@ -67,6 +68,22 @@ export function startWorker(opts: { label: string }) {
     }
   };
   setInterval(autopilot, 10_000).unref?.();
+
+  // The daily Telegram summary: looks once a minute whether its time has come.
+  let summing = false;
+  const summary = async () => {
+    if (summing) return;
+    summing = true;
+    try {
+      const n = await sendDueSummaries();
+      if (n) console.log(`[worker] daily summary sent to ${n}`);
+    } catch (e) {
+      console.error("[worker] daily summary error", e);
+    } finally {
+      summing = false;
+    }
+  };
+  setInterval(summary, 60_000).unref?.();
 
   const refresh = async () => {
     try {

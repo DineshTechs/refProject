@@ -124,6 +124,8 @@ Admin > Import Product: paste an Amazon.in URL, short link (`amzn.to`, `amzn.in`
 
 The same page can choose the button next to the message box (**Open app** or the command **Menu**), rename the bot and set its profile picture to the site's favicon (Website Settings > General > Favicon URL; use a square image of 512 pixels or more).
 
+**Daily summary** on the same page sends one message a day about the last 24 hours. It is on by default, at 8:00 pm India time, to connected owners. The time can be changed, and it can also go to connected team members, who see only what their permissions allow. If the site was not running at that time, the summary is sent when it is back within 3 hours; after that, it is skipped until the next day.
+
 In the chat: send or share a product link to add it, type words to search products, or use the menu (find products, publish, SEO fixes, AI rewrite, stats, imports, inbox). **Open app** shows Quick Controls and every admin section. The app works in the phone and desktop Telegram apps, not in Telegram Web, because the admin refuses to be shown inside another website.
 
 A connected Telegram account can open the admin without the password or emailed code. Changing or resetting the password disconnects it.

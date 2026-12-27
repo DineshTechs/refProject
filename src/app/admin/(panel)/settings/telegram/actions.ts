@@ -3,6 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
+import { getSettings, saveSettings, settingSchemas } from "@/lib/settings";
+import { sendSummaryTo } from "@/lib/telegram/daily-summary";
+import { istDay, nextSummaryAt, timeLabel } from "@/lib/telegram/summary-time";
 import { BOT_NAME_MAX, botStatus, connectBot, disconnectBot, setBotName, setBotPhoto, setMenuButton } from "@/lib/telegram/setup";
 
 type Result = { ok: boolean; message: string };
@@ -88,4 +91,29 @@ export async function setMenuButtonAction(button: "app" | "commands"): Promise<R
   await audit({ adminId: owner.id, action: "telegram.menu_button", entityType: "Settings", entityId: "telegram", details: { button } });
   revalidatePath("/admin/settings/telegram");
   return { ok: true, message: `The bot now shows the ${button === "app" ? "Open app" : "Menu"} button. Reopen the chat if you still see the old one.` };
+}
+
+export async function saveSummaryAction(raw: { enabled: boolean; time: string; to: "owner" | "everyone" }): Promise<Result> {
+  const owner = await requireOwner();
+  const now = new Date();
+  const parsed = settingSchemas.telegram.shape.summary.safeParse({ enabled: raw?.enabled, time: raw?.time, to: raw?.to, since: now.toISOString() });
+  if (!parsed.success) return { ok: false, message: "Choose a time of day." };
+  const summary = parsed.data;
+  await saveSettings("telegram", { ...(await getSettings("telegram")), summary });
+  await audit({ adminId: owner.id, action: "telegram.summary", entityType: "Settings", entityId: "telegram", details: { enabled: summary.enabled, time: summary.time, to: summary.to } });
+  revalidatePath("/admin/settings/telegram");
+  if (!summary.enabled) return { ok: true, message: "The daily summary is off." };
+  const today = istDay(nextSummaryAt(summary.time, now)) === istDay(now);
+  return { ok: true, message: `Saved. The next summary comes ${today ? "today" : "tomorrow"} at ${timeLabel(summary.time)}.` };
+}
+
+/** Sends the summary of the last 24 hours to the owner who asks, without changing the schedule. */
+export async function sendSummaryNowAction(): Promise<Result> {
+  const owner = await requireOwner();
+  try {
+    const sent = await sendSummaryTo(owner.id);
+    return sent ? { ok: true, message: "Sent. Look in your Telegram chat with the bot." } : { ok: false, message: "Connect your own Telegram first: My Account > Connect Telegram." };
+  } catch (e) {
+    return { ok: false, message: (e as Error).message };
+  }
 }

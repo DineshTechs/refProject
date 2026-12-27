@@ -9,6 +9,7 @@ import { getSettings, secretStatus } from "@/lib/settings";
 import { botName } from "@/lib/telegram/setup";
 import { BotForm } from "./bot-form";
 import { BotProfile } from "./bot-profile";
+import { DailySummary } from "./daily-summary";
 import { MenuButtonChoice } from "./menu-button-choice";
 
 export const metadata = { title: "Telegram Bot" };
@@ -24,7 +25,7 @@ async function Profile({ faviconUrl }: { faviconUrl: string }) {
 export default async function TelegramSettingsPage() {
   const me = await requireAdmin();
   if (me.role !== "OWNER") redirect("/admin?denied=1");
-  const [{ botUsername, menuButton }, token, admins, site] = await Promise.all([
+  const [{ botUsername, menuButton, summary }, token, admins, site] = await Promise.all([
     getSettings("telegram"),
     secretStatus("telegram", "botToken"),
     db.admin.findMany({ where: { isActive: true }, select: { id: true, name: true, telegramId: true, telegramName: true } }),
@@ -90,6 +91,17 @@ export default async function TelegramSettingsPage() {
             </CardHeader>
             <CardContent>
               <MenuButtonChoice current={menuButton} />
+            </CardContent>
+          </Card>
+        ) : null}
+        {connected ? (
+          <Card className="xl:col-span-2">
+            <CardHeader>
+              <CardTitle className="text-base">Daily summary</CardTitle>
+              <CardDescription>One message a day about the last 24 hours: visits, store clicks, top products, new products, drafts, failed imports, unread messages and AI cost.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <DailySummary current={{ enabled: summary.enabled, time: summary.time, to: summary.to }} linked={linked.some((a) => a.id === me.id)} />
             </CardContent>
           </Card>
         ) : null}

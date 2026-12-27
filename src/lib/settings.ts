@@ -200,6 +200,18 @@ export const telegramSettingsSchema = z.object({
   botUsername: z.string().max(64).default(""),
   /** What the button next to the message box does: open the mini app, or list the bot's commands. */
   menuButton: z.enum(["app", "commands"]).default("app"),
+  /** One message a day with what happened on the site. */
+  summary: z
+    .object({
+      enabled: z.boolean().default(true),
+      /** Time of day in India, 24-hour "HH:MM". */
+      time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).default("20:00"),
+      /** owner: only owners get it. everyone: every admin connected to the bot does. */
+      to: z.enum(["owner", "everyone"]).default("owner"),
+      /** When these settings were saved. A time that had already passed then waits for the next day. */
+      since: z.string().datetime().optional(),
+    })
+    .default({ enabled: true, time: "20:00", to: "owner" }),
 });
 
 /** AI usage page: what is left on each AI account (counted down from recorded use) and prices typed in by hand. */
