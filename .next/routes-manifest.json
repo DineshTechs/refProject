@@ -222,6 +222,14 @@
       "namedRegex": "^/api/admin/products/(?<nxtPid>[^/]+?)/regenerate(?:/)?$"
     },
     {
+      "page": "/api/v1/products/[id]",
+      "regex": "^/api/v1/products/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/api/v1/products/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
       "page": "/blog/[slug]",
       "regex": "^/blog/([^/]+?)(?:/)?$",
       "routeKeys": {
@@ -356,6 +364,12 @@
       "regex": "^/admin/analytics(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/admin/analytics(?:/)?$"
+    },
+    {
+      "page": "/admin/api-keys",
+      "regex": "^/admin/api\\-keys(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/admin/api\\-keys(?:/)?$"
     },
     {
       "page": "/admin/autopilot",
@@ -620,6 +634,18 @@
       "regex": "^/api/track/view(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/api/track/view(?:/)?$"
+    },
+    {
+      "page": "/api/v1/categories",
+      "regex": "^/api/v1/categories(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/v1/categories(?:/)?$"
+    },
+    {
+      "page": "/api/v1/products",
+      "regex": "^/api/v1/products(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/v1/products(?:/)?$"
     },
     {
       "page": "/blog",
