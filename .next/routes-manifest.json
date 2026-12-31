@@ -222,6 +222,14 @@
       "namedRegex": "^/api/admin/products/(?<nxtPid>[^/]+?)/regenerate(?:/)?$"
     },
     {
+      "page": "/api/v1/imports/[id]",
+      "regex": "^/api/v1/imports/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/api/v1/imports/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
       "page": "/api/v1/products/[id]",
       "regex": "^/api/v1/products/([^/]+?)(?:/)?$",
       "routeKeys": {
@@ -640,6 +648,12 @@
       "regex": "^/api/v1/categories(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/api/v1/categories(?:/)?$"
+    },
+    {
+      "page": "/api/v1/imports",
+      "regex": "^/api/v1/imports(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/v1/imports(?:/)?$"
     },
     {
       "page": "/api/v1/products",
