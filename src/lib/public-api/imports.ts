@@ -43,7 +43,7 @@ export async function importByKeyword(body: ImportBody, key: ApiKey): Promise<{ 
     }
     try {
       const { job, duplicateOf } = await enqueueImport({
-        input: "url" in i ? i.url : i.asin,
+        input: ("url" in i && i.url) || i.asin,
         publishMode,
         adminId: null,
         manual: { title: i.title, images: i.image ? [i.image] : [], features: "features" in i ? i.features : undefined, auto: { research: true } },
