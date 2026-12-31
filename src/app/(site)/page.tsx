@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { db } from "@/lib/db";
-import { getCategoryTree, getSiteConfig, listProducts, productCardSelect, toCards } from "@/lib/public/data";
+import { getShownCategories, getSiteConfig, listProducts, productCardSelect, toCards } from "@/lib/public/data";
 import { buildMetadata } from "@/lib/seo/metadata";
 import { ProductGrid } from "@/components/site/product-card";
 import { SearchBox } from "@/components/site/search-box";
@@ -9,6 +9,7 @@ import { NewsletterForm } from "@/components/site/forms";
 import { JsonLd } from "@/components/site/json-ld";
 import { siteEntityGraph } from "@/lib/seo/entities";
 import { CompareToggle } from "@/components/site/compare-tray";
+import { homeCategories } from "@/lib/public/visible";
 import type { HomepageSection } from "@prisma/client";
 
 export async function generateMetadata() {
@@ -85,9 +86,7 @@ async function renderSection(s: HomepageSection) {
       );
     }
     case "FEATURED_CATEGORIES": {
-      const cats = await getCategoryTree();
-      const featured = cats.filter((c) => c.isFeatured);
-      const list = (featured.length ? featured : cats.filter((c) => !c.parentId)).slice(0, limit);
+      const list = homeCategories(await getShownCategories(), limit);
       if (!list.length) return null;
       return (
         <SectionShell s={s} href="/categories">

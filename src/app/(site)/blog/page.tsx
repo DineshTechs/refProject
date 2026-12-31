@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { getSiteConfig } from "@/lib/public/data";
+import { emptySections, getSiteConfig } from "@/lib/public/data";
 import { buildMetadata } from "@/lib/seo/metadata";
 import { Breadcrumbs } from "@/components/site/breadcrumbs";
 import { Pagination } from "@/components/site/pagination";
@@ -10,7 +10,7 @@ const PER_PAGE = 12;
 
 export async function generateMetadata({ searchParams }: PageProps<"/blog">) {
   const page = Math.max(1, Number((await searchParams).page) || 1);
-  return buildMetadata({ title: `Blog${page > 1 ? ` – Page ${page}` : ""}`, path: `/blog${page > 1 ? `?page=${page}` : ""}` });
+  return buildMetadata({ noindex: (await emptySections()).includes("/blog"), title: `Blog${page > 1 ? ` – Page ${page}` : ""}`, path: `/blog${page > 1 ? `?page=${page}` : ""}` });
 }
 
 export default async function BlogIndex({ searchParams }: PageProps<"/blog">) {

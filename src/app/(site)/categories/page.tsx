@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { getCategoryTree, getSiteConfig } from "@/lib/public/data";
+import { getShownCategories, getSiteConfig } from "@/lib/public/data";
 import { buildMetadata } from "@/lib/seo/metadata";
 import { Breadcrumbs } from "@/components/site/breadcrumbs";
 
@@ -11,7 +11,7 @@ export async function generateMetadata() {
 export default async function CategoriesPage() {
   const [{ baseUrl }, cats, counts] = await Promise.all([
     getSiteConfig(),
-    getCategoryTree(),
+    getShownCategories(),
     db.product.groupBy({ by: ["primaryCategoryId"], where: { status: "PUBLISHED" }, _count: { _all: true } }),
   ]);
   const count = (id: string) => counts.find((c) => c.primaryCategoryId === id)?._count._all ?? 0;

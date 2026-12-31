@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Gift } from "lucide-react";
 import { db } from "@/lib/db";
-import { getSiteConfig } from "@/lib/public/data";
+import { emptySections, getSiteConfig } from "@/lib/public/data";
 import { buildMetadata } from "@/lib/seo/metadata";
 import { Breadcrumbs } from "@/components/site/breadcrumbs";
 import { JsonLd } from "@/components/site/json-ld";
@@ -9,7 +9,7 @@ import { GIFT_TYPE_LABELS } from "@/lib/content/guide-path";
 
 export async function generateMetadata() {
   const { site } = await getSiteConfig();
-  return buildMetadata({
+  return buildMetadata({ noindex: (await emptySections()).includes("/gifts"),
     title: "Gift ideas for every person and occasion",
     path: "/gifts",
     description: `Gift ideas for her, for him, for parents and kids, and for birthdays, anniversaries, Diwali and more, from the ${site.name} editors.`,

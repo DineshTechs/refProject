@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
-import { getSiteConfig } from "@/lib/public/data";
+import { getFilledCategoryIds, getSiteConfig } from "@/lib/public/data";
 import { guidePath } from "@/lib/content/guide-path";
+import { renderTokens } from "@/lib/public/pages";
 import { buildLlmsTxt, type LlmsLink } from "@/lib/seo/llms";
 import { TRUST_PAGE_SLUGS } from "@/lib/seo/entities";
 
@@ -15,14 +16,15 @@ export async function GET() {
   if (seo.noindexSite) return new Response("Not found", { status: 404 });
   const published = { status: "PUBLISHED" as const, ...indexable };
 
-  const [pages, categories, guides, comparisons] = await Promise.all([
-    db.page.findMany({ where: { ...published, type: { not: "BLOG" } }, select: { slug: true, title: true, excerpt: true }, orderBy: { title: "asc" } }),
+  const [rawPages, allCategories, filled, guides, comparisons] = await Promise.all([
+    db.page.findMany({ where: { ...published, type: { not: "BLOG" } }, select: { slug: true, title: true, excerpt: true, updatedAt: true }, orderBy: { title: "asc" } }),
     db.category.findMany({
       where: { isActive: true, parentId: null, ...indexable },
-      select: { slug: true, name: true, description: true, seo: { select: { metaDescription: true } } },
+      select: { id: true, slug: true, name: true, description: true, seo: { select: { metaDescription: true } } },
       orderBy: { name: "asc" },
       take: LIMIT,
     }),
+    getFilledCategoryIds(),
     db.buyingGuide.findMany({
       where: published,
       select: { slug: true, kind: true, title: true, intro: true, seo: { select: { metaDescription: true } } },
@@ -36,6 +38,9 @@ export async function GET() {
       take: LIMIT,
     }),
   ]);
+
+  const categories = allCategories.filter((c) => filled.has(c.id));
+  const pages = await Promise.all(rawPages.map(async (p) => ({ ...p, title: await renderTokens(p.title, p.updatedAt) })));
 
   const trustOrder = TRUST_PAGE_SLUGS as readonly string[];
   const trust = pages

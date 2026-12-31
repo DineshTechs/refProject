@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
 import { amazonDataFresh, offerFresh } from "@/lib/amazon/sync";
 import { siteUrl } from "@/lib/env";
+import { withAncestors, withoutEmptySections } from "@/lib/public/visible";
 import type { Prisma } from "@prisma/client";
 
 /** Site-wide settings used by every public page (cached per request). */
@@ -20,8 +21,22 @@ export const getSiteConfig = cache(async () => {
   return { site, compliance, amazon, seo, google, flipkart, baseUrl: (site.url || siteUrl()).replace(/\/$/, "") };
 });
 
+const EMPTYABLE = [
+  { href: "/guides", has: () => db.buyingGuide.findFirst({ where: { status: "PUBLISHED", kind: "BUYING" }, select: { id: true } }) },
+  { href: "/gifts", has: () => db.buyingGuide.findFirst({ where: { status: "PUBLISHED", kind: "GIFT" }, select: { id: true } }) },
+  { href: "/blog", has: () => db.page.findFirst({ where: { status: "PUBLISHED", type: "BLOG" }, select: { id: true } }) },
+];
+
+/** Sections (/guides, /gifts, /blog) with nothing published yet: they are left out of the menus and search results. */
+export const emptySections = cache(async () => {
+  const found = await Promise.all(EMPTYABLE.map((s) => s.has()));
+  return EMPTYABLE.filter((_, i) => !found[i]).map((s) => s.href);
+});
+
+/** Menus, without links to sections that are still empty. They come back by themselves with the first published page. */
 export const getMenus = cache(async () => {
-  const items = await db.menuItem.findMany({ orderBy: [{ location: "asc" }, { position: "asc" }] });
+  const [all, empty] = await Promise.all([db.menuItem.findMany({ orderBy: [{ location: "asc" }, { position: "asc" }] }), emptySections()]);
+  const items = withoutEmptySections(all, empty);
   const tree = (location: string) => {
     const top = items.filter((i) => i.location === location && !i.parentId);
     return top.map((t) => ({ ...t, children: items.filter((c) => c.parentId === t.id) }));
@@ -112,6 +127,22 @@ export const getCategoryTree = cache(async () => {
     select: { id: true, name: true, slug: true, parentId: true, description: true, imageUrl: true, imageAlt: true, isFeatured: true },
   });
   return cats;
+});
+
+/** Ids of categories that hold a published product, themselves or in a subcategory. */
+export const getFilledCategoryIds = cache(async () => {
+  const [cats, primary, links] = await Promise.all([
+    getCategoryTree(),
+    db.product.findMany({ where: { status: "PUBLISHED", primaryCategoryId: { not: null } }, select: { primaryCategoryId: true }, distinct: ["primaryCategoryId"] }),
+    db.productCategory.findMany({ where: { product: { status: "PUBLISHED" } }, select: { categoryId: true }, distinct: ["categoryId"] }),
+  ]);
+  return withAncestors(cats, [...primary.map((p) => p.primaryCategoryId!), ...links.map((l) => l.categoryId)]);
+});
+
+/** The category tree as visitors see it: empty categories are left out until they get a product. */
+export const getShownCategories = cache(async () => {
+  const [cats, filled] = await Promise.all([getCategoryTree(), getFilledCategoryIds()]);
+  return cats.filter((c) => filled.has(c.id));
 });
 
 /** All descendant ids of a category (inclusive). */

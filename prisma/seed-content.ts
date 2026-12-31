@@ -58,7 +58,7 @@ export const CATEGORY_TREE: {
 export const HOMEPAGE_SECTIONS = [
   { type: "HERO", title: "Find the right product, faster", subtitle: "Clear research, verified specifications and honest buying guides for shoppers in India.", position: 0, limit: 0 },
   { type: "FEATURED_CATEGORIES", title: "Shop by category", subtitle: null, position: 1, limit: 8 },
-  { type: "TRENDING_PRODUCTS", title: "Trending now", subtitle: "Products our readers are researching", position: 2, limit: 8 },
+  { type: "TRENDING_PRODUCTS", title: "Featured products", subtitle: null, position: 2, limit: 8 },
   { type: "RECENT_PRODUCTS", title: "Recently added", subtitle: null, position: 3, limit: 8 },
   { type: "RECOMMENDED_PRODUCTS", title: "Editor's picks", subtitle: "Hand-picked by our editors", position: 4, limit: 8 },
   { type: "LATEST_GUIDES", title: "Latest buying guides", subtitle: null, position: 5, limit: 6 },
@@ -85,17 +85,17 @@ export const LEGAL_PAGES = [
     type: "STANDARD",
     content: `## Who we are
 
-{{siteName}} helps shoppers in India research products before buying on Amazon.in. We organise verified product information, explain specifications in plain language and publish buying guides that compare options side by side.
+{{siteName}} helps shoppers in India research products before buying on Amazon.in, Flipkart and Myntra. We organise product information, explain specifications in plain language and publish buying guides that compare options.
 
 ## How we create content
 
-- Product facts such as titles, specifications and images come from Amazon's official Product Advertising data (the Amazon Creators API) or are entered by our editors from the manufacturer's published information.
-- Editorial text is written with the help of AI tools and reviewed by our editors. We clearly separate verified product facts from our commentary.
+- Product facts such as titles, specifications and images come from the product's public listing on Amazon.in, Flipkart or Myntra, or from the manufacturer's published information.
+- Descriptions, pros and cons, and guides are written with the help of AI tools, based on those facts. Some pages are published after automated checks rather than after a person has read them. [How we research](/how-we-research) explains this in more detail.
 - We do not invent ratings, reviews, test results or personal experiences. Unless a page explicitly says so, we have not physically tested the product.
 
 ## How we make money
 
-We are a participant in the Amazon Associates Programme. As an Amazon Associate I earn from qualifying purchases. This never changes the price you pay. We are not owned, operated, sponsored or endorsed by Amazon.
+We are a participant in the Amazon Associates Programme. As an Amazon Associate I earn from qualifying purchases. We may also earn a commission when you buy from Flipkart or Myntra through our links. This never changes the price you pay. We are not owned, operated, sponsored or endorsed by any of these stores.
 
 ## Contact
 
@@ -109,19 +109,19 @@ Questions or corrections? Write to us via the [contact page](/contact).`,
 
 ## Where product facts come from
 
-- Titles, specifications, images, prices and availability come from Amazon's official product data (the Amazon Creators API), or are entered by our editors from the manufacturer's published information.
-- A product page is only marked complete when its core facts come from these sources. Pages with missing facts stay as drafts.
-- Prices and availability are shown with the date and time they were retrieved, because they change often. Where we cannot show them reliably, we leave them out.
+- Titles, specifications and images come from the product's public listing on Amazon.in, Flipkart or Myntra, or from the manufacturer's published information.
+- Listings can be incomplete or wrong. Please check the details that matter to you on the store's page before you buy.
+- Prices and availability change often. We show a price only when we have a recent one from the store, with the date and time. Otherwise we link you to the store for today's price.
 
 ## How we write
 
-- Buying guides, comparisons and gift ideas are written with the help of AI tools and reviewed by our editors before they are published.
-- We keep verified facts separate from our own commentary, and we explain specifications in plain language.
+- Product pages, buying guides, comparisons and gift ideas are written with the help of AI tools, based on the facts above. Some pages are published after automated checks rather than after a person has read them.
+- Pros, cons and verdicts are opinions based on published specifications. We explain those specifications in plain language.
 - We do not invent ratings, reviews, test results or personal experiences. Unless a page says otherwise, we have not physically tested the product.
 
 ## Independence
 
-We earn a commission from qualifying purchases through our Amazon links (see our [affiliate disclosure](/affiliate-disclosure)). Commissions do not decide which products we include or how we describe them, and we never show fake discounts or countdowns.
+We earn a commission from qualifying purchases through our store links (see our [affiliate disclosure](/affiliate-disclosure)). Commissions do not decide which products we include or how we describe them, and we never show fake discounts or countdowns.
 
 ## Corrections
 

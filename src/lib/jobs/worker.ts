@@ -11,6 +11,7 @@ import { purgeExpiredChallenges } from "@/lib/auth/login-challenge";
 import { purgeExpiredResets } from "@/lib/auth/password-reset";
 import { purgeOldAnalytics } from "@/lib/analytics/retention";
 import { checkAffiliateLinks } from "@/lib/amazon/link-check";
+import { fixStarterTexts } from "@/lib/content/starter-text-fixes";
 import { autoAccentBatch } from "@/lib/accent-auto";
 
 let started = false;
@@ -124,5 +125,10 @@ export function startWorker(opts: { label: string }) {
   setInterval(accents, 60 * 60_000).unref?.();
   setTimeout(() => void accents(), 90_000).unref?.();
   setTimeout(() => void housekeeping(), 15_000).unref?.();
+  setTimeout(() => {
+    fixStarterTexts()
+      .then((n) => n && console.log(`[worker] corrected starter texts: ${n}`))
+      .catch((e) => console.error("[worker] starter text error", e));
+  }, 5_000).unref?.();
   setTimeout(() => void refresh(), 60_000).unref?.();
 }

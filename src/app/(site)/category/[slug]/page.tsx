@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { categoryDescendants, categoryTrail, getCategoryTree, getSiteConfig, listProducts, redirectOrNotFound } from "@/lib/public/data";
+import { categoryDescendants, categoryTrail, getShownCategories, getSiteConfig, listProducts, redirectOrNotFound } from "@/lib/public/data";
 import { buildMetadata } from "@/lib/seo/metadata";
 import { Breadcrumbs } from "@/components/site/breadcrumbs";
 import { ProductGrid } from "@/components/site/product-card";
@@ -17,7 +17,7 @@ const SORTS = { newest: { publishedAt: "desc" }, az: { title: "asc" }, updated: 
 async function load(slug: string) {
   return db.category.findFirst({
     where: { slug, isActive: true },
-    include: { seo: true, relatedTo: { where: { isActive: true }, select: { name: true, slug: true } } },
+    include: { seo: true, relatedTo: { where: { isActive: true }, select: { id: true, name: true, slug: true } } },
   });
 }
 
@@ -70,7 +70,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps<"
   const [{ baseUrl }, trail, all, total, brands, guides, products, featured] = await Promise.all([
     getSiteConfig(),
     categoryTrail(c.id),
-    getCategoryTree(),
+    getShownCategories(),
     db.product.count({ where }),
     db.product.groupBy({
       by: ["brand"],
@@ -86,6 +86,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps<"
   const pageCount = Math.max(1, Math.ceil(total / PER_PAGE));
   if (page > pageCount && total > 0) return redirectOrNotFound(`/category/${slug}?page=${page}`);
   const children = all.filter((x) => x.parentId === c.id);
+  const related = c.relatedTo.filter((r) => all.some((x) => x.id === r.id));
   const pageUrl = `${baseUrl}/category/${c.slug}${page > 1 ? `?page=${page}` : ""}`;
 
   const qs = (extra: Record<string, string | undefined>) => {
@@ -203,11 +204,11 @@ export default async function CategoryPage({ params, searchParams }: PageProps<"
               </ul>
             </div>
           ) : null}
-          {c.relatedTo.length ? (
+          {related.length ? (
             <div>
               <div className="mb-2 text-sm font-semibold">Related categories</div>
               <ul className="space-y-1.5 text-sm">
-                {c.relatedTo.map((r) => (
+                {related.map((r) => (
                   <li key={r.slug}>
                     <Link href={`/category/${r.slug}`} className="hover:underline">
                       {r.name}

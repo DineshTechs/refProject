@@ -22,8 +22,8 @@ export default function NotFound() {
         <Link href="/categories" className="text-primary hover:underline">
           Categories
         </Link>
-        <Link href="/guides" className="text-primary hover:underline">
-          Buying guides
+        <Link href="/search" className="text-primary hover:underline">
+          All products
         </Link>
       </div>
     </div>
