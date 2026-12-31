@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BadgeCheck, BookOpen, CalendarClock, Check, ChevronRight, Flame, Lightbulb, Minus, Plus, ShieldCheck, Sparkles, Star, ThumbsDown, ThumbsUp, Users } from "lucide-react";
+import { BadgeCheck, BookOpen, CalendarClock, Check, ChevronRight, Flame, Lightbulb, Minus, Plus, Search, ShieldCheck, Sparkles, Star, ThumbsDown, ThumbsUp, Users } from "lucide-react";
 import type { ProductView as View } from "@/lib/public/product";
 import { Breadcrumbs } from "./breadcrumbs";
 import { Gallery } from "./gallery";
@@ -130,11 +130,12 @@ export function ProductView({ v, baseUrl, siteName = "", preview = false }: { v:
     p.isTrending ? { icon: Flame, label: "Trending" } : null,
     p.isFeatured ? { icon: Star, label: "Featured" } : null,
   ].filter((x): x is { icon: typeof Star; label: string } => !!x);
+  const hasProsCons = !!(p.pros.length || p.cons.length || v.checks.length);
   const sections = [
     v.specs.length ? ["specs", "Specifications"] : null,
     p.overview ? ["overview", "Overview"] : null,
     p.benefits.length || p.useCases.length ? ["benefits", "Who it's for"] : null,
-    p.pros.length || p.cons.length ? ["pros-cons", "Pros & cons"] : null,
+    hasProsCons ? ["pros-cons", p.cons.length ? "Pros & cons" : "Our take"] : null,
     v.faqs.length ? ["faq", "FAQ"] : null,
   ].filter((x): x is string[] => !!x);
   const storeNames = [...(v.link ? ["Amazon"] : []), ...v.otherOffers.map((o) => o.label)];
@@ -353,33 +354,51 @@ export function ProductView({ v, baseUrl, siteName = "", preview = false }: { v:
             </Section>
           ) : null}
 
-          {p.pros.length || p.cons.length ? (
-            <Section id="pros-cons" title="Pros and cons" eyebrow="Our honest take">
+          {hasProsCons ? (
+            <Section id="pros-cons" title={p.cons.length ? "Pros and cons" : "What to know"} eyebrow="Our honest take">
               <div className="grid gap-4 md:grid-cols-2">
-                <div className="rounded-2xl border border-emerald-200 bg-gradient-to-b from-emerald-50 to-white p-5">
-                  <h3 className="mb-3 flex items-center gap-2 font-semibold text-emerald-800">
-                    <ThumbsUp className="size-4" aria-hidden /> What we like
-                  </h3>
-                  <ul className="space-y-2 text-sm">
-                    {p.pros.map((x) => (
-                      <li key={x} className="flex gap-2">
-                        <Plus className="mt-0.5 size-4 shrink-0 text-emerald-600" strokeWidth={3} aria-hidden /> {x}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <div className="rounded-2xl border border-rose-200 bg-gradient-to-b from-rose-50 to-white p-5">
-                  <h3 className="mb-3 flex items-center gap-2 font-semibold text-rose-800">
-                    <ThumbsDown className="size-4" aria-hidden /> Worth knowing
-                  </h3>
-                  <ul className="space-y-2 text-sm">
-                    {p.cons.map((x) => (
-                      <li key={x} className="flex gap-2">
-                        <Minus className="mt-0.5 size-4 shrink-0 text-rose-600" strokeWidth={3} aria-hidden /> {x}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                {p.pros.length ? (
+                  <div className="rounded-2xl border border-emerald-200 bg-gradient-to-b from-emerald-50 to-white p-5">
+                    <h3 className="mb-3 flex items-center gap-2 font-semibold text-emerald-800">
+                      <ThumbsUp className="size-4" aria-hidden /> What we like
+                    </h3>
+                    <ul className="space-y-2 text-sm">
+                      {p.pros.map((x) => (
+                        <li key={x} className="flex gap-2">
+                          <Plus className="mt-0.5 size-4 shrink-0 text-emerald-600" strokeWidth={3} aria-hidden /> {x}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+                {p.cons.length ? (
+                  <div className="rounded-2xl border border-rose-200 bg-gradient-to-b from-rose-50 to-white p-5">
+                    <h3 className="mb-3 flex items-center gap-2 font-semibold text-rose-800">
+                      <ThumbsDown className="size-4" aria-hidden /> Worth knowing
+                    </h3>
+                    <ul className="space-y-2 text-sm">
+                      {p.cons.map((x) => (
+                        <li key={x} className="flex gap-2">
+                          <Minus className="mt-0.5 size-4 shrink-0 text-rose-600" strokeWidth={3} aria-hidden /> {x}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+                {v.checks.length ? (
+                  <div className="rounded-2xl border bg-muted/30 p-5 md:last:odd:col-span-2">
+                    <h3 className="mb-3 flex items-center gap-2 font-semibold">
+                      <Search className="size-4" aria-hidden /> Check before you buy
+                    </h3>
+                    <ul className="space-y-2 text-sm text-muted-foreground">
+                      {v.checks.map((x) => (
+                        <li key={x} className="flex gap-2">
+                          <span aria-hidden>•</span> {x}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
               </div>
               <p className="mt-3 text-xs text-muted-foreground">Editorial assessment based on the published specifications, not hands-on testing.</p>
             </Section>

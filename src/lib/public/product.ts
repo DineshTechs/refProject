@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { amazonDataFresh, offerFresh } from "@/lib/amazon/sync";
 import { getSiteConfig, categoryTrail, productCardSelect, toCards } from "@/lib/public/data";
 import { MARKETPLACES, type MarketplaceCode } from "@/lib/amazon/marketplaces";
+import { answeredFaqs, plainSource, splitCons } from "@/lib/content/listing-gaps";
 import type { Faq } from "@/lib/products/schema";
 import { isAmazonLink } from "@/lib/affiliate/marketplace";
 import { showsMyntra } from "@/lib/affiliate/route";
@@ -34,8 +35,20 @@ const loadById = cache((id: string) => db.product.findUnique({ where: { id }, in
  *  - Only links that are not marked broken are used for the buy button.
  */
 export async function getProductView(by: { slug: string } | { id: string }) {
-  const p = "slug" in by ? await loadBySlug(by.slug) : await loadById(by.id);
-  if (!p) return null;
+  const saved = "slug" in by ? await loadBySlug(by.slug) : await loadById(by.id);
+  if (!saved) return null;
+  // Gaps in the store listing are not drawbacks of the product: they get their own list.
+  const { cons, checks } = splitCons(saved.cons);
+  const plain = (list: string[]) => list.map(plainSource);
+  const p = {
+    ...saved,
+    shortDescription: saved.shortDescription && plainSource(saved.shortDescription),
+    overview: saved.overview && plainSource(saved.overview),
+    benefits: plain(saved.benefits),
+    useCases: plain(saved.useCases),
+    pros: plain(saved.pros),
+    cons: plain(cons),
+  };
   const [{ amazon, compliance, flipkart: fkSettings }, routes] = await Promise.all([getSiteConfig(), getLinkRoutes()]);
   const fresh = amazonDataFresh(p.apiFetchedAt, amazon.itemCacheHours);
 
@@ -49,7 +62,8 @@ export async function getProductView(by: { slug: string } | { id: string }) {
     !!fkLink && fkSettings.enabled && fkSettings.showPrices && !!fkLink.priceDisplay && flipkartOfferFresh(fkLink.offerFetchedAt, fkSettings.priceCacheHours);
   // Products imported from Flipkart or Myntra have that store as marketplace; their Amazon links are Amazon.in.
   const marketplace = MARKETPLACES[p.marketplace as MarketplaceCode] ?? MARKETPLACES.IN;
-  const faqs = ((p.faqs as Faq[] | null) ?? []).filter((f) => f.question?.trim() && f.answer?.trim());
+  const asked = ((p.faqs as Faq[] | null) ?? []).filter((f) => f.question?.trim() && f.answer?.trim());
+  const faqs = answeredFaqs(asked).map((f) => ({ ...f, answer: plainSource(f.answer) }));
 
   const [trail, related, guides, comparisons] = await Promise.all([
     categoryTrail(p.primaryCategoryId),
@@ -116,6 +130,8 @@ export async function getProductView(by: { slug: string } | { id: string }) {
     priceComparison: otherOffers.length ? comparePrices(offers) : null,
     storeLabel,
     faqs,
+    /** What the store listing leaves out, for the buyer to check. */
+    checks: plain(checks),
     trail,
     related,
     guides,

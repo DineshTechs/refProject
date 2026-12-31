@@ -1,4 +1,5 @@
 import "server-only";
+import { answeredFaqs, plainSource, splitCons } from "@/lib/content/listing-gaps";
 import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
 import { STORE_LABEL, storeOfMarketplace } from "@/lib/affiliate/ids";
@@ -103,8 +104,8 @@ const FIELD_GUIDE: Record<keyof GeneratedFull, string> = {
   benefits: "3-5 practical benefits (what the verified features let the buyer do).",
   useCases: "3-5 suitable use cases / buyer types.",
   pros: "2-5 pros strictly supported by the verified facts. Empty array if facts are insufficient.",
-  cons: "1-4 cons or limitations that follow from the verified facts (e.g. a missing feature). Empty array if not supported. Never invent defects.",
-  faqs: "4-6 FAQs a shopper would ask. Answer only from verified facts; if the facts do not answer it, say the buyer should check the listing/manufacturer. Start with a direct one-sentence answer, then add detail; 2-4 sentences, under 80 words each.",
+  cons: "1-4 real drawbacks of the product that follow from the verified facts (e.g. low RAM, small capacity, short warranty). Information missing from the facts is NOT a drawback: never list it here. Empty array if not supported. Never invent defects.",
+  faqs: "4-6 FAQs a shopper would ask. Answer only from verified facts, and leave out questions they do not answer. Start with a direct one-sentence answer, then add detail; 2-4 sentences, under 80 words each.",
   relatedSearchTerms: "6-10 related search phrases (no brand stuffing).",
   imageAltTexts: "One concise descriptive alt text per image, in the same order as the images listed.",
   suggestedCategory: "Exactly one category name chosen from the provided category list.",
@@ -204,7 +205,7 @@ export async function generateProductContent(productId: string, sections: Produc
     "5. No unsupported superiority claims ('best', 'No.1', 'unbeatable') and no urgency language.",
     "6. Clearly separate facts from opinion: phrase editorial judgement as 'may suit', 'worth considering if', etc.",
     "7. Write naturally for humans; avoid keyword stuffing and generic filler. Vary sentence structure.",
-    "8. If information is missing, say what the buyer should verify instead of guessing.",
+    "8. If information is missing, say what the buyer should verify instead of guessing. Never write 'verified facts', 'provided facts' or similar: readers do not know them. Say 'the listing' instead.",
   ].join("\n");
 
   const user = [
@@ -256,13 +257,13 @@ export async function generateProductContent(productId: string, sections: Produc
         if (linked.dropped.length) warnings.push(`Overview: dropped ${linked.dropped.length} link(s) to unknown pages.`);
         const copy = copyWarning(linked.text, product.sourceFeatures);
         if (copy) warnings.push(copy);
-        out.overview = linked.text;
+        out.overview = plainSource(linked.text);
         break;
       }
       case "shortDescription": {
         const cleaned = cleanProse(String(v), factsText);
         note("Short description", cleaned.removed);
-        out.shortDescription = cleaned.text;
+        out.shortDescription = plainSource(cleaned.text);
         break;
       }
       case "highlights":
@@ -274,15 +275,16 @@ export async function generateProductContent(productId: string, sections: Produc
       case "tags": {
         const r = cleanList(v as string[], factsText, f === "relatedSearchTerms" ? 12 : 8);
         note(f, r.removed);
-        out[f] = f === "tags" ? r.items.map((t) => t.toLowerCase()) : r.items;
+        out[f] = f === "tags" ? r.items.map((t) => t.toLowerCase()) : f === "cons" ? splitCons(r.items).cons : r.items;
         break;
       }
       case "faqs": {
         const faqs = (v as Faq[])
           .map((q) => ({ question: q.question.trim(), answer: cleanProse(q.answer, factsText).text }))
-          .filter((q) => q.question && q.answer.length > 10);
+          .filter((q) => q.question && q.answer.length > 10)
+          .map((q) => ({ ...q, answer: plainSource(q.answer) }));
         if (faqs.length < (v as Faq[]).length) warnings.push("FAQs: removed answers with unverifiable claims.");
-        out.faqs = faqs.slice(0, 8);
+        out.faqs = answeredFaqs(faqs).slice(0, 8);
         break;
       }
       case "imageAltTexts":
