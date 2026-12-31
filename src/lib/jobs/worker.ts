@@ -11,6 +11,7 @@ import { purgeExpiredChallenges } from "@/lib/auth/login-challenge";
 import { purgeExpiredResets } from "@/lib/auth/password-reset";
 import { purgeOldAnalytics } from "@/lib/analytics/retention";
 import { checkAffiliateLinks } from "@/lib/amazon/link-check";
+import { addAudioGuideDrafts } from "@/lib/content/audio-guides";
 import { fixStarterTexts } from "@/lib/content/starter-text-fixes";
 import { autoAccentBatch } from "@/lib/accent-auto";
 
@@ -129,6 +130,9 @@ export function startWorker(opts: { label: string }) {
     fixStarterTexts()
       .then((n) => n && console.log(`[worker] corrected starter texts: ${n}`))
       .catch((e) => console.error("[worker] starter text error", e));
+    addAudioGuideDrafts()
+      .then((n) => n && console.log(`[worker] audio guide drafts added: ${n}`))
+      .catch((e) => console.error("[worker] audio guide error", e));
   }, 5_000).unref?.();
   setTimeout(() => void refresh(), 60_000).unref?.();
 }
