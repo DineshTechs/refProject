@@ -14,6 +14,7 @@ export function NewKeyForm() {
   const [name, setName] = useState("");
   const [edit, setEdit] = useState(true);
   const [links, setLinks] = useState(false);
+  const [imports, setImports] = useState(false);
   const [key, setKey] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const router = useRouter();
@@ -34,7 +35,7 @@ export function NewKeyForm() {
         onSubmit={(e) => {
           e.preventDefault();
           start(async () => {
-            const r = await createKeyAction({ name, scopes: edit ? ["edit", ...(links ? ["links"] : [])] : [] });
+            const r = await createKeyAction({ name, scopes: [...(edit ? ["edit" as const, ...(links ? ["links" as const] : [])] : []), ...(imports ? ["import" as const] : [])] });
             if (!r.ok) return void toast.error(r.error);
             setKey(r.key!);
             setName("");
@@ -53,6 +54,10 @@ export function NewKeyForm() {
         <Label className="items-start gap-2 font-normal">
           <Checkbox checked={edit && links} disabled={!edit} onCheckedChange={(v) => setLinks(v === true)} />
           <span>Can also change the Amazon, Flipkart and Myntra links. Your earnings depend on these, so turn it on only for a site you control.</span>
+        </Label>
+        <Label className="items-start gap-2 font-normal">
+          <Checkbox checked={imports} onCheckedChange={(v) => setImports(v === true)} />
+          <span>Can ask you to import new products: it sends what to search for (for example &quot;dehumidifier for bedroom&quot;) and the best match is imported. Imports follow your Publishing settings, and a key can ask for 20 a day.</span>
         </Label>
         <Button type="submit" disabled={pending}>
           {pending ? <Loader2 className="animate-spin" /> : null}

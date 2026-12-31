@@ -117,3 +117,20 @@ export const listQuery = z
   .strict()
   .transform((q) => ({ ...q, limit: Math.min(q.limit ?? (q.view === "ids" ? 1000 : 20), q.view === "ids" ? 1000 : 100) }));
 export type ListQuery = z.output<typeof listQuery>;
+
+/**
+ * What another site may send to POST /api/v1/imports: a search on a store for
+ * a kind of product (for example "dehumidifier for bedroom"). The best match
+ * is imported through the normal import pipeline.
+ */
+export const importBody = z
+  .object({
+    keyword: z.string().trim().min(2, "keyword: enter what to search for.").max(100),
+    store: z.enum(["amazon", "flipkart"]).default("amazon"),
+    sort: z.enum(["featured", "best", "rated"]).default("rated"),
+    limit: z.number().int().min(1).max(3).default(1),
+    /** Why the product is wanted (shown in the audit log), e.g. the problem it should solve. */
+    reason: z.string().trim().max(300).default(""),
+  })
+  .strict();
+export type ImportBody = z.infer<typeof importBody>;

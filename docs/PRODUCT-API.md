@@ -104,6 +104,40 @@ The answer is the saved product: `{ "data": { … }, "warnings": [] }`. If you a
 
 Products can't be added or deleted through the API. To take one off the site, set `status` to `ARCHIVED`.
 
+## Import a product by search
+
+Needs a key made with **Can ask you to import new products**. The site searches the store for `keyword` and imports the best matches through the normal import pipeline: details, content, SEO, then your Publishing settings decide whether the product is saved as a draft or published. A key can ask for 20 imports a day.
+
+```http
+POST /api/v1/imports
+Authorization: Bearer pk_...
+Content-Type: application/json
+
+{ "keyword": "dehumidifier for bedroom", "store": "amazon", "sort": "rated", "limit": 1, "reason": "Damp walls and mould in winter" }
+```
+
+| Field | Default | Notes |
+|---|---|---|
+| `keyword` | required | 2 to 100 characters |
+| `store` | `amazon` | `amazon` or `flipkart` |
+| `sort` | `rated` | `featured`, `best` or `rated` (Flipkart has no `rated`; `featured` is used) |
+| `limit` | `1` | 1 to 3 products |
+| `reason` | `""` | Saved in the audit log |
+
+The answer is `202` with `{ "data": [ { "asin", "title", "result", "jobId?", "productId?", "productSlug?", "productStatus?", "error?" } ] }`. `result` is one of:
+- `queued`: a new import job was started.
+- `importing`: an import of this product was already running (`jobId` is that job).
+- `existing`: the product is already on the site.
+- `invalid`: the product could not be queued.
+
+A `502` or `503` means the store could not be searched (for example because it blocks the server for a while).
+
+```http
+GET /api/v1/imports/{jobId}
+```
+
+This returns `{ "data": { "id", "status", "stage", "error", "warnings", "createdAt", "finishedAt", "product": { "id", "slug", "status" } | null } }`. `status` is `QUEUED`, `RUNNING`, `COMPLETED`, `PARTIAL`, `FAILED` or `CANCELLED`. Once `product` is set, read it with `GET /api/v1/products/{id}`.
+
 ## Categories
 
 `GET /categories` returns every active category: `id`, `name`, `slug`, `parentId`, `description`, `imageUrl`.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { canOpenPath, effectivePermissions } from "@/lib/auth/permissions";
 import { keyFromHeaders } from "@/lib/public-api/keys";
-import { listQuery, parseProductPatch } from "@/lib/public-api/schema";
+import { importBody, listQuery, parseProductPatch } from "@/lib/public-api/schema";
 
 const KEY = `pk_${"a".repeat(43)}`;
 
@@ -48,5 +48,17 @@ describe("product API: keys", () => {
   it("shows the page to the owner only", () => {
     expect(canOpenPath({ role: "OWNER", permissions: effectivePermissions("OWNER", []) }, "/admin/api-keys")).toBe(true);
     expect(canOpenPath({ role: "ADMIN", permissions: effectivePermissions("ADMIN", []) }, "/admin/api-keys")).toBe(false);
+  });
+});
+
+describe("product API: import body", () => {
+  it("has defaults and a short search", () => {
+    expect(importBody.parse({ keyword: " dehumidifier " })).toEqual({ keyword: "dehumidifier", store: "amazon", sort: "rated", limit: 1, reason: "" });
+    expect(importBody.safeParse({ keyword: "x" }).success).toBe(false);
+    expect(importBody.safeParse({ keyword: "fan", limit: 10 }).success).toBe(false);
+  });
+  it("refuses other stores and unknown fields", () => {
+    expect(importBody.safeParse({ keyword: "fan", store: "ebay" }).success).toBe(false);
+    expect(importBody.safeParse({ keyword: "fan", mode: "PUBLISH" }).success).toBe(false);
   });
 });

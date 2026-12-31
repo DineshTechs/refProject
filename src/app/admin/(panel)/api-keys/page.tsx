@@ -11,7 +11,8 @@ import { KeyActions, NewKeyForm } from "./key-manager";
 
 export const metadata = { title: "Product API" };
 
-const access = (scopes: string[]) => (scopes.includes("links") ? "Read, edit, change store links" : scopes.includes("edit") ? "Read and edit" : "Read only");
+const access = (scopes: string[]) =>
+  `${scopes.includes("links") ? "Read, edit, change store links" : scopes.includes("edit") ? "Read and edit" : "Read only"}${scopes.includes("import") ? ", ask for imports" : ""}`;
 
 export default async function ApiKeysPage() {
   const me = await requireAdmin();

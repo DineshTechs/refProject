@@ -6,7 +6,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import type { ApiKey } from "@prisma/client";
 
 /** What a key may do besides reading. */
-export const API_SCOPES = ["edit", "links"] as const;
+export const API_SCOPES = ["edit", "links", "import"] as const;
 export type ApiScope = (typeof API_SCOPES)[number];
 
 export const API_KEY_RE = /^pk_[A-Za-z0-9_-]{43}$/;

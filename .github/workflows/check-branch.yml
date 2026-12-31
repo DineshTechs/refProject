@@ -1,0 +1,18 @@
+name: Check (temporary, branch only)
+on:
+  push:
+    branches: [blog-imports]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npm run typecheck
+      - run: npx eslint src/lib/public-api src/app/api/v1 "src/app/admin/(panel)/api-keys" tests/product-api.test.ts
+      - run: npm test
