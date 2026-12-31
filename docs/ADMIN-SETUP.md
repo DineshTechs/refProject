@@ -30,7 +30,7 @@ Logins are rate-limited and accounts lock briefly after repeated failures.
 - **Homepage** and **Menus**: section order and visibility, header and footer links.
 - **Google & email**: GA4, Search Console verification, Search Console reporting and SMTP (see below).
 
-## 3. Amazon Creators API (Admin > Amazon API Settings)
+## 3. Amazon Creators API (Admin > Stores > Amazon)
 
 Prices come only from the official Creators API. The platform never scrapes prices and does not use the retired PA-API 5.0.
 
@@ -44,7 +44,7 @@ Without Creators API access you can still import products with **manual facts** 
 
 The request log on the same page shows every API call (status, duration, error) for troubleshooting.
 
-## 3b. Flipkart (Admin > Flipkart Settings)
+## 3b. Flipkart (Admin > Stores > Flipkart)
 
 Optional second store. Join the Flipkart Affiliate Program, then copy your
 affiliate tracking ID and API token from affiliate.flipkart.com (Tools → API
@@ -62,7 +62,7 @@ box with Amazon and Flipkart side by side:
   allows only API prices). Until then the Amazon row shows a Check Price button.
 - "Lower price" is marked only when every store shown has a fresh price.
 
-## 3c. Cuelinks (Admin > Cuelinks Settings)
+## 3c. Cuelinks (Admin > Stores > Cuelinks)
 
 For stores where you have no affiliate ID of your own yet. Enter your Cuelinks
 channel ID; Flipkart and Myntra clicks then go through Cuelinks. Links are
@@ -73,7 +73,7 @@ affid, Myntra to your own link parameters if you have any.
 "Use Cuelinks" switches it off for every store and keeps your ID. The sub ID
 setting chooses what Cuelinks shows next to each sale.
 
-## 3d. Myntra (Admin > Myntra Settings)
+## 3d. Myntra (Admin > Stores > Myntra)
 
 Choose whether Myntra buttons show always, only when they earn, or never, enter
 your own Myntra link parameters if you have any, edit the affiliate statement,
@@ -89,7 +89,7 @@ the Telegram bot's product search. Autopilot and guides ask it only for fashion,
 beauty and home textiles. Myntra usually refuses servers; then paste its page
 once, as with the other stores.
 
-## 4. AI provider (Admin > AI Settings)
+## 4. AI provider (Admin > AI > AI Settings)
 
 1. Choose **OpenAI** or **OpenAI-compatible** (any provider with the OpenAI chat API; enter its base URL).
 2. Enter the API key (stored encrypted) and model name.
@@ -110,11 +110,11 @@ The seed publishes starter About, Affiliate Disclosure, Privacy Policy (includin
 
 ## 7. Email notifications (optional)
 
-Enter SMTP host, port, username, password, From address and the address to notify, save, then click **Send test email**. Contact-form messages are always stored in Admin > Pages > Inbox; with SMTP set you also get an email.
+Enter SMTP host, port, username, password, From address and the address to notify, save, then click **Send test email**. Contact-form messages are always stored in Admin > Inbox; with SMTP set you also get an email.
 
 ## 8. Importing your first product
 
-Admin > Import Product: paste an Amazon.in URL, short link (`amzn.to`, `amzn.in`, `a.co`), affiliate link or ASIN, choose Draft or Publish, and import. The job page shows each stage. Review the generated content in the product editor before publishing.
+Admin > Add Products > Import Product: paste an Amazon.in URL, short link (`amzn.to`, `amzn.in`, `a.co`), affiliate link or ASIN, choose Draft or Publish, and import. The job page shows each stage. Review the generated content in the product editor before publishing.
 
 ## 9. Telegram bot and mini app (optional, owner only)
 

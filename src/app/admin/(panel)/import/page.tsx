@@ -32,11 +32,6 @@ export default async function ImportPage({ searchParams }: PageProps<"/admin/imp
       <PageHeader
         title="Import Product"
         description="Paste an Amazon India link (product URL, affiliate link, amzn.to or ASIN) a Flipkart product link or a Myntra product link. The store is detected from the link."
-        actions={
-          <Link href="/admin/import/bulk" className="text-sm text-primary underline">
-            Import many products at once
-          </Link>
-        }
       />
       <div className="mb-4 grid gap-3 md:grid-cols-2">
         {apiMissing.length ? (

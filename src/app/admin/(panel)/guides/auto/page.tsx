@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/admin/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { aiConfigured } from "@/lib/ai/client";
 import { webResearchAvailable } from "@/lib/ai/web-research";
 import { hasPermission } from "@/lib/auth/permissions";
@@ -28,11 +27,6 @@ export default async function AutoGuidesPage() {
       <PageHeader
         title="Auto-create guides"
         description="Finds what people look for now, such as “best gaming phone under ₹20,000”, imports fitting products and writes the complete guide with your affiliate links and SEO."
-        actions={
-          <Button asChild variant="outline">
-            <Link href="/admin/guides">All guides</Link>
-          </Button>
-        }
       />
       {missing.length ? (
         <Alert className="mb-4 border-amber-300 bg-amber-50 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">

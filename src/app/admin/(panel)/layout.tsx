@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ExternalLink, LogOut } from "lucide-react";
 import { requireAdmin } from "@/lib/auth/session";
 import { ROLE_LABELS } from "@/lib/auth/permissions";
-import { AdminMobileNav, AdminSidebar } from "@/components/admin/admin-nav";
+import { AdminMobileNav, AdminSidebar, SectionTabs } from "@/components/admin/admin-nav";
 import { CsrfProvider } from "@/components/admin/csrf";
 import { TelegramShell } from "@/components/admin/telegram-shell";
 import { Button } from "@/components/ui/button";
@@ -42,7 +42,10 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
               </Button>
             </form>
           </header>
-          <main className="flex-1 p-4 md:p-6">{children}</main>
+          <main className="flex-1 p-4 md:p-6">
+            <SectionTabs access={access} />
+            {children}
+          </main>
         </div>
       </div>
     </CsrfProvider>

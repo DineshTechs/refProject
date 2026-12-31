@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { Loader2, Plus, Rocket, Wrench } from "lucide-react";
 import { fixAllProductSeo } from "@/app/admin/(panel)/seo/actions";
 import { bulkProductAction } from "@/app/admin/(panel)/products/actions";
-import { visibleNav, type NavAccess } from "@/components/admin/admin-nav";
+import { entryPages, visibleNav, type NavAccess } from "@/components/admin/nav";
 import { useKeptState } from "@/components/admin/kept-state";
 import { ImportProgress, type ImportItem } from "@/components/admin/import-progress";
 import { ScoreBadge } from "@/components/admin/status-badge";
@@ -163,15 +163,23 @@ export function QuickControls({
         </CardContent>
       </Card>
 
-      <nav aria-label="All sections" className="grid grid-cols-3 gap-2">
-        {visibleNav(access)
-          .filter((i) => i.href !== "/admin/quick")
-          .map(({ href, label, icon: Icon }) => (
-            <Link key={href} href={href} className="flex flex-col items-center gap-1.5 rounded-xl border bg-background p-3 text-center text-xs transition-colors hover:border-primary/40">
-              <Icon className="size-5 text-primary" />
-              {label}
-            </Link>
-          ))}
+      <nav aria-label="All sections" className="grid gap-4">
+        {visibleNav(access).map((section) => (
+          <div key={section.title ?? "top"}>
+            {section.title ? <h2 className="mb-2 text-sm font-medium">{section.title}</h2> : null}
+            <div className="grid grid-cols-3 gap-2">
+              {section.entries
+                .flatMap(entryPages)
+                .filter((p) => p.href !== "/admin/quick")
+                .map(({ href, label, icon: Icon }) => (
+                  <Link key={href} href={href} className="flex flex-col items-center gap-1.5 rounded-xl border bg-background p-3 text-center text-xs transition-colors hover:border-primary/40">
+                    <Icon className="size-5 text-primary" />
+                    {label}
+                  </Link>
+                ))}
+            </div>
+          </div>
+        ))}
       </nav>
     </div>
   );

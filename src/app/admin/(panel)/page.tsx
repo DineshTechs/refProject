@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, DownloadCloud } from "lucide-react";
+import { ArrowRight, CircleCheck, DownloadCloud } from "lucide-react";
 import { db } from "@/lib/db";
 import { PageHeader, EmptyState } from "@/components/admin/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,6 +13,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 export const metadata = { title: "Dashboard" };
 
 async function getStats() {
+  const since7 = new Date(Date.now() - 7 * 86400_000);
   const since30 = new Date(Date.now() - 30 * 86400_000);
   const [
     total,
@@ -27,11 +28,12 @@ async function getStats() {
     recentActivity,
     seoBuckets,
     incomplete,
+    unread,
   ] = await Promise.all([
     db.product.count(),
     db.product.count({ where: { status: "PUBLISHED" } }),
     db.product.count({ where: { status: { in: ["DRAFT", "REVIEW"] } } }),
-    db.importJob.count({ where: { status: "FAILED" } }),
+    db.importJob.count({ where: { status: "FAILED", createdAt: { gte: since7 } } }),
     db.category.count(),
     db.buyingGuide.count(),
     db.affiliateClick.count(),
@@ -56,6 +58,7 @@ async function getStats() {
       { bucket: "poor", count: poor },
     ]),
     db.product.count({ where: { completeness: { not: "COMPLETE" } } }),
+    db.contactMessage.count({ where: { isRead: false } }),
   ]);
   const topIds = topProducts.map((t) => t.productId);
   const topNames = await db.product.findMany({ where: { id: { in: topIds } }, select: { id: true, title: true } });
@@ -69,6 +72,7 @@ async function getStats() {
     clicksAll,
     clicks30,
     incomplete,
+    unread,
     top: topProducts.map((t) => ({
       id: t.productId,
       title: topNames.find((n) => n.id === t.productId)?.title ?? "Deleted product",
@@ -100,15 +104,18 @@ export default async function DashboardPage({ searchParams }: PageProps<"/admin"
   const can = (href: string) => canOpenPath(admin, href);
   const fullAccess = admin.role === "OWNER" || admin.role === "ADMIN";
   const stats = [
-    { label: "Total products", value: s.total, href: "/admin/products" },
-    { label: "Published", value: s.published, href: "/admin/products?status=PUBLISHED" },
-    { label: "Drafts & in review", value: s.drafts, href: "/admin/products?status=DRAFT" },
-    { label: "Import failures", value: s.importFailures, href: "/admin/import-history?status=FAILED" },
-    { label: "Categories", value: s.categories, href: "/admin/categories" },
-    { label: "Buying guides", value: s.guides, href: "/admin/guides" },
-    { label: "Affiliate clicks (all time)", value: s.clicksAll, href: "/admin/analytics", hint: "Clicks, not purchases" },
-    { label: "Affiliate clicks (30 days)", value: s.clicks30, href: "/admin/analytics", hint: "Clicks, not purchases" },
+    { label: "Total products", value: s.total, href: "/admin/products", hint: `In ${formatNumber(s.categories)} categories` },
+    { label: "Published products", value: s.published, href: "/admin/products?status=PUBLISHED", hint: "Live on the site" },
+    { label: "Buying guides", value: s.guides, href: "/admin/guides", hint: "Including gift pages" },
+    { label: "Affiliate clicks (30 days)", value: s.clicks30, href: "/admin/analytics", hint: `${formatNumber(s.clicksAll)} all time. Clicks, not purchases` },
   ].filter((st) => can(st.href));
+  const todo = [
+    { label: "Unread messages", value: s.unread, href: "/admin/pages/inbox", action: "Open inbox" },
+    { label: "Drafts waiting for review", value: s.drafts, href: "/admin/products?status=DRAFT", action: "Review" },
+    { label: "Products with missing details", value: s.incomplete, href: "/admin/products?completeness=PARTIAL", action: "Complete" },
+    { label: "Imports failed in the last 7 days", value: s.importFailures, href: "/admin/import-history?status=FAILED", action: "See why" },
+  ].filter((t) => can(t.href));
+  const open = todo.filter((t) => t.value > 0);
   return (
     <>
       <PageHeader
@@ -145,17 +152,29 @@ export default async function DashboardPage({ searchParams }: PageProps<"/admin"
         </Card>
       )}
 
-      {s.incomplete > 0 && can("/admin/products") ? (
-        <Card className="mt-4 border-amber-300 bg-amber-50 dark:bg-amber-950/20">
-          <CardContent className="flex items-center gap-3 py-4 text-sm">
-            <AlertTriangle className="size-5 text-amber-600" />
-            <span className="flex-1">
-              {s.incomplete} product{s.incomplete === 1 ? " has" : "s have"} incomplete data (missing API data or required
-              fields).
-            </span>
-            <Button variant="outline" size="sm" asChild>
-              <Link href="/admin/products?completeness=PARTIAL">Review</Link>
-            </Button>
+      {todo.length ? (
+        <Card className="mt-4">
+          <CardHeader>
+            <CardTitle className="text-base">Needs your attention</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {open.length ? (
+              <ul className="divide-y text-sm">
+                {open.map((t) => (
+                  <li key={t.label} className="flex items-center gap-3 py-2 first:pt-0 last:pb-0">
+                    <span className="min-w-10 text-lg font-semibold tabular-nums">{formatNumber(t.value)}</span>
+                    <span className="flex-1">{t.label}</span>
+                    <Button variant="outline" size="sm" asChild>
+                      <Link href={t.href}>{t.action}</Link>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                <CircleCheck className="size-4 text-emerald-600" /> All caught up.
+              </p>
+            )}
           </CardContent>
         </Card>
       ) : null}
